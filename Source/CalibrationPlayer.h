@@ -541,7 +541,7 @@ public:
 
     /// Or two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played in
     /// mirrored pairs (a dot, then its twin). Its centre stays on the left half; it can be as wide as the field.
-    void setSymmetryGroups (int groups) { symmetryGroups = groups == 2 ? 2 : 1; }
+    void setSymmetryGroups (int groups) { symmetryGroups = juce::jlimit (1, 3, groups); } // 3: radial
     int getSymmetryGroups() const noexcept { return symmetryGroups.load(); }
     static constexpr float defaultPairX = 0.25f, defaultPairY = 0.5f, defaultPairWidth = 0.3f, defaultPairHeight = 0.4f;
     void setSymmetryPair (float x, float y, float width, float height)
@@ -555,10 +555,30 @@ public:
     }
     /// The left group
     Square getSymmetryPairSquare() const noexcept { return { 2, pairX.load(), pairY.load(), pairWidth.load(), pairHeight.load() }; }
-    int getSymmetryCount() const noexcept { return symmetryGroups.load() == 2 ? 8 : 4; }
+    int getSymmetryCount() const noexcept { return symmetryGroups.load() == 3 ? radialCount.load() : symmetryGroups.load() == 2 ? 8 : 4; }
+
+    /// Or radial: this many dots evenly round a circle about the middle, its reach the same share of the field across
+    /// and up. The angle is the first dot's, from straight right, anticlockwise; the rest follow clockwise from it.
+    static constexpr int minRadialCount = 3, maxRadialCount = 8, defaultRadialCount = 6;
+    static constexpr float defaultRadialRadius = 0.3f, defaultRadialAngle = juce::MathConstants<float>::halfPi; // the first at the top
+    void setRadial (int count, float radius, float angle)
+    {
+        radialCount = juce::jlimit (minRadialCount, maxRadialCount, count);
+        radialRadius = juce::jlimit (minSymmetrySide * 0.5f, 0.5f, radius);
+        radialAngle = std::remainder (angle, juce::MathConstants<float>::twoPi);
+    }
+    int getRadialCount() const noexcept    { return radialCount.load(); }
+    float getRadialRadius() const noexcept { return radialRadius.load(); }
+    float getRadialAngle() const noexcept  { return radialAngle.load(); }
     /// Where a dot is: with one group, its four in reading order; with two, the left group's in reading order, each followed by its twin on the right
     juce::Point<float> symmetryDot (int position) const noexcept
     {
+        if (symmetryGroups.load() == 3)
+        {
+            const int count = radialCount.load();
+            const float angle = radialAngle.load() - juce::MathConstants<float>::twoPi * (float) position / (float) count, radius = radialRadius.load();
+            return { 0.5f + radius * std::cos (angle), 0.5f + radius * std::sin (angle) };
+        }
         if (symmetryGroups.load() != 2)
             return getSymmetrySquare().dot (position);
         const auto left = getSymmetryPairSquare().dot (position / 2);
@@ -1343,6 +1363,8 @@ private:
             return { 2 * numRows.load() * getGridLayers(), 2 * numColumns.load() }; // the field's real rows of dots, as each needs its own band
         if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 2)
             return { 4, 2 }; // a row for each mirrored pair, which share a height
+        if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 3)
+            return holding ? std::pair { radialCount.load(), 1 } : std::pair { 1, radialCount.load() }; // round in one go; held, each its own band
         if (modeNow == Mode::square && squareLine.load() && ! symmetryOn.load())
             return { 1, 3 }; // a line's three dots, in a row
         const int rowCount = modeNow == Mode::spots ? spotCount.load() : modeNow == Mode::range ? 3 : modeNow == Mode::square ? square : numRows.load() * (modeNow == Mode::grid ? getGridLayers() : 1);
@@ -1399,7 +1421,7 @@ private:
         else if (modeNow == Mode::square)
         {
             const auto along = (float) squareAlongNow();
-            if (symmetryOn.load() && symmetryGroups.load() == 2)
+            if (symmetryOn.load() && symmetryGroups.load() >= 2)
             {
                 const auto point = symmetryDot (position);
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, 0.0f); // just that one place
@@ -1736,6 +1758,8 @@ private:
     std::atomic<bool> symmetryOn { false };
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<int> symmetryGroups { 1 };
+    std::atomic<int> radialCount { defaultRadialCount };
+    std::atomic<float> radialRadius { defaultRadialRadius }, radialAngle { defaultRadialAngle };
     std::atomic<float> pairX { defaultPairX }, pairY { defaultPairY }, pairWidth { defaultPairWidth }, pairHeight { defaultPairHeight };
     std::atomic<float> gridBackDb { defaultGridBackDb };
     int seqGridDot = 0; // audio thread: which of a 2 x 2's dots it's on

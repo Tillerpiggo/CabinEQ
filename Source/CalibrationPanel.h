@@ -173,7 +173,10 @@ private:
     juce::TextButton symmetryModeButton { "Symmetry" };
     bool isSymmetryMode() const { return isSquareMode() && player.isSymmetryOn(); }
     bool symmetryDragging = false;
-    std::array<juce::TextButton, 2> symmetryGroupButtons; // one group, or two mirrored across the middle
+    std::array<juce::TextButton, 3> symmetryGroupButtons; // one group, two mirrored across the middle, or radial
+    juce::Slider radialCountSlider;    // how many round the circle
+    int radialGrabbed = -1;            // radial: the dot being dragged
+    juce::Point<float> radialGrab;     // from it to the mouse, on the field
     int symmetryPairDrag = 0;          // two groups: 1 resizing from a corner, 2 moving
     bool symmetryPairMirrored = false; // grabbed on the right group, so the mouse is mirrored onto the left
     juce::Point<float> symmetryFixed;  // the corner that stays put while resizing, on the left group

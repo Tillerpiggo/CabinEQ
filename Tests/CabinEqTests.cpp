@@ -3293,6 +3293,38 @@ public:
             }
             mirrored.setSymmetryPair (0.9f, 0.5f, 0.2f, 0.2f);
             expectWithinAbsoluteError (mirrored.getSymmetryPairSquare().x, 0.5f, 0.001f, "the left group's centre stays on the left");
+            // Radial: evenly round a circle about the middle, played round it
+            mirrored.setSymmetryGroups (3);
+            mirrored.setRadial (4, 0.3f, juce::MathConstants<float>::halfPi);
+            expectWithinAbsoluteError (mirrored.symmetryDot (0).y, 0.8f, 0.001f, "the first at the top");
+            expectWithinAbsoluteError (mirrored.symmetryDot (1).x, 0.8f, 0.001f, "the next clockwise, on the right");
+            expectWithinAbsoluteError (mirrored.symmetryDot (2).y, 0.2f, 0.001f);
+            expectWithinAbsoluteError (mirrored.symmetryDot (3).x, 0.2f, 0.001f);
+            mirrored.setRadial (20, 0.9f, 0.0f);
+            expectEquals (mirrored.getRadialCount(), CalibrationPlayer::maxRadialCount);
+            expectWithinAbsoluteError (mirrored.getRadialRadius(), 0.5f, 0.001f, "kept on the field");
+            mirrored.setRadial (5, 0.3f, 0.0f);
+            positions.clear();
+            for (int burst = 0; burst < 6; ++burst)
+            {
+                juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                buffer.clear();
+                mirrored.process (buffer);
+                positions.push_back (mirrored.getCurrentPosition());
+            }
+            bool round = true;
+            for (size_t i = 1; i < positions.size(); ++i)
+                round = round && positions[i] == (positions[i - 1] + 1) % 5;
+            expect (round, "round the circle in turn");
+            mirrored.setConstant (true);
+            {
+                juce::AudioBuffer<float> buffer (2, 4800);
+                buffer.clear();
+                mirrored.process (buffer);
+                for (int dot = 0; dot < 5; ++dot)
+                    expect (mirrored.isHeld (dot), "held, every one");
+            }
+            mirrored.setConstant (false);
             mirrored.setSymmetryGroups (1);
             mirrored.setSymmetryOn (false);
             expectEquals (mirrored.getMovingSquare().size, 3, "and Drag's square is still its own");
@@ -3354,6 +3386,20 @@ public:
                     panel.mouseUp (mouse (movedTo, inside));
                     expectWithinAbsoluteError (player.getSymmetryPairSquare().y, left.y - 0.1f, 0.01f, "moved down");
                     expectWithinAbsoluteError (player.symmetryDot (1).x, 1.0f - player.symmetryDot (0).x, 0.001f, "still mirrored");
+                    // Radial, from the panel: dragging a dot puts it under the mouse, the ring turned and resized to suit
+                    for (auto* child : panel.getChildren())
+                        if (auto* button = dynamic_cast<juce::TextButton*> (child); button != nullptr && button->getButtonText() == "Radial")
+                            button->onClick();
+                    expectEquals (player.getSymmetryGroups(), 3);
+                    CalibrationSettings::setRadial (processor.parameters.state, player, 6, 0.3f, juce::MathConstants<float>::halfPi);
+                    const auto second = player.symmetryDot (1);
+                    const auto grab = onField (second.x, second.y), there = onField (0.5f, 0.1f);
+                    panel.mouseDown (mouse (grab, grab));
+                    panel.mouseDrag (mouse (there, grab));
+                    panel.mouseUp (mouse (there, grab));
+                    expectWithinAbsoluteError (player.symmetryDot (1).x, 0.5f, 0.01f, "the dragged dot's under the mouse");
+                    expectWithinAbsoluteError (player.symmetryDot (1).y, 0.1f, 0.01f);
+                    expectWithinAbsoluteError (player.getRadialRadius(), 0.4f, 0.01f, "the ring as far out as it");
                     CalibrationSettings::setSymmetryGroups (processor.parameters.state, player, 1);
                 }
                 drag->onClick();
@@ -4805,8 +4851,8 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryOn, true, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryWidth, 0.6f, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryHeight, 0.4f, nullptr);
-        if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_SYMMETRY", {}) == "2")
-            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryGroups, 2, nullptr);
+        if (const auto groups = juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_SYMMETRY", {}).getIntValue(); groups > 1)
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryGroups, groups, nullptr);
     }
     if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_GRID_BACK", {}).isNotEmpty())
         processor.parameters.state.setProperty (CalibrationSettings::idGridBackOn, true, nullptr);

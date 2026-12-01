@@ -427,9 +427,10 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     for (size_t i = 0; i < symmetryGroupButtons.size(); ++i)
     {
         auto& button = symmetryGroupButtons[i];
-        button.setButtonText (i == 0 ? "1 group" : "2 groups");
+        button.setButtonText (i == 0 ? "1 group" : i == 1 ? "2 groups" : "Radial");
         button.setTooltip (i == 0 ? "Four dots in a rectangle centred on the middle, mirrored both ways"
-                                  : "Two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played a dot and then its twin");
+                           : i == 1 ? "Two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played a dot and then its twin"
+                                    : "Dots evenly round a circle about the middle: drag any one to turn it and make it bigger or smaller. They play round in turn.");
         button.setClickingTogglesState (false);
         button.onClick = [this, i]
         {
@@ -439,6 +440,20 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         };
         addChildComponent (button);
     }
+    radialCountSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    radialCountSlider.setRange (CalibrationPlayer::minRadialCount, CalibrationPlayer::maxRadialCount, 1.0);
+    radialCountSlider.setValue (player.getRadialCount(), juce::dontSendNotification);
+    radialCountSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultRadialCount);
+    radialCountSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 20);
+    radialCountSlider.textFromValueFunction = [] (double v) { return juce::String ((int) v) + " dots"; };
+    radialCountSlider.updateText();
+    radialCountSlider.setTooltip ("How many dots round the circle. Double-click for 6.");
+    radialCountSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setRadial (processor.parameters.state, player, (int) radialCountSlider.getValue(), player.getRadialRadius(), player.getRadialAngle());
+        repaint();
+    };
+    addChildComponent (radialCountSlider);
     addAndMakeVisible (symmetryModeButton);
     squareModeButton.setTooltip ("A square of dots you drag anywhere: across is from your left ear to your right, and up is a higher low cut");
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
@@ -884,8 +899,8 @@ void CalibrationPanel::paintField (juce::Graphics& g, const juce::String& hint)
         }
         g.setFont (Theme::font (10.5f));
     }
-    if (lineSweepSlider.isVisible() || lineStepsSlider.isVisible() || squarePathSpeedSlider.isVisible())
-        g.drawText (squarePathSpeedSlider.isVisible() ? "Travel" : lineStepsSlider.isVisible() ? "Positions" : "Sweep", columnsCaption, juce::Justification::centredRight); // its slider's where the columns are
+    if (lineSweepSlider.isVisible() || lineStepsSlider.isVisible() || squarePathSpeedSlider.isVisible() || radialCountSlider.isVisible())
+        g.drawText (radialCountSlider.isVisible() ? "Radial" : squarePathSpeedSlider.isVisible() ? "Travel" : lineStepsSlider.isVisible() ? "Positions" : "Sweep", columnsCaption, juce::Justification::centredRight); // its slider's where the columns are
     else if (hint.isNotEmpty())
         g.drawText (hint, gridArea.getX(), gridArea.getBottom() + 22, gridArea.getWidth(), 28, juce::Justification::centredLeft, true);
 
@@ -980,7 +995,22 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
     if (! pair)
         g.drawHorizontalLine (juce::roundToInt (middle.y), field.getX(), field.getRight());
 
-    if (pair)
+    if (player.getSymmetryGroups() == 3)
+    {
+        // The circle they're round, as far across as up, on the field
+        const float radius = player.getRadialRadius();
+        const auto ring = juce::Rectangle<float> (toPanel ({ 0.5f - radius, 0.5f + radius }), toPanel ({ 0.5f + radius, 0.5f - radius }));
+        g.setColour (Theme::accent.withAlpha (symmetryDragging ? 0.8f : 0.45f));
+        g.drawEllipse (ring, 1.2f);
+        g.setColour (Theme::accent.withAlpha (0.25f));
+        for (int dot = 0; dot < player.getRadialCount(); ++dot)
+            g.drawLine ({ middle, toPanel (player.symmetryDot (dot)) }, 1.0f);
+        g.setColour (Theme::textFaint);
+        g.setFont (Theme::font (10.5f));
+        g.drawText ("Drag any dot to turn the ring or resize it; arrows turn it and resize it.", gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredLeft, true);
+        g.drawText ("Radius " + juce::String (juce::roundToInt (radius * 100.0f)) + "%", gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredRight, false);
+    }
+    else if (pair)
     {
         // The left group and its mirror image
         const auto left = player.getSymmetryPairSquare();
@@ -1304,6 +1334,8 @@ void CalibrationPanel::refreshSpots()
         symmetryGroupButtons[i].setVisible (symmetry);
         symmetryGroupButtons[i].setToggleState (player.getSymmetryGroups() == (int) i + 1, juce::dontSendNotification);
     }
+    radialCountSlider.setVisible (symmetry && player.getSymmetryGroups() == 3);
+    radialCountSlider.setValue (player.getRadialCount(), juce::dontSendNotification);
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
     {
         const bool square = isSquareMode() && ! symmetry; // Drag's own controls, not Symmetry's
@@ -1721,6 +1753,21 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
         return;
     }
 
+    if (isSymmetryMode() && player.getSymmetryGroups() == 3)
+    {
+        // The nearest dot, wherever you press, without it jumping to the mouse
+        if (gridArea.toFloat().expanded (6.0f).contains (event.position))
+        {
+            radialGrabbed = symmetryDotAt (event.position, 1.0e6f);
+            radialGrab = toField (event.position) - player.symmetryDot (radialGrabbed);
+            symmetryDragging = true;
+            grabKeyboardFocus();
+            startPlaying();
+            repaint();
+        }
+        return;
+    }
+
     if (isSymmetryMode() && player.getSymmetryGroups() == 2)
     {
         // A corner resizes its group, from the opposite corner; inside a group moves it. Either side: the right is the left mirrored.
@@ -1922,6 +1969,20 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
         return;
     }
 
+    if (isSymmetryMode() && player.getSymmetryGroups() == 3)
+    {
+        // That dot to the mouse: the ring as far out as it is, turned so it's there
+        if (symmetryDragging && radialGrabbed >= 0)
+        {
+            const auto at = toField (event.position) - radialGrab - juce::Point<float> (0.5f, 0.5f);
+            const int count = player.getRadialCount();
+            const float angle = std::atan2 (at.y, at.x) + juce::MathConstants<float>::twoPi * (float) radialGrabbed / (float) count;
+            CalibrationSettings::setRadial (processor.parameters.state, player, count, std::hypot (at.x, at.y), angle);
+            repaint();
+        }
+        return;
+    }
+
     if (isSymmetryMode() && player.getSymmetryGroups() == 2)
     {
         auto at = toField (event.position);
@@ -2063,6 +2124,23 @@ bool CalibrationPanel::keyPressed (const juce::KeyPress& key)
         offset.x = juce::jlimit (-std::min (line.x1, line.x2), 1.0f - std::max (line.x1, line.x2), offset.x);
         offset.y = juce::jlimit (-std::min (line.y1, line.y2), 1.0f - std::max (line.y1, line.y2), offset.y);
         setLine ({ line.x1 + offset.x, line.y1 + offset.y, line.x2 + offset.x, line.y2 + offset.y });
+        return true;
+    }
+
+    if (isSymmetryMode() && player.getSymmetryGroups() == 3)
+    {
+        // Left and right turn the ring, up and down make it bigger and smaller; with Shift, a small step
+        const bool fine = key.getModifiers().isShiftDown();
+        float radius = player.getRadialRadius(), angle = player.getRadialAngle();
+        const float turn = juce::degreesToRadians (fine ? 1.0f : 5.0f);
+        if (key.getKeyCode() == juce::KeyPress::rightKey)      angle -= turn;
+        else if (key.getKeyCode() == juce::KeyPress::leftKey)  angle += turn;
+        else if (key.getKeyCode() == juce::KeyPress::upKey)    radius += fine ? 0.005f : 0.025f;
+        else if (key.getKeyCode() == juce::KeyPress::downKey)  radius -= fine ? 0.005f : 0.025f;
+        else return false;
+        CalibrationSettings::setRadial (processor.parameters.state, player, player.getRadialCount(), radius, angle);
+        startPlaying();
+        repaint();
         return true;
     }
 
@@ -2215,6 +2293,7 @@ void CalibrationPanel::mouseUp (const juce::MouseEvent&)
 {
     symmetryDragging = false;
     symmetryPairDrag = 0;
+    radialGrabbed = -1;
     squareDrag = SquareDrag::none;
     lineDrag = LineDrag::none;
     repaint();
@@ -2612,6 +2691,7 @@ void CalibrationPanel::resized()
     lineSweepSlider.setBounds (columnsSlider.getBounds()); // Line mode's, where the columns are
     lineStepsSlider.setBounds (columnsSlider.getBounds());
     squarePathSpeedSlider.setBounds (columnsSlider.getBounds());
+    radialCountSlider.setBounds (columnsSlider.getBounds());
     {
         // On the grid, the columns share their row with 2 x 2 and its size
         auto strip = columnsSlider.getBounds();

@@ -42,7 +42,9 @@ namespace CalibrationSettings
                                   idSymmetryOn { "calibrationSymmetryOn" }, idSymmetryWidth { "calibrationSymmetryWidth" },
                                   idSymmetryHeight { "calibrationSymmetryHeight" }, idSymmetryGroups { "calibrationSymmetryGroups" },
                                   idPairX { "calibrationSymmetryPairX" }, idPairY { "calibrationSymmetryPairY" },
-                                  idPairWidth { "calibrationSymmetryPairWidth" }, idPairHeight { "calibrationSymmetryPairHeight" };
+                                  idPairWidth { "calibrationSymmetryPairWidth" }, idPairHeight { "calibrationSymmetryPairHeight" },
+                                  idRadialCount { "calibrationRadialCount" }, idRadialRadius { "calibrationRadialRadius" },
+                                  idRadialAngle { "calibrationRadialAngle" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -244,6 +246,14 @@ namespace CalibrationSettings
         state.setProperty (idPairHeight, square.height, nullptr);
     }
 
+    inline void setRadial (juce::ValueTree state, CalibrationPlayer& player, int count, float radius, float angle)
+    {
+        player.setRadial (count, radius, angle);
+        state.setProperty (idRadialCount, player.getRadialCount(), nullptr);
+        state.setProperty (idRadialRadius, player.getRadialRadius(), nullptr);
+        state.setProperty (idRadialAngle, player.getRadialAngle(), nullptr);
+    }
+
     /// Hands everything in the state to the player
     inline void apply (const juce::ValueTree& state, CalibrationPlayer& player)
     {
@@ -269,6 +279,8 @@ namespace CalibrationSettings
         player.setGridBackOn (state.getProperty (idGridBackOn, false));
         player.setSymmetryOn (state.getProperty (idSymmetryOn, false));
         player.setSymmetryGroups (state.getProperty (idSymmetryGroups, 1));
+        player.setRadial (state.getProperty (idRadialCount, CalibrationPlayer::defaultRadialCount), state.getProperty (idRadialRadius, CalibrationPlayer::defaultRadialRadius),
+                          state.getProperty (idRadialAngle, CalibrationPlayer::defaultRadialAngle));
         player.setSymmetryPair (state.getProperty (idPairX, CalibrationPlayer::defaultPairX), state.getProperty (idPairY, CalibrationPlayer::defaultPairY),
                                 state.getProperty (idPairWidth, CalibrationPlayer::defaultPairWidth), state.getProperty (idPairHeight, CalibrationPlayer::defaultPairHeight));
         player.setSymmetry (state.getProperty (idSymmetryWidth, CalibrationPlayer::defaultSymmetrySide),
