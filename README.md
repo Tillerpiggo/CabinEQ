@@ -76,7 +76,10 @@ loads the VST3 to EQ everything the Mac plays.
   turn like four positions picked on the grid (the volume, speed, Hold, Depth and the rest work as there). Drag any dot,
   pressing anywhere on the field to take the nearest, and the other three follow, mirrored left to right and top to
   bottom, live as it plays; the arrow keys widen or narrow it and make it taller or shorter (Shift for small steps). Its
-  size is kept separately from Drag's square.
+  size is kept separately from Drag's square. **2 groups** (beside **1 group**, at the field's left) makes it two groups
+  of four instead: a rectangle you put anywhere on the left (drag inside it to move it, a corner to resize it from the
+  opposite one, or the arrow keys to move it) and its mirror image on the right, across the middle. They play in
+  mirrored pairs, each dot then its twin, so On each's Row is a pair.
 - **Calibration, Drag mode** (the panel's third mode): like the grid, but instead of fixed rows and columns there's
   one square of dots, 2 x 2 or 3 x 3, that you put where you like. Across the field is from your left ear to your
   right, and up it is the low cut, from none at the bottom (20 Hz) to 20 kHz at the top. Drag the square to move it

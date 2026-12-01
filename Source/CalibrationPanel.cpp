@@ -424,6 +424,21 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     symmetryModeButton.setTooltip ("Four dots in a rectangle centred on the middle of the soundstage. Drag any one and the others follow, "
                                    "mirrored left to right and top to bottom, as it plays.");
     symmetryModeButton.setClickingTogglesState (false);
+    for (size_t i = 0; i < symmetryGroupButtons.size(); ++i)
+    {
+        auto& button = symmetryGroupButtons[i];
+        button.setButtonText (i == 0 ? "1 group" : "2 groups");
+        button.setTooltip (i == 0 ? "Four dots in a rectangle centred on the middle, mirrored both ways"
+                                  : "Two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played a dot and then its twin");
+        button.setClickingTogglesState (false);
+        button.onClick = [this, i]
+        {
+            CalibrationSettings::setSymmetryGroups (processor.parameters.state, player, (int) i + 1);
+            refreshSpots();
+            repaint();
+        };
+        addChildComponent (button);
+    }
     addAndMakeVisible (symmetryModeButton);
     squareModeButton.setTooltip ("A square of dots you drag anywhere: across is from your left ear to your right, and up is a higher low cut");
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
@@ -941,28 +956,51 @@ void CalibrationPanel::paintSquarePath (juce::Graphics& g)
 
 int CalibrationPanel::symmetryDotAt (juce::Point<float> onPanel, float within) const
 {
-    const auto square = player.getSymmetrySquare();
     int nearest = -1;
     float best = within;
-    for (int dot = 0; dot < 4; ++dot)
-        if (const float distance = onPanel.getDistanceFrom (toPanel (square.dot (dot))); distance <= best)
+    for (int dot = 0; dot < player.getSymmetryCount(); ++dot)
+        if (const float distance = onPanel.getDistanceFrom (toPanel (player.symmetryDot (dot))); distance <= best)
             best = distance, nearest = dot;
     return nearest;
 }
 
 void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
 {
-    paintField (g, "Drag any dot: the others follow, mirrored about the middle. Arrows widen it or make it taller.");
+    paintField (g, player.getSymmetryGroups() == 2 ? "Drag inside a group to move it, or a corner to resize it: the other follows, mirrored. Arrows move it."
+                                                   : "Drag any dot: the others follow, mirrored about the middle. Arrows widen it or make it taller.");
     const auto field = gridArea.toFloat();
     juce::Graphics::ScopedSaveState clip (g);
     g.reduceClipRegion (field.expanded (6.0f).toNearestInt());
 
     // The middle, that it's mirrored about
     const auto middle = toPanel ({ 0.5f, 0.5f });
-    g.setColour (Theme::border.withAlpha (0.9f));
+    const bool pair = player.getSymmetryGroups() == 2;
+    g.setColour (pair ? Theme::accent.withAlpha (0.35f) : Theme::border.withAlpha (0.9f));
     g.drawVerticalLine (juce::roundToInt (middle.x), field.getY(), field.getBottom());
-    g.drawHorizontalLine (juce::roundToInt (middle.y), field.getX(), field.getRight());
+    if (! pair)
+        g.drawHorizontalLine (juce::roundToInt (middle.y), field.getX(), field.getRight());
 
+    if (pair)
+    {
+        // The left group and its mirror image
+        const auto left = player.getSymmetryPairSquare();
+        for (int side = 0; side < 2; ++side)
+        {
+            auto corners = juce::Rectangle<float> (toPanel (left.dot (0)), toPanel (left.dot (3)));
+            if (side == 1)
+                corners = corners.withX (2.0f * middle.x - corners.getRight());
+            g.setColour (Theme::accent.withAlpha (0.07f));
+            g.fillRect (corners);
+            g.setColour (Theme::accent.withAlpha (symmetryPairDrag != 0 ? 0.8f : 0.45f));
+            g.drawRect (corners, 1.2f);
+        }
+        g.setColour (Theme::textFaint);
+        g.setFont (Theme::font (10.5f));
+        g.drawText ("Each group: width " + juce::String (juce::roundToInt (left.width * 100.0f)) + "%, height " + juce::String (juce::roundToInt (left.height * 100.0f)) + "%",
+                    gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredRight, false);
+    }
+    else
+    {
     const auto square = player.getSymmetrySquare();
     const auto outline = juce::Rectangle<float> (toPanel (square.dot (0)), toPanel (square.dot (3)));
     g.setColour (Theme::accent.withAlpha (0.07f));
@@ -974,12 +1012,13 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
     g.setFont (Theme::font (10.5f));
     g.drawText ("Width " + juce::String (juce::roundToInt (square.width * 100.0f)) + "%, height " + juce::String (juce::roundToInt (square.height * 100.0f)) + "%",
                 gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredRight, false);
+    }
 
-    for (int dot = 0; dot < 4; ++dot)
+    for (int dot = 0; dot < player.getSymmetryCount(); ++dot)
     {
-        const bool isCurrent = isSounding (dot), isHot = dot == symmetryHover || symmetryDragging;
+        const bool isCurrent = isSounding (dot), isHot = dot == symmetryHover || (symmetryDragging && ! pair);
         const float radius = isHot ? 7.5f : 6.5f;
-        auto circle = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (toPanel (square.dot (dot)));
+        auto circle = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (toPanel (player.symmetryDot (dot)));
         if (isCurrent)
         {
             g.setColour (Theme::accent.withAlpha (0.3f));
@@ -1260,6 +1299,11 @@ void CalibrationPanel::refreshSpots()
     const bool symmetry = square && player.isSymmetryOn();
     squareModeButton.setToggleState (square && ! symmetry, juce::dontSendNotification);
     symmetryModeButton.setToggleState (symmetry, juce::dontSendNotification);
+    for (size_t i = 0; i < symmetryGroupButtons.size(); ++i)
+    {
+        symmetryGroupButtons[i].setVisible (symmetry);
+        symmetryGroupButtons[i].setToggleState (player.getSymmetryGroups() == (int) i + 1, juce::dontSendNotification);
+    }
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
     {
         const bool square = isSquareMode() && ! symmetry; // Drag's own controls, not Symmetry's
@@ -1677,6 +1721,38 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
         return;
     }
 
+    if (isSymmetryMode() && player.getSymmetryGroups() == 2)
+    {
+        // A corner resizes its group, from the opposite corner; inside a group moves it. Either side: the right is the left mirrored.
+        const auto left = player.getSymmetryPairSquare();
+        auto at = toField (event.position);
+        const int dot = symmetryDotAt (event.position, 14.0f);
+        const auto leftBox = juce::Rectangle<float> (toPanel (left.dot (0)), toPanel (left.dot (3))).expanded (10.0f);
+        const auto rightBox = leftBox.withX (2.0f * toPanel ({ 0.5f, 0.5f }).x - leftBox.getRight());
+        symmetryPairDrag = 0;
+        if (dot >= 0)
+        {
+            symmetryPairDrag = 1;
+            symmetryPairMirrored = (dot % 2) != 0;
+            symmetryFixed = left.dot (3 - dot / 2);
+        }
+        else if (leftBox.contains (event.position) || rightBox.contains (event.position))
+        {
+            symmetryPairDrag = 2;
+            symmetryPairMirrored = ! leftBox.contains (event.position);
+            if (symmetryPairMirrored)
+                at.x = 1.0f - at.x;
+            symmetryGrab = at - juce::Point<float> (left.x, left.y);
+        }
+        if (symmetryPairDrag != 0)
+        {
+            grabKeyboardFocus();
+            startPlaying();
+            repaint();
+        }
+        return;
+    }
+
     if (isSymmetryMode())
     {
         // The nearest dot, wherever you press, without it jumping to the mouse
@@ -1846,6 +1922,21 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
         return;
     }
 
+    if (isSymmetryMode() && player.getSymmetryGroups() == 2)
+    {
+        auto at = toField (event.position);
+        if (symmetryPairMirrored)
+            at.x = 1.0f - at.x; // onto the left group
+        const auto left = player.getSymmetryPairSquare();
+        if (symmetryPairDrag == 1)
+            CalibrationSettings::setSymmetryPair (processor.parameters.state, player, 0.5f * (symmetryFixed.x + at.x), 0.5f * (symmetryFixed.y + at.y),
+                                                  std::abs (at.x - symmetryFixed.x), std::abs (at.y - symmetryFixed.y));
+        else if (symmetryPairDrag == 2)
+            CalibrationSettings::setSymmetryPair (processor.parameters.state, player, at.x - symmetryGrab.x, at.y - symmetryGrab.y, left.width, left.height);
+        repaint();
+        return;
+    }
+
     if (isSymmetryMode())
     {
         // That dot to the mouse: the rectangle, centred on the middle, as wide and tall as it needs to be
@@ -1972,6 +2063,23 @@ bool CalibrationPanel::keyPressed (const juce::KeyPress& key)
         offset.x = juce::jlimit (-std::min (line.x1, line.x2), 1.0f - std::max (line.x1, line.x2), offset.x);
         offset.y = juce::jlimit (-std::min (line.y1, line.y2), 1.0f - std::max (line.y1, line.y2), offset.y);
         setLine ({ line.x1 + offset.x, line.y1 + offset.y, line.x2 + offset.x, line.y2 + offset.y });
+        return true;
+    }
+
+    if (isSymmetryMode() && player.getSymmetryGroups() == 2)
+    {
+        // Arrows move the left group (and so its mirror); with Shift, a small step
+        const float step = key.getModifiers().isShiftDown() ? 0.005f : 0.025f;
+        const auto left = player.getSymmetryPairSquare();
+        float x = left.x, y = left.y;
+        if (key.getKeyCode() == juce::KeyPress::rightKey)      x += step;
+        else if (key.getKeyCode() == juce::KeyPress::leftKey)  x -= step;
+        else if (key.getKeyCode() == juce::KeyPress::upKey)    y += step;
+        else if (key.getKeyCode() == juce::KeyPress::downKey)  y -= step;
+        else return false;
+        CalibrationSettings::setSymmetryPair (processor.parameters.state, player, x, y, left.width, left.height);
+        startPlaying();
+        repaint();
         return true;
     }
 
@@ -2106,6 +2214,7 @@ bool CalibrationPanel::keyPressed (const juce::KeyPress& key)
 void CalibrationPanel::mouseUp (const juce::MouseEvent&)
 {
     symmetryDragging = false;
+    symmetryPairDrag = 0;
     squareDrag = SquareDrag::none;
     lineDrag = LineDrag::none;
     repaint();
@@ -2497,6 +2606,8 @@ void CalibrationPanel::resized()
     // Drag mode has its square's size where the rows slider is
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
         squareSizeButtons[i].setBounds (rowsStrip.getX(), gridArea.getY() - 4 + (int) i * 30, rowsStrip.getWidth() - 2, 26);
+    for (size_t i = 0; i < symmetryGroupButtons.size(); ++i)
+        symmetryGroupButtons[i].setBounds (squareSizeButtons[i].getBounds());
     columnsSlider.setBounds (juce::Rectangle<int> (gridArea.getX() - 6, columnsStrip.getY(), gridArea.getWidth() + 12, 28));
     lineSweepSlider.setBounds (columnsSlider.getBounds()); // Line mode's, where the columns are
     lineStepsSlider.setBounds (columnsSlider.getBounds());

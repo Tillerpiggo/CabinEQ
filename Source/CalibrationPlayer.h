@@ -538,6 +538,32 @@ public:
         symmetryHeight = juce::jlimit (minSymmetrySide, 1.0f, height);
     }
     Square getSymmetrySquare() const noexcept { return { 2, 0.5f, 0.5f, symmetryWidth.load(), symmetryHeight.load() }; }
+
+    /// Or two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played in
+    /// mirrored pairs (a dot, then its twin). Its centre stays on the left half; it can be as wide as the field.
+    void setSymmetryGroups (int groups) { symmetryGroups = groups == 2 ? 2 : 1; }
+    int getSymmetryGroups() const noexcept { return symmetryGroups.load(); }
+    static constexpr float defaultPairX = 0.25f, defaultPairY = 0.5f, defaultPairWidth = 0.3f, defaultPairHeight = 0.4f;
+    void setSymmetryPair (float x, float y, float width, float height)
+    {
+        width = juce::jlimit (minSymmetrySide, 1.0f, width);
+        height = juce::jlimit (minSymmetrySide, 1.0f, height);
+        pairWidth = width;
+        pairHeight = height;
+        pairX = juce::jlimit (0.5f * width, std::max (0.5f * width, 0.5f), x);
+        pairY = juce::jlimit (0.5f * height, 1.0f - 0.5f * height, y);
+    }
+    /// The left group
+    Square getSymmetryPairSquare() const noexcept { return { 2, pairX.load(), pairY.load(), pairWidth.load(), pairHeight.load() }; }
+    int getSymmetryCount() const noexcept { return symmetryGroups.load() == 2 ? 8 : 4; }
+    /// Where a dot is: with one group, its four in reading order; with two, the left group's in reading order, each followed by its twin on the right
+    juce::Point<float> symmetryDot (int position) const noexcept
+    {
+        if (symmetryGroups.load() != 2)
+            return getSymmetrySquare().dot (position);
+        const auto left = getSymmetryPairSquare().dot (position / 2);
+        return (position % 2) != 0 ? juce::Point<float> (1.0f - left.x, left.y) : left;
+    }
     void setSquarePath (Line path)
     {
         squarePathX1 = juce::jlimit (0.0f, 1.0f, path.x1);
@@ -1315,6 +1341,8 @@ private:
             return { 1, 1 }; // just the point, wherever it is
         if (modeNow == Mode::grid && holding && gridCellsOn.load())
             return { 2 * numRows.load() * getGridLayers(), 2 * numColumns.load() }; // the field's real rows of dots, as each needs its own band
+        if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 2)
+            return { 4, 2 }; // a row for each mirrored pair, which share a height
         if (modeNow == Mode::square && squareLine.load() && ! symmetryOn.load())
             return { 1, 3 }; // a line's three dots, in a row
         const int rowCount = modeNow == Mode::spots ? spotCount.load() : modeNow == Mode::range ? 3 : modeNow == Mode::square ? square : numRows.load() * (modeNow == Mode::grid ? getGridLayers() : 1);
@@ -1371,7 +1399,15 @@ private:
         else if (modeNow == Mode::square)
         {
             const auto along = (float) squareAlongNow();
-            playSquareDot (burst, squareAlong (along), position, squareLevelAt (along));
+            if (symmetryOn.load() && symmetryGroups.load() == 2)
+            {
+                const auto point = symmetryDot (position);
+                playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, 0.0f); // just that one place
+            }
+            else
+            {
+                playSquareDot (burst, squareAlong (along), position, squareLevelAt (along));
+            }
         }
         else
         {
@@ -1699,6 +1735,8 @@ private:
     std::atomic<bool> gridBackOn { false };
     std::atomic<bool> symmetryOn { false };
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
+    std::atomic<int> symmetryGroups { 1 };
+    std::atomic<float> pairX { defaultPairX }, pairY { defaultPairY }, pairWidth { defaultPairWidth }, pairHeight { defaultPairHeight };
     std::atomic<float> gridBackDb { defaultGridBackDb };
     int seqGridDot = 0; // audio thread: which of a 2 x 2's dots it's on
     double squarePathPhase = 0.0; // audio thread: 0 to 1 is there, 1 to 2 back

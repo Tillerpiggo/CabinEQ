@@ -3266,6 +3266,34 @@ public:
                 positions.push_back (mirrored.getCurrentPosition());
             }
             expect (positions == std::vector<int> { 0, 1, 2, 3, 0 }, "its four dots in turn, as if picked on a grid");
+            // Two groups: the left one anywhere, its mirror on the right, played a dot and then its twin
+            mirrored.setPlaying (false);
+            mirrored.setSymmetryGroups (2);
+            mirrored.setSymmetryPair (0.2f, 0.6f, 0.2f, 0.4f);
+            expectWithinAbsoluteError (mirrored.symmetryDot (0).x, 0.1f, 0.001f);
+            expectWithinAbsoluteError (mirrored.symmetryDot (1).x, 0.9f, 0.001f, "its twin, mirrored");
+            expectWithinAbsoluteError (mirrored.symmetryDot (1).y, 0.8f, 0.001f, "at the same height");
+            expectWithinAbsoluteError (mirrored.symmetryDot (7).x, 0.7f, 0.001f, "the left group's bottom right's twin");
+            mirrored.setPlaying (true);
+            positions.clear();
+            for (int burst = 0; burst < 9; ++burst)
+            {
+                juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                buffer.clear();
+                mirrored.process (buffer);
+                positions.push_back (mirrored.getCurrentPosition());
+            }
+            {
+                juce::String got;
+                for (int p : positions) got << p << " ";
+                bool inOrder = true; // from wherever it had got to
+                for (size_t i = 1; i < positions.size(); ++i)
+                    inOrder = inOrder && positions[i] == (positions[i - 1] + 1) % 8;
+                expect (inOrder, "all eight, in mirrored pairs: " + got);
+            }
+            mirrored.setSymmetryPair (0.9f, 0.5f, 0.2f, 0.2f);
+            expectWithinAbsoluteError (mirrored.getSymmetryPairSquare().x, 0.5f, 0.001f, "the left group's centre stays on the left");
+            mirrored.setSymmetryGroups (1);
             mirrored.setSymmetryOn (false);
             expectEquals (mirrored.getMovingSquare().size, 3, "and Drag's square is still its own");
 
@@ -3298,6 +3326,36 @@ public:
                 expectWithinAbsoluteError (player.getMovingSquare().dot (0).y, 0.8f, 0.01f);
                 panel.mouseUp (mouse (to, from));
                 expectWithinAbsoluteError ((float) processor.parameters.state.getProperty (CalibrationSettings::idSymmetryWidth), 0.8f, 0.01f, "kept");
+                // Two groups, from the panel: a corner of the right group resizes the left one, mirrored
+                juce::TextButton* twoGroups = nullptr;
+                for (auto* child : panel.getChildren())
+                    if (auto* button = dynamic_cast<juce::TextButton*> (child); button != nullptr && button->getButtonText() == "2 groups")
+                        twoGroups = button;
+                expect (twoGroups != nullptr && twoGroups->isVisible());
+                if (twoGroups != nullptr)
+                {
+                    twoGroups->onClick();
+                    CalibrationSettings::setSymmetryPair (processor.parameters.state, player, 0.25f, 0.5f, 0.2f, 0.2f);
+                    const auto twinOfTopLeft = player.symmetryDot (1); // (0.85, 0.6)
+                    const auto pressAt = onField (twinOfTopLeft.x, twinOfTopLeft.y), dragTo = onField (0.95f, 0.8f);
+                    panel.mouseDown (mouse (pressAt, pressAt));
+                    panel.mouseDrag (mouse (dragTo, pressAt));
+                    panel.mouseUp (mouse (dragTo, pressAt));
+                    const auto left = player.getSymmetryPairSquare();
+                    expectWithinAbsoluteError (left.width, 0.3f, 0.01f, "from its fixed corner at 0.35 out to 0.05, mirrored");
+                    expectWithinAbsoluteError (left.height, 0.4f, 0.01f);
+                    expectWithinAbsoluteError (player.symmetryDot (1).x, 0.95f, 0.01f, "the dragged dot's under the mouse");
+                    expectWithinAbsoluteError (player.symmetryDot (1).y, 0.8f, 0.01f);
+
+                    // Inside the left group moves both
+                    const auto inside = onField (left.x, left.y), movedTo = onField (left.x - 0.05f, left.y - 0.1f);
+                    panel.mouseDown (mouse (inside, inside));
+                    panel.mouseDrag (mouse (movedTo, inside));
+                    panel.mouseUp (mouse (movedTo, inside));
+                    expectWithinAbsoluteError (player.getSymmetryPairSquare().y, left.y - 0.1f, 0.01f, "moved down");
+                    expectWithinAbsoluteError (player.symmetryDot (1).x, 1.0f - player.symmetryDot (0).x, 0.001f, "still mirrored");
+                    CalibrationSettings::setSymmetryGroups (processor.parameters.state, player, 1);
+                }
                 drag->onClick();
                 expect (! player.isSymmetryOn(), "Drag goes back to its own square");
                 CalibrationSettings::setMode (processor.parameters.state, player, CalibrationPlayer::Mode::grid);
@@ -4747,6 +4805,8 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryOn, true, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryWidth, 0.6f, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryHeight, 0.4f, nullptr);
+        if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_SYMMETRY", {}) == "2")
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryGroups, 2, nullptr);
     }
     if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_GRID_BACK", {}).isNotEmpty())
         processor.parameters.state.setProperty (CalibrationSettings::idGridBackOn, true, nullptr);
