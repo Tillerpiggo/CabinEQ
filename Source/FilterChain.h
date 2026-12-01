@@ -105,11 +105,10 @@ public:
             for (int channel = 0; channel < maxChannels; ++channel)
             {
                 auto& target = targets[(size_t) channel][slot];
-                const auto ear = band.forEar (channel); // split between the ears, each its own
                 target.active = band.enabled && band.appliesToChannel (channel);
                 target.shape = band.shape;
-                target.logFreq = std::log ((double) juce::jlimit (Band::minFreq, Band::maxFreq, ear.freq));
-                target.gainDb = band.hasGain() ? ear.ampl : 0.0;
+                target.logFreq = std::log ((double) juce::jlimit (Band::minFreq, Band::maxFreq, band.freq));
+                target.gainDb = band.hasGain() ? band.ampl : 0.0;
                 target.logQ = std::log ((double) juce::jlimit (Band::minQ, Band::maxQ, band.qFactor));
             }
         }

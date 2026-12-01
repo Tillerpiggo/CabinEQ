@@ -22,8 +22,7 @@ public:
     {
         both = 0,
         left = 1,
-        right = 2,
-        split = 3 // both ears, each its own: the band's a little different in each (gainSplit, freqSplit)
+        right = 2
     };
 
     /// The filter's shape. Stored as "shape"; profiles saved before shapes existed are all peaks.
@@ -49,13 +48,6 @@ public:
     bool hasGain() const;
     /// Whether the band is audible on this channel (0 = left, 1 = right).
     bool appliesToChannel (int channel) const;
-    /// The band as this ear (0 left, 1 right) has it: for one split between the ears, half its difference each way
-    /// from what's shown, as a curve point's is; any other band as it is
-    Band forEar (int ear) const;
-    /// Whether it can be different in each ear: a band for both, split or not (a one-sided band's only in one)
-    bool canSplit() const { return type == Type::both || type == Type::split; }
-    /// With this ear (0 left, 1 right) at this frequency and gain, and the other as it was: split, unless they're the same again
-    Band withEar (int ear, float earFreq, float earGain) const;
 
     static juce::String shapeName (Shape shape);
     static juce::String typeName (Type type);
@@ -77,9 +69,6 @@ public:
     Type type;
     Shape shape;
     bool enabled;
-    float freqSplit = 0.0f; // split between the ears, left less right: octaves
-    float gainSplit = 0.0f; // and dB
-    static constexpr float maxFreqSplit = 2.0f, maxGainSplit = 24.0f;
 };
 
 /// A profile's EQ as a plain value for the DSP and the UI: either bands (IIR filters that add up), or a curve

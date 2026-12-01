@@ -100,7 +100,7 @@ void CabinPeqGraph::refresh()
 
     std::set<int> stillThere;
     for (auto id : selectedIds)
-        if (exists (id))
+        if (exists (id) && ! (! isCurveMode() && isBandLocked (*bandProfile.getBandWithId (id))))
             stillThere.insert (id);
     if (! exists (focusedId))
         focusedId = stillThere.empty() ? -1 : *stillThere.rbegin();
@@ -114,6 +114,16 @@ void CabinPeqGraph::refresh()
 
     if (onSelectionChanged)
         onSelectionChanged();
+}
+
+int CabinPeqGraph::bandEar() const
+{
+    return juce::jlimit (0, 2, (int) processor.parameters.state.getProperty (idBandEar, 0));
+}
+
+bool CabinPeqGraph::isBandLocked (const Band& band) const
+{
+    return bandEar() > 0 && ! band.appliesToChannel (bandEar() - 1);
 }
 
 void CabinPeqGraph::setBypassed (bool shouldBeBypassed)
@@ -440,35 +450,9 @@ float CabinPeqGraph::dbForY (float y) const
     return juce::jmap (y, plot.getY(), plot.getBottom(), range, -range);
 }
 
-int CabinPeqGraph::bandEar() const
+juce::Point<float> CabinPeqGraph::handlePosition (const Band& band) const
 {
-    return juce::jlimit (0, 2, (int) processor.parameters.state.getProperty (idBandEar, 0));
-}
-
-Band CabinPeqGraph::shownBand (const Band& band) const
-{
-    return bandEar() > 0 && band.canSplit() ? band.forEar (bandEar() - 1) : band;
-}
-
-Band CabinPeqGraph::movedBand (const Band& band, float octaves, float db) const
-{
-    if (bandEar() > 0 && band.canSplit())
-    {
-        const auto ear = band.forEar (bandEar() - 1);
-        return band.withEar (bandEar() - 1, juce::jlimit (minFrequency, maxFrequency, ear.freq * std::pow (2.0f, octaves)),
-                             band.hasGain() ? juce::jlimit (Band::minGain, Band::maxGain, ear.ampl + db) : 0.0f);
-    }
-    auto moved = band;
-    moved.freq = juce::jlimit (minFrequency, maxFrequency, band.freq * std::pow (2.0f, octaves));
-    if (band.hasGain())
-        moved.ampl = juce::jlimit (Band::minGain, Band::maxGain, band.ampl + db);
-    return moved;
-}
-
-juce::Point<float> CabinPeqGraph::handlePosition (const Band& shown) const
-{
-    // Where the band really is (in the ear being edited), even if that's outside the view: it's clipped, not piled up at the edge
-    const auto band = shownBand (shown);
+    // Where the band really is, even if that's outside the view: it's clipped, not piled up at the edge
     const float db = band.hasGain() ? band.ampl : curve.dbAtFrequencyForBand (band, band.freq);
     return { xForFrequency (band.freq), yForDb (db) };
 }
@@ -486,7 +470,7 @@ std::optional<Band> CabinPeqGraph::bandAt (juce::Point<float> position) const
     float bestDistance = handleRadius + 5.0f;
     for (const auto& band : bandProfile.getBands())
     {
-        if (! isHandleVisible (band)) // you can't grab what you can't see
+        if (! isHandleVisible (band) || isBandLocked (band)) // you can't grab what you can't see, or the other ear's
             continue;
 
         const float distance = handlePosition (band).getDistanceFrom (position);
@@ -554,6 +538,7 @@ int CabinPeqGraph::addBandAt (juce::Point<float> position, Band::Shape shape)
     band.freq = juce::jlimit (minFrequency, maxFrequency, frequencyForX (position.x));
     band.ampl = band.hasGain() ? juce::jlimit (Band::minGain, Band::maxGain, std::round (dbForY (position.y) * 10.0f) / 10.0f) : 0.0f;
     band.setQ (shape == Band::Shape::peak ? Band::defaultQ : Band::defaultCutQ);
+    band.type = bandEar() == 1 ? Band::Type::left : bandEar() == 2 ? Band::Type::right : Band::Type::both; // for the ear picked
 
     beginEdit ("Add band");
     const int id = profile().addBand (band);
@@ -603,8 +588,13 @@ void CabinPeqGraph::nudge (float octaves, float db)
 
     beginEdit ("Nudge bands", true);
     std::vector<Band> changed;
-    for (const auto& band : getSelectedBands())
-        changed.push_back (movedBand (band, octaves, db));
+    for (auto band : getSelectedBands())
+    {
+        band.freq = juce::jlimit (minFrequency, maxFrequency, band.freq * std::pow (2.0f, octaves));
+        if (band.hasGain())
+            band.ampl = juce::jlimit (Band::minGain, Band::maxGain, band.ampl + db);
+        changed.push_back (band);
+    }
     updateBands (changed);
 }
 
@@ -1218,6 +1208,8 @@ void CabinPeqGraph::drawHandles (juce::Graphics& g)
         auto colour = Theme::bandColour (index);
         if (isBypassed)
             colour = colour.withSaturation (0.1f).withMultipliedBrightness (0.7f);
+        if (isBandLocked (band))
+            colour = colour.withAlpha (0.3f); // the other ear's: there, but not to edit
 
         auto circle = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (centre);
 
@@ -1250,30 +1242,11 @@ void CabinPeqGraph::drawHandles (juce::Graphics& g)
         if (band.type != Band::Type::both)
         {
             auto badge = juce::Rectangle<float> (12.0f, 12.0f).withCentre (centre.translated (radius + 3.0f, -radius - 3.0f));
-            if (band.type == Band::Type::split)
-            {
-                // Split between the ears: half of each
-                badge = badge.withWidth (16.0f).withCentre (badge.getCentre().translated (2.0f, 0.0f));
-                juce::Graphics::ScopedSaveState half (g);
-                g.reduceClipRegion (badge.withWidth (badge.getWidth() * 0.5f).toNearestIntEdges());
-                g.setColour (Theme::leftChannel);
-                g.fillEllipse (badge);
-            }
-            if (band.type == Band::Type::split)
-            {
-                juce::Graphics::ScopedSaveState half (g);
-                g.reduceClipRegion (badge.withTrimmedLeft (badge.getWidth() * 0.5f).toNearestIntEdges());
-                g.setColour (Theme::rightChannel);
-                g.fillEllipse (badge);
-            }
-            else
-            {
-                g.setColour (band.type == Band::Type::left ? Theme::leftChannel : Theme::rightChannel);
-                g.fillEllipse (badge);
-            }
+            g.setColour (band.type == Band::Type::left ? Theme::leftChannel : Theme::rightChannel);
+            g.fillEllipse (badge);
             g.setColour (Theme::graph);
             g.setFont (Theme::font (8.5f, true));
-            g.drawText (band.type == Band::Type::split ? "LR" : band.type == Band::Type::left ? "L" : "R", badge, juce::Justification::centred);
+            g.drawText (band.type == Band::Type::left ? "L" : "R", badge, juce::Justification::centred);
         }
     };
 
@@ -1385,7 +1358,6 @@ void CabinPeqGraph::drawReadout (juce::Graphics& g)
 
     if (auto band = isCurveMode() ? std::nullopt : bandProfile.getBandWithId (shownId))
     {
-        band = shownBand (*band);
         juce::String text = Band::shapeName (band->shape) + "  " + Format::frequency (band->freq);
         if (band->hasGain())
             text << "  " << Format::gain (band->ampl);
@@ -1809,7 +1781,7 @@ void CabinPeqGraph::mouseDrag (const juce::MouseEvent& event)
         marquee = juce::Rectangle<float> (event.mouseDownPosition, event.position);
         auto ids = selectionBeforeMarquee;
         for (const auto& band : bandProfile.getBands())
-            if (! isCurveMode() && marquee.contains (handlePosition (band)))
+            if (! isCurveMode() && ! isBandLocked (band) && marquee.contains (handlePosition (band)))
                 ids.insert (band.id);
         for (const auto& point : bandProfile.getPoints (layer()))
             if (isCurveMode() && marquee.contains (pointPosition (point)))
@@ -1866,8 +1838,13 @@ void CabinPeqGraph::mouseDrag (const juce::MouseEvent& event)
     const float dbPerPixel = (dbForY (0.0f) - dbForY (1.0f));
 
     std::vector<Band> moved;
-    for (const auto& band : bandsAtDragStart)
-        moved.push_back (movedBand (band, distance.x * octavesPerPixel, distance.y * -dbPerPixel));
+    for (auto band : bandsAtDragStart)
+    {
+        band.freq = juce::jlimit (minFrequency, maxFrequency, band.freq * std::pow (2.0f, distance.x * octavesPerPixel));
+        if (band.hasGain())
+            band.ampl = juce::jlimit (Band::minGain, Band::maxGain, band.ampl + distance.y * -dbPerPixel);
+        moved.push_back (band);
+    }
     updateBands (moved);
 }
 
@@ -1981,7 +1958,7 @@ bool CabinPeqGraph::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
-    // B, L and R pick which ear band edits go to
+    // B, L and R pick which ear new bands are for, and leave the other ear's alone
     if (! isCurveMode() && ! isCommandDown (mods)
         && (key.getKeyCode() == 'L' || key.getKeyCode() == 'l' || key.getKeyCode() == 'R' || key.getKeyCode() == 'r'
             || key.getKeyCode() == 'B' || key.getKeyCode() == 'b'))
@@ -1989,8 +1966,6 @@ bool CabinPeqGraph::keyPressed (const juce::KeyPress& key)
         processor.parameters.state.setProperty (idBandEar, key.getKeyCode() == 'R' || key.getKeyCode() == 'r' ? 2
                                                            : key.getKeyCode() == 'L' || key.getKeyCode() == 'l' ? 1 : 0, nullptr);
         refresh();
-        if (onSelectionChanged)
-            onSelectionChanged(); // the inspector shows that ear
         return true;
     }
 
@@ -2007,7 +1982,7 @@ bool CabinPeqGraph::keyPressed (const juce::KeyPress& key)
     {
         std::set<int> all;
         for (const auto& band : bandProfile.getBands())
-            if (! isCurveMode())
+            if (! isCurveMode() && ! isBandLocked (band))
                 all.insert (band.id);
         for (const auto& point : bandProfile.getPoints (layer()))
             if (isCurveMode())

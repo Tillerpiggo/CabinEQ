@@ -38,6 +38,9 @@ private:
     int layer() const; // what's being edited, a BandProfile::Layer: the shared curve, or (when split) an ear's tweak
     bool isSplit() const;
     juce::Rectangle<int> curveControlsArea() const; // the split switch and the ear buttons
+    juce::Rectangle<int> bandEarsArea() const;      // with bands, the ear buttons: which ear new bands are for
+    int bandEar() const;
+    void setBandEar (int ear);
     void setLayer (int layer);
     float baseAt (float frequency) const;
     void edit (const juce::String& name, std::function<void (Band&)> change);
@@ -50,11 +53,6 @@ private:
     ValueField frequencyField { "Freq", Band::minFreq, Band::maxFreq, 1000.0, ValueField::Scale::logarithmic };
     ValueField gainField { "Gain", Band::minGain, Band::maxGain, 0.0 };
     ValueField qField { "Q", Band::minQ, Band::maxQ, Band::defaultQ, ValueField::Scale::logarithmic };
-    // Which ear a band's edits go to, as with the curve: both, or just the left or the right
-    juce::Component earGroup;
-    juce::TextButton bandBothButton { "Both" }, bandLeftButton { "L" }, bandRightButton { "R" };
-    int bandEar() const;
-    void setBandEar (int ear);
     juce::ToggleButton enabledToggle { "On" };
     juce::TextButton deleteButton { "Delete" };
     juce::ToggleButton splitToggle { "Split L/R" };

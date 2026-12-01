@@ -41,8 +41,7 @@ private:
     struct CachedBand
     {
         Band band;
-        FilterDesign::Biquad coefficients;      // the left ear's, which is the right's too unless it's split
-        FilterDesign::Biquad rightCoefficients;
+        FilterDesign::Biquad coefficients;
     };
 
     void recalculate();

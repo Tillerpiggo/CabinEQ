@@ -89,12 +89,10 @@ private:
     int shownLayer = -1;
 public:
     static inline const juce::Identifier idCurveLayer { "curveLayer" }; // on the state root, not undoable
-    static inline const juce::Identifier idBandEar { "bandEar" };       // which ear band edits go to: 0 both, 1 left, 2 right; the same
-    /// Which ear band edits go to (0 both, 1 left, 2 right), and a band as it's shown and edited that way
+    static inline const juce::Identifier idBandEar { "bandEar" };       // which ear new bands are for: 0 both, 1 left, 2 right; the same
     int bandEar() const;
-    Band shownBand (const Band& band) const;
-    /// The band moved by this much in that ear, or both
-    Band movedBand (const Band& band, float octaves, float db) const;
+    /// With an ear picked, the other ear's own bands can't be picked or moved
+    bool isBandLocked (const Band& band) const;
     void setEditingLayer (int layer); // a BandProfile::Layer: both ears, or one ear's tweak, when split
     /// What the curve layer being edited sits on, and so what its points' gains are relative to: the bands
     /// if they're on, and for an ear's tweak, the shared curve as well. It's the dashed line.
