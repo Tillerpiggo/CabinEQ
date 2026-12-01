@@ -130,15 +130,32 @@ juce::String EqPresetFile::write (const BandProfile& bandProfile)
     juce::String text;
     text << "Preamp: " << formatNumber (bandProfile.getVolume(), 2) << " dB\n";
 
-    bool needsChannels = false;
+    // A band split between the ears is written as one for each, as the format has nothing in between
+    std::vector<Band> bands;
     for (const auto& band : bandProfile.getBands())
+    {
+        if (band.type != Band::Type::split)
+        {
+            bands.push_back (band);
+            continue;
+        }
+        for (int ear = 0; ear < 2; ++ear)
+        {
+            auto one = band.forEar (ear);
+            one.type = ear == 0 ? Band::Type::left : Band::Type::right;
+            bands.push_back (one);
+        }
+    }
+
+    bool needsChannels = false;
+    for (const auto& band : bands)
         needsChannels |= band.type != Band::Type::both;
 
     int filterNumber = 1;
     for (auto type : { Band::Type::both, Band::Type::left, Band::Type::right })
     {
         bool wroteChannel = false;
-        for (const auto& band : bandProfile.getBands())
+        for (const auto& band : bands)
         {
             if (band.type != type)
                 continue;

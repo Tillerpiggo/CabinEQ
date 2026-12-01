@@ -30,7 +30,7 @@ void BandEqCurve::recalculate()
     cachedBands.clear();
     for (const auto& band : bands)
         if (band.enabled)
-            cachedBands.push_back ({ band, FilterDesign::design (band, sampleRate) });
+            cachedBands.push_back ({ band, FilterDesign::design (band.forEar (0), sampleRate), FilterDesign::design (band.forEar (1), sampleRate) });
 }
 
 float BandEqCurve::dbAtFrequency (float frequency) const
@@ -58,7 +58,7 @@ float BandEqCurve::dbAtFrequencyForChannel (float frequency, int channel) const
     double db = 0.0;
     for (const auto& cached : cachedBands)
         if (cached.band.appliesToChannel (channel))
-            db += FilterDesign::magnitudeDb (cached.coefficients, frequency, sampleRate);
+            db += FilterDesign::magnitudeDb (channel == 1 ? cached.rightCoefficients : cached.coefficients, frequency, sampleRate);
     return (float) db;
 }
 

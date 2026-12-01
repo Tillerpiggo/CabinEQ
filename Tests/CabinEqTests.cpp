@@ -121,6 +121,52 @@ public:
             expectWithinAbsoluteError (measureGainDb (chain, 1000.0f, 1), -6.0f, 0.1f);
         }
 
+        beginTest ("A bell split between the ears: each its own gain and frequency, half the difference each way");
+        {
+            auto band = Band::withQ (0, 1000.0f, 6.0f, 2.0f, Band::Type::split);
+            band.gainSplit = 4.0f;  // left 8 dB, right 4 dB
+            band.freqSplit = 1.0f;  // left half an octave up, right half down
+            expectWithinAbsoluteError (band.forEar (0).freq, 1000.0f * std::sqrt (2.0f), 0.5f);
+            expectWithinAbsoluteError (band.forEar (1).freq, 1000.0f / std::sqrt (2.0f), 0.5f);
+            expectWithinAbsoluteError (band.forEar (0).ampl, 8.0f, 0.001f);
+            expectWithinAbsoluteError (band.forEar (1).ampl, 4.0f, 0.001f);
+
+            FilterChain chain;
+            chain.prepare (sampleRate);
+            chain.setBands ({ band });
+            expectWithinAbsoluteError (measureGainDb (chain, band.forEar (0).freq, 0), 8.0f, 0.15f, "the left's peak");
+            expectWithinAbsoluteError (measureGainDb (chain, band.forEar (1).freq, 1), 4.0f, 0.15f, "the right's");
+
+            BandEqCurve curve;
+            curve.setSampleRate (sampleRate);
+            curve.updateWithBands ({ band });
+            for (float frequency : { 500.0f, band.forEar (1).freq, 1000.0f, band.forEar (0).freq, 3000.0f })
+                for (int ear = 0; ear < 2; ++ear)
+                    expectWithinAbsoluteError (ear == 0 ? curve.leftDbAtFrequency (frequency) : curve.rightDbAtFrequency (frequency),
+                                               measureGainDb (chain, frequency, ear), 0.15f, "the graph draws what plays");
+
+            // Kept, and exported as a band for each ear
+            auto tree = CabinEqProfile::createTree ("Split", BandProfile ({ band }, 0.0f));
+            CabinEqProfile profile (tree, nullptr);
+            const auto kept = profile.getBandProfile().getBands().front();
+            expect (kept.type == Band::Type::split);
+            expectWithinAbsoluteError (kept.gainSplit, 4.0f, 0.001f);
+            expectWithinAbsoluteError (kept.freqSplit, 1.0f, 0.001f);
+            auto changed = kept;
+            changed.gainSplit = -2.0f;
+            profile.updateBand (changed);
+            expectWithinAbsoluteError (profile.getBandProfile().getBands().front().gainSplit, -2.0f, 0.001f, "edits are kept too");
+            const auto written = EqPresetFile::write (BandProfile ({ band }, 0.0f));
+            const auto parsed = EqPresetFile::parse (written);
+            expect (parsed.has_value() && parsed->getBands().size() == 2, written);
+            if (parsed.has_value() && parsed->getBands().size() == 2)
+            {
+                expect (parsed->getBands()[0].type == Band::Type::left && parsed->getBands()[1].type == Band::Type::right);
+                expectWithinAbsoluteError (parsed->getBands()[0].ampl, 8.0f, 0.01f);
+                expectWithinAbsoluteError (parsed->getBands()[1].freq, band.forEar (1).freq, 0.5f);
+            }
+        }
+
         beginTest ("Disabled bands do nothing");
         {
             FilterChain chain;
@@ -4770,6 +4816,19 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
     processor.getProfiles().addProfile ("Studio monitors");
     juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
 
+    if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_SPLIT_BAND", {}).isNotEmpty())
+    {
+        auto profile = processor.getSelectedProfile();
+        const auto bands = profile.getBandProfile().getBands();
+        if (bands.size() > 2)
+        {
+            auto band = bands[2];
+            band.type = Band::Type::split;
+            band.gainSplit = 3.0f;
+            band.freqSplit = 0.5f;
+            profile.updateBand (band);
+        }
+    }
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
     editor->setSize (width, height);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (50);

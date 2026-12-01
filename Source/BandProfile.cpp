@@ -58,7 +58,7 @@ bool Band::hasGain() const
 
 bool Band::appliesToChannel (int channel) const
 {
-    return type == Type::both
+    return type == Type::both || type == Type::split
         || (type == Type::left && channel == 0)
         || (type == Type::right && channel == 1);
 }
@@ -76,6 +76,20 @@ juce::String Band::shapeName (Shape shape)
     return {};
 }
 
+Band Band::forEar (int ear) const
+{
+    Band band = *this;
+    if (type == Type::split)
+    {
+        const float side = ear == 0 ? 0.5f : -0.5f;
+        band.freq = juce::jlimit (minFreq, maxFreq, freq * std::pow (2.0f, side * freqSplit));
+        band.ampl = juce::jlimit (minGain, maxGain, ampl + side * gainSplit);
+        band.type = Type::both;
+    }
+    band.freqSplit = band.gainSplit = 0.0f;
+    return band;
+}
+
 juce::String Band::typeName (Type type)
 {
     switch (type)
@@ -83,6 +97,7 @@ juce::String Band::typeName (Type type)
         case Type::both:  return "Stereo";
         case Type::left:  return "Left";
         case Type::right: return "Right";
+        case Type::split: return "Each ear";
     }
     return {};
 }

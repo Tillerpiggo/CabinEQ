@@ -19,7 +19,9 @@ loads the VST3 to EQ everything the Mac plays.
   along, and double-click the frequency axis to see 20 Hz to 20 kHz again. The - / + in the top right zooms the view's dB range
   (+/-3 to +/-60 dB), and so does dragging or scrolling on the dB axis; double-click the axis for
   +/-30 dB. It only changes what's shown, not how far bands can go. The band strip sets the shape (bell, shelves, cuts)
-  and which ear it's for.
+  and which ear it's for: both, left, right, or **Each ear**, one band that's a little different in each, with
+  **L-R Freq** (octaves) and **L-R Gain** (dB) for how much higher and louder the left ear has it than the right, half
+  each way from its Freq and Gain, as a curve point's split is. Exported presets write it as a left and a right band.
 - **Layers** (`● Bands › ● Curve` in the top bar): two EQs, one after the other. A layer's dot turns it on
   or off, and its name picks it as the one the graph edits (Tab swaps). Both on, they stack: the bands
   play first, then the curve on top. On the graph, the bright line is always what you hear, and the dashed

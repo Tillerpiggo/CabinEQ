@@ -31,6 +31,7 @@ BandInspector::BandInspector (CabinEqAudioProcessor& p)
     channelBox.addItem ("Both ears", 1);
     channelBox.addItem ("Left ear", 2);
     channelBox.addItem ("Right ear", 3);
+    channelBox.addItem ("Each ear", 4);
     channelBox.onChange = [this]
     {
         const auto type = static_cast<Band::Type> (channelBox.getSelectedId() - 1);
@@ -70,6 +71,14 @@ BandInspector::BandInspector (CabinEqAudioProcessor& p)
             edit ({}, [v] (Band& band) { band.ampl = (float) v; });
     };
     qField.onValueChange = [this] (double v) { edit ({}, [v] (Band& band) { band.setQ ((float) v); }); };
+    for (auto* field : { &earFreqField, &earGainField })
+        field->onGestureStart = [this] { processor.getUndoManager().beginNewTransaction ("Edit band"); };
+    earFreqField.format = [] (double v) { return (v > 0.004 ? "+" : "") + juce::String (v, 2) + " oct"; };
+    earGainField.format = [] (double v) { return Format::gain (v); };
+    earFreqField.onValueChange = [this] (double v) { edit ({}, [v] (Band& band) { band.freqSplit = (float) v; }); };
+    earGainField.onValueChange = [this] (double v) { edit ({}, [v] (Band& band) { band.gainSplit = (float) v; }); };
+    earFreqField.setTooltip ("How much higher the left ear has it than the right, in octaves; each ear's half of it either side of Freq. Alt-click resets to 0.");
+    earGainField.setTooltip ("How much louder the left ear has it than the right; each ear's half of it either side of Gain. Alt-click resets to 0.");
 
     frequencyField.setTooltip ("Drag, scroll or double-click to type. Shift for fine control.");
     gainField.setTooltip ("Drag, scroll or double-click to type. Alt-click resets to 0 dB.");
@@ -113,8 +122,8 @@ BandInspector::BandInspector (CabinEqAudioProcessor& p)
     deleteButton.setColour (juce::TextButton::textColourOffId, Theme::danger);
     deleteButton.onClick = [this] { if (onDeleteClicked) onDeleteClicked(); };
 
-    for (auto* child : std::initializer_list<juce::Component*> { &shapeBox, &frequencyField, &gainField, &qField, &channelBox, &enabledToggle, &deleteButton,
-                                                                 &splitToggle, &bothLayerButton, &leftEarButton, &rightEarButton })
+    for (auto* child : std::initializer_list<juce::Component*> { &shapeBox, &frequencyField, &gainField, &qField, &channelBox, &earFreqField, &earGainField,
+                                                                 &enabledToggle, &deleteButton, &splitToggle, &bothLayerButton, &leftEarButton, &rightEarButton })
         addChildComponent (child);
 }
 
@@ -122,7 +131,7 @@ void BandInspector::showBand (int newBandId, int newBandNumber, int newNumSelect
 {
     // A value that's been typed but not entered belongs to the band it was typed for
     if (newBandId != bandId)
-        for (auto* field : { &frequencyField, &gainField, &qField })
+        for (auto* field : { &frequencyField, &gainField, &qField, &earFreqField, &earGainField })
             field->commitEditing();
 
     bandId = newBandId;
@@ -243,10 +252,19 @@ void BandInspector::updateControls()
     const bool hasBand = band.has_value();
 
     for (auto* child : getChildren())
-        child->setVisible (hasBand && child != &splitToggle && child != &bothLayerButton && child != &leftEarButton && child != &rightEarButton);
+        child->setVisible (hasBand && child != &splitToggle && child != &bothLayerButton && child != &leftEarButton && child != &rightEarButton
+                           && child != &earFreqField && child != &earGainField);
 
     if (! hasBand)
         return;
+
+    const bool eachEar = band->type == Band::Type::split;
+    earFreqField.setVisible (eachEar);
+    earGainField.setVisible (eachEar);
+    earFreqField.setValue (band->freqSplit);
+    earGainField.setValue (band->gainSplit);
+    earGainField.setEnabled (band->hasGain());
+    resized(); // room for the ears' fields, or not
 
     shapeBox.setSelectedId (static_cast<int> (band->shape) + 1, juce::dontSendNotification);
     channelBox.setSelectedId (static_cast<int> (band->type) + 1, juce::dontSendNotification);
@@ -258,7 +276,7 @@ void BandInspector::updateControls()
     deleteButton.setButtonText (numSelected > 1 ? "Delete " + juce::String (numSelected) : "Delete");
 
     const auto colour = Theme::bandColour (bandNumber - 1);
-    for (auto* field : { &frequencyField, &gainField, &qField })
+    for (auto* field : { &frequencyField, &gainField, &qField, &earFreqField, &earGainField })
         field->setAccentColour (colour);
 }
 
@@ -337,19 +355,26 @@ void BandInspector::resized()
     area.removeFromRight (12);
 
     // Squeeze the controls to fit a narrow window
-    const int widths[] { 116, 104, 92, 76, 112, 64 };
     constexpr int gap = 8;
-    const int needed = 564 + gap * 6;
     auto toggleArea = area.removeFromRight (64); // the switch and its label don't shrink
     enabledToggle.setBounds (toggleArea.withSizeKeepingCentre (64, 30));
-    const float scale = juce::jlimit (0.6f, 1.0f, (float) area.getWidth() / (float) (needed - 64 - gap));
-
-    int index = 0;
-    for (auto* component : std::initializer_list<juce::Component*> { &shapeBox, &frequencyField, &gainField, &qField, &channelBox })
+    area.removeFromRight (gap);
+    std::vector<std::pair<juce::Component*, int>> controls { { &shapeBox, 116 }, { &frequencyField, 104 }, { &gainField, 92 }, { &qField, 76 }, { &channelBox, 112 } };
+    if (earFreqField.isVisible())
     {
-        const int width = juce::roundToInt ((float) widths[index++] * scale);
-        const int height = component == &frequencyField || component == &gainField || component == &qField ? 40 : 30;
-        component->setBounds (area.removeFromLeft (width).withSizeKeepingCentre (width, height));
+        controls.push_back ({ &earFreqField, 100 });
+        controls.push_back ({ &earGainField, 100 });
+    }
+    int needed = 0;
+    for (auto [component, width] : controls)
+        needed += width + gap;
+    const float scale = juce::jlimit (0.5f, 1.0f, (float) area.getWidth() / (float) needed);
+
+    for (auto [component, width] : controls)
+    {
+        const int scaled = juce::roundToInt ((float) width * scale);
+        const bool isField = dynamic_cast<ValueField*> (component) != nullptr;
+        component->setBounds (area.removeFromLeft (scaled).withSizeKeepingCentre (scaled, isField ? 40 : 30));
         area.removeFromLeft (juce::roundToInt (gap * scale));
     }
 }

@@ -50,6 +50,9 @@ private:
     ValueField frequencyField { "Freq", Band::minFreq, Band::maxFreq, 1000.0, ValueField::Scale::logarithmic };
     ValueField gainField { "Gain", Band::minGain, Band::maxGain, 0.0 };
     ValueField qField { "Q", Band::minQ, Band::maxQ, Band::defaultQ, ValueField::Scale::logarithmic };
+    // A band split between the ears: how much higher and louder the left ear has it than the right
+    ValueField earFreqField { "L-R Freq", -Band::maxFreqSplit, Band::maxFreqSplit, 0.0 };
+    ValueField earGainField { "L-R Gain", -Band::maxGainSplit, Band::maxGainSplit, 0.0 };
     juce::ToggleButton enabledToggle { "On" };
     juce::TextButton deleteButton { "Delete" };
     juce::ToggleButton splitToggle { "Split L/R" };

@@ -345,6 +345,8 @@ void CabinEqProfile::updateBand (const Band& band)
     bandTree.setProperty (idBandType, static_cast<int> (band.type), undoManager);
     bandTree.setProperty (idShape, static_cast<int> (band.shape), undoManager);
     bandTree.setProperty (idEnabled, band.enabled, undoManager);
+    bandTree.setProperty (idFreqSplit, band.freqSplit, undoManager);
+    bandTree.setProperty (idGainSplit, band.gainSplit, undoManager);
 }
 
 void CabinEqProfile::removeBand (int id)
@@ -386,13 +388,15 @@ Band CabinEqProfile::bandFromTree (const juce::ValueTree& bandTree)
                (float) bandTree.getProperty (idFreq, 1000.0f),
                (float) bandTree.getProperty (idAmpl, 0.0f),
                (float) bandTree.getProperty (idBandwidth, 1.0f),
-               static_cast<Band::Type> (juce::jlimit (0, 2, (int) bandTree.getProperty (idBandType, 0))),
+               static_cast<Band::Type> (juce::jlimit (0, 3, (int) bandTree.getProperty (idBandType, 0))),
                static_cast<Band::Shape> (juce::jlimit (0, 4, (int) bandTree.getProperty (idShape, 0))),
                (bool) bandTree.getProperty (idEnabled, true));
 
     band.freq = juce::jlimit (Band::minFreq, Band::maxFreq, band.freq);
     band.ampl = juce::jlimit (Band::minGain, Band::maxGain, band.ampl);
     band.setQ (band.qFactor);
+    band.freqSplit = juce::jlimit (-Band::maxFreqSplit, Band::maxFreqSplit, (float) bandTree.getProperty (idFreqSplit, 0.0f));
+    band.gainSplit = juce::jlimit (-Band::maxGainSplit, Band::maxGainSplit, (float) bandTree.getProperty (idGainSplit, 0.0f));
     return band;
 }
 
@@ -406,6 +410,10 @@ juce::ValueTree CabinEqProfile::treeFromBand (const Band& band)
     bandTree.setProperty (idBandType, static_cast<int> (band.type), nullptr);
     bandTree.setProperty (idShape, static_cast<int> (band.shape), nullptr);
     bandTree.setProperty (idEnabled, band.enabled, nullptr);
+    if (band.freqSplit != 0.0f)
+        bandTree.setProperty (idFreqSplit, band.freqSplit, nullptr);
+    if (band.gainSplit != 0.0f)
+        bandTree.setProperty (idGainSplit, band.gainSplit, nullptr);
     return bandTree;
 }
 

@@ -1229,11 +1229,30 @@ void CabinPeqGraph::drawHandles (juce::Graphics& g)
         if (band.type != Band::Type::both)
         {
             auto badge = juce::Rectangle<float> (12.0f, 12.0f).withCentre (centre.translated (radius + 3.0f, -radius - 3.0f));
-            g.setColour (band.type == Band::Type::left ? Theme::leftChannel : Theme::rightChannel);
-            g.fillEllipse (badge);
+            if (band.type == Band::Type::split)
+            {
+                // Split between the ears: half of each
+                badge = badge.withWidth (16.0f).withCentre (badge.getCentre().translated (2.0f, 0.0f));
+                juce::Graphics::ScopedSaveState half (g);
+                g.reduceClipRegion (badge.withWidth (badge.getWidth() * 0.5f).toNearestIntEdges());
+                g.setColour (Theme::leftChannel);
+                g.fillEllipse (badge);
+            }
+            if (band.type == Band::Type::split)
+            {
+                juce::Graphics::ScopedSaveState half (g);
+                g.reduceClipRegion (badge.withTrimmedLeft (badge.getWidth() * 0.5f).toNearestIntEdges());
+                g.setColour (Theme::rightChannel);
+                g.fillEllipse (badge);
+            }
+            else
+            {
+                g.setColour (band.type == Band::Type::left ? Theme::leftChannel : Theme::rightChannel);
+                g.fillEllipse (badge);
+            }
             g.setColour (Theme::graph);
             g.setFont (Theme::font (8.5f, true));
-            g.drawText (band.type == Band::Type::left ? "L" : "R", badge, juce::Justification::centred);
+            g.drawText (band.type == Band::Type::split ? "LR" : band.type == Band::Type::left ? "L" : "R", badge, juce::Justification::centred);
         }
     };
 
