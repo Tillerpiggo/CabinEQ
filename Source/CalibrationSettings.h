@@ -38,7 +38,9 @@ namespace CalibrationSettings
                                   idSquareLevelDb { "calibrationSquareLevelDb" }, idSquarePathStartDb { "calibrationSquarePathStartDb" },
                                   idSquarePathEndDb { "calibrationSquarePathEndDb" },
                                   idGridCellsOn { "calibrationGridCellsOn" }, idGridCellSize { "calibrationGridCellSize" },
-                                  idGridBackOn { "calibrationGridBackOn" }, idGridBackDb { "calibrationGridBackDb" };
+                                  idGridBackOn { "calibrationGridBackOn" }, idGridBackDb { "calibrationGridBackDb" },
+                                  idSymmetryOn { "calibrationSymmetryOn" }, idSymmetryWidth { "calibrationSymmetryWidth" },
+                                  idSymmetryHeight { "calibrationSymmetryHeight" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -211,6 +213,20 @@ namespace CalibrationSettings
         state.setProperty (idGridBackDb, player.getGridBackDb(), nullptr);
     }
 
+    /// Symmetry, Drag mode's field with a rectangle of four dots mirrored about the middle, and its size
+    inline void setSymmetryOn (juce::ValueTree state, CalibrationPlayer& player, bool shouldUse)
+    {
+        player.setSymmetryOn (shouldUse);
+        state.setProperty (idSymmetryOn, shouldUse, nullptr);
+    }
+    inline void setSymmetry (juce::ValueTree state, CalibrationPlayer& player, float width, float height)
+    {
+        player.setSymmetry (width, height);
+        const auto square = player.getSymmetrySquare();
+        state.setProperty (idSymmetryWidth, square.width, nullptr);
+        state.setProperty (idSymmetryHeight, square.height, nullptr);
+    }
+
     /// Hands everything in the state to the player
     inline void apply (const juce::ValueTree& state, CalibrationPlayer& player)
     {
@@ -234,6 +250,9 @@ namespace CalibrationSettings
         player.setSquareLevel (state.getProperty (idSquareLevelDb, 0.0f));
         player.setGridCellsOn (state.getProperty (idGridCellsOn, false));
         player.setGridBackOn (state.getProperty (idGridBackOn, false));
+        player.setSymmetryOn (state.getProperty (idSymmetryOn, false));
+        player.setSymmetry (state.getProperty (idSymmetryWidth, CalibrationPlayer::defaultSymmetrySide),
+                            state.getProperty (idSymmetryHeight, CalibrationPlayer::defaultSymmetrySide));
         player.setGridBackDb (state.getProperty (idGridBackDb, CalibrationPlayer::defaultGridBackDb));
         player.setGridCellSize (state.getProperty (idGridCellSize, CalibrationPlayer::defaultGridCellSize));
         player.setSquarePathLevels (state.getProperty (idSquarePathStartDb, 0.0f), state.getProperty (idSquarePathEndDb, 0.0f));

@@ -411,7 +411,20 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         button->setClickingTogglesState (false);
         addAndMakeVisible (*button);
     }
-    squareModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::square); };
+    squareModeButton.onClick = [this]
+    {
+        CalibrationSettings::setSymmetryOn (processor.parameters.state, player, false);
+        setMode (CalibrationPlayer::Mode::square);
+    };
+    symmetryModeButton.onClick = [this]
+    {
+        CalibrationSettings::setSymmetryOn (processor.parameters.state, player, true);
+        setMode (CalibrationPlayer::Mode::square);
+    };
+    symmetryModeButton.setTooltip ("Four dots in a rectangle centred on the middle of the soundstage. Drag any one and the others follow, "
+                                   "mirrored left to right and top to bottom, as it plays.");
+    symmetryModeButton.setClickingTogglesState (false);
+    addAndMakeVisible (symmetryModeButton);
     squareModeButton.setTooltip ("A square of dots you drag anywhere: across is from your left ear to your right, and up is a higher low cut");
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
     {
@@ -926,8 +939,64 @@ void CalibrationPanel::paintSquarePath (juce::Graphics& g)
     }
 }
 
+int CalibrationPanel::symmetryDotAt (juce::Point<float> onPanel, float within) const
+{
+    const auto square = player.getSymmetrySquare();
+    int nearest = -1;
+    float best = within;
+    for (int dot = 0; dot < 4; ++dot)
+        if (const float distance = onPanel.getDistanceFrom (toPanel (square.dot (dot))); distance <= best)
+            best = distance, nearest = dot;
+    return nearest;
+}
+
+void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
+{
+    paintField (g, "Drag any dot: the others follow, mirrored about the middle. Arrows widen it or make it taller.");
+    const auto field = gridArea.toFloat();
+    juce::Graphics::ScopedSaveState clip (g);
+    g.reduceClipRegion (field.expanded (6.0f).toNearestInt());
+
+    // The middle, that it's mirrored about
+    const auto middle = toPanel ({ 0.5f, 0.5f });
+    g.setColour (Theme::border.withAlpha (0.9f));
+    g.drawVerticalLine (juce::roundToInt (middle.x), field.getY(), field.getBottom());
+    g.drawHorizontalLine (juce::roundToInt (middle.y), field.getX(), field.getRight());
+
+    const auto square = player.getSymmetrySquare();
+    const auto outline = juce::Rectangle<float> (toPanel (square.dot (0)), toPanel (square.dot (3)));
+    g.setColour (Theme::accent.withAlpha (0.07f));
+    g.fillRect (outline);
+    g.setColour (Theme::accent.withAlpha (symmetryDragging ? 0.8f : 0.45f));
+    g.drawRect (outline, 1.2f);
+
+    g.setColour (Theme::textFaint);
+    g.setFont (Theme::font (10.5f));
+    g.drawText ("Width " + juce::String (juce::roundToInt (square.width * 100.0f)) + "%, height " + juce::String (juce::roundToInt (square.height * 100.0f)) + "%",
+                gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredRight, false);
+
+    for (int dot = 0; dot < 4; ++dot)
+    {
+        const bool isCurrent = isSounding (dot), isHot = dot == symmetryHover || symmetryDragging;
+        const float radius = isHot ? 7.5f : 6.5f;
+        auto circle = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (toPanel (square.dot (dot)));
+        if (isCurrent)
+        {
+            g.setColour (Theme::accent.withAlpha (0.3f));
+            g.fillEllipse (circle.expanded (radius * 0.9f));
+        }
+        g.setColour (isCurrent ? Theme::accentBright : isHot ? Theme::textDim : Theme::raisedHover.brighter (0.15f));
+        g.fillEllipse (circle);
+    }
+}
+
 void CalibrationPanel::paintSquareMode (juce::Graphics& g)
 {
+    if (player.isSymmetryOn())
+    {
+        paintSymmetryMode (g);
+        return;
+    }
     const auto square = player.getMovingSquare();
     const bool travelling = player.isSquareTravelling();
     paintField (g, square.line ? "Drag the line or its ends to move them, and the field to turn it. Shift-drag up or down: louder or quieter."
@@ -1188,9 +1257,12 @@ void CalibrationPanel::refreshSpots()
     gridBackDbSlider.setVisible (grid && player.isGridBackOn());
     gridBackDbSlider.setValue (player.getGridBackDb(), juce::dontSendNotification);
     spotsModeButton.setToggleState (spots, juce::dontSendNotification);
-    squareModeButton.setToggleState (square, juce::dontSendNotification);
+    const bool symmetry = square && player.isSymmetryOn();
+    squareModeButton.setToggleState (square && ! symmetry, juce::dontSendNotification);
+    symmetryModeButton.setToggleState (symmetry, juce::dontSendNotification);
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
     {
+        const bool square = isSquareMode() && ! symmetry; // Drag's own controls, not Symmetry's
         squareSizeButtons[i].setVisible (square);
         const auto shape = player.getSquare();
         squarePathButton.setVisible (square && ! shape.line);
@@ -1605,6 +1677,21 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
         return;
     }
 
+    if (isSymmetryMode())
+    {
+        // The nearest dot, wherever you press, without it jumping to the mouse
+        if (gridArea.toFloat().expanded (6.0f).contains (event.position))
+        {
+            const int dot = symmetryDotAt (event.position, 1.0e6f);
+            symmetryGrab = toField (event.position) - player.getSymmetrySquare().dot (dot);
+            symmetryDragging = true;
+            grabKeyboardFocus();
+            startPlaying();
+            repaint();
+        }
+        return;
+    }
+
     if (isSquareMode())
     {
         // Shift pushes it forward or back instead of moving it: an end of its path that end, anywhere else all of it
@@ -1759,6 +1846,18 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
         return;
     }
 
+    if (isSymmetryMode())
+    {
+        // That dot to the mouse: the rectangle, centred on the middle, as wide and tall as it needs to be
+        if (symmetryDragging)
+        {
+            const auto corner = toField (event.position) - symmetryGrab;
+            CalibrationSettings::setSymmetry (processor.parameters.state, player, 2.0f * std::abs (corner.x - 0.5f), 2.0f * std::abs (corner.y - 0.5f));
+            repaint();
+        }
+        return;
+    }
+
     if (isSquareMode())
     {
         if (squareDrag == SquareDrag::level || squareDrag == SquareDrag::startLevel || squareDrag == SquareDrag::endLevel || squareDrag == SquareDrag::bothLevels)
@@ -1876,6 +1975,23 @@ bool CalibrationPanel::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
+    if (isSymmetryMode())
+    {
+        // Right and left widen and narrow it, up and down make it taller and shorter; with Shift, a small step
+        const float step = key.getModifiers().isShiftDown() ? 0.01f : 0.05f;
+        const auto square = player.getSymmetrySquare();
+        float width = square.width, height = square.height;
+        if (key.getKeyCode() == juce::KeyPress::rightKey)      width += step;
+        else if (key.getKeyCode() == juce::KeyPress::leftKey)  width -= step;
+        else if (key.getKeyCode() == juce::KeyPress::upKey)    height += step;
+        else if (key.getKeyCode() == juce::KeyPress::downKey)  height -= step;
+        else return false;
+        CalibrationSettings::setSymmetry (processor.parameters.state, player, width, height);
+        startPlaying();
+        repaint();
+        return true;
+    }
+
     if (isSquareMode())
     {
         // Arrows move the square; with Shift, a small step. With Alt, they turn a line
@@ -1989,6 +2105,7 @@ bool CalibrationPanel::keyPressed (const juce::KeyPress& key)
 
 void CalibrationPanel::mouseUp (const juce::MouseEvent&)
 {
+    symmetryDragging = false;
     squareDrag = SquareDrag::none;
     lineDrag = LineDrag::none;
     repaint();
@@ -1997,7 +2114,7 @@ void CalibrationPanel::mouseUp (const juce::MouseEvent&)
 void CalibrationPanel::mouseDoubleClick (const juce::MouseEvent& event)
 {
     // Drag mode's line, laid back flat across the field, as long as it was
-    if (! isSquareMode() || ! player.getSquare().line || squareHitAt (event.position) == SquareDrag::none)
+    if (! isSquareMode() || isSymmetryMode() || ! player.getSquare().line || squareHitAt (event.position) == SquareDrag::none)
         return;
     auto square = player.getSquare();
     const float flat = std::sqrt (square.dirX * square.dirX + square.dirY * square.dirY);
@@ -2021,6 +2138,18 @@ void CalibrationPanel::mouseMove (const juce::MouseEvent& event)
                         : hit != LineDrag::none ? juce::MouseCursor::PointingHandCursor
                         : gridArea.toFloat().contains (event.position) ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
         repaint (gridArea.expanded (12));
+        return;
+    }
+    if (isSymmetryMode())
+    {
+        const int hover = symmetryDotAt (event.position, 14.0f);
+        setMouseCursor (hover >= 0 ? juce::MouseCursor::DraggingHandCursor
+                        : gridArea.toFloat().contains (event.position) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        if (hover != symmetryHover)
+        {
+            symmetryHover = hover;
+            repaint (gridArea.expanded (12));
+        }
         return;
     }
     if (isSquareMode())
@@ -2245,11 +2374,21 @@ void CalibrationPanel::resized()
         allButton.setBounds (header.removeFromRight (78).withSizeKeepingCentre (78, 26));
 
     header.removeFromLeft (96); // the title
-    for (auto [button, width] : { std::pair { &spotsModeButton, 70 }, std::pair { &gridModeButton, 46 }, std::pair { &squareModeButton, 48 },
-                                  std::pair { &lineModeButton, 44 }, std::pair { &rangeModeButton, 54 }, std::pair { &guidedModeButton, 58 } })
     {
-        button->setBounds (header.removeFromLeft (width).withSizeKeepingCentre (width, 26));
-        header.removeFromLeft (3);
+        // The modes, a little narrower when it's tight, so the spacing and Pan still fit after them
+        const std::pair<juce::TextButton*, int> modes[] { { &spotsModeButton, 70 }, { &gridModeButton, 46 }, { &squareModeButton, 48 }, { &symmetryModeButton, 72 },
+                                                          { &lineModeButton, 44 }, { &rangeModeButton, 54 }, { &guidedModeButton, 58 } };
+        int wanted = 0;
+        for (auto [button, width] : modes)
+            wanted += width + 3;
+        const int afterModes = 8 + 3 * 32 + 36 + 46;
+        const float squeeze = juce::jlimit (0.78f, 1.0f, (float) (header.getWidth() - afterModes) / (float) wanted);
+        for (auto [button, width] : modes)
+        {
+            const int squeezed = juce::roundToInt ((float) width * squeeze);
+            button->setBounds (header.removeFromLeft (squeezed).withSizeKeepingCentre (squeezed, 26));
+            header.removeFromLeft (squeeze < 1.0f ? 2 : 3);
+        }
     }
 
     // How the heights are spaced, if there's room for it: its label goes first when there isn't much

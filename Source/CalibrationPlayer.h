@@ -525,7 +525,19 @@ public:
         restartSquarePath();
     }
     bool isSquarePathOn() const { return squarePathOn.load(); }
-    bool isSquareTravelling() const { return squarePathOn.load() && ! squareLine.load(); }
+    bool isSquareTravelling() const { return squarePathOn.load() && ! squareLine.load() && ! symmetryOn.load(); }
+
+    /// Symmetry: Drag mode's field with four dots that stay a rectangle centred on the middle of the soundstage,
+    /// mirrored left to right and top to bottom, played as a 2 x 2. Its width and height are the rectangle's.
+    void setSymmetryOn (bool shouldUse) { symmetryOn = shouldUse; }
+    bool isSymmetryOn() const noexcept  { return symmetryOn.load(); }
+    static constexpr float minSymmetrySide = 0.02f, defaultSymmetrySide = 0.5f;
+    void setSymmetry (float width, float height)
+    {
+        symmetryWidth = juce::jlimit (minSymmetrySide, 1.0f, width);
+        symmetryHeight = juce::jlimit (minSymmetrySide, 1.0f, height);
+    }
+    Square getSymmetrySquare() const noexcept { return { 2, 0.5f, 0.5f, symmetryWidth.load(), symmetryHeight.load() }; }
     void setSquarePath (Line path)
     {
         squarePathX1 = juce::jlimit (0.0f, 1.0f, path.x1);
@@ -566,6 +578,8 @@ public:
     float getSquarePathEndDb() const   { return squarePathEndDb.load(); }
     float squareLevelAt (float along) const noexcept
     {
+        if (symmetryOn.load())
+            return 0.0f;
         return isSquareTravelling() ? squarePathStartDb.load() + (squarePathEndDb.load() - squarePathStartDb.load()) * along
                                     : squareLevelDb.load();
     }
@@ -1294,14 +1308,14 @@ private:
     std::pair<int, int> layout (Mode modeNow, bool holding = false) const noexcept
     {
         const bool panned = modeNow == Mode::spots || modeNow == Mode::range;
-        const int square = squareSize.load();
+        const int square = symmetryOn.load() ? 2 : squareSize.load();
         if (modeNow == Mode::line && lineStepped.load())
             return holding ? std::pair { lineSteps.load(), 1 } : std::pair { 1, 2 * lineSteps.load() - 2 };
         if (modeNow == Mode::line)
             return { 1, 1 }; // just the point, wherever it is
         if (modeNow == Mode::grid && holding && gridCellsOn.load())
             return { 2 * numRows.load() * getGridLayers(), 2 * numColumns.load() }; // the field's real rows of dots, as each needs its own band
-        if (modeNow == Mode::square && squareLine.load())
+        if (modeNow == Mode::square && squareLine.load() && ! symmetryOn.load())
             return { 1, 3 }; // a line's three dots, in a row
         const int rowCount = modeNow == Mode::spots ? spotCount.load() : modeNow == Mode::range ? 3 : modeNow == Mode::square ? square : numRows.load() * (modeNow == Mode::grid ? getGridLayers() : 1);
         const int rowLength = panned ? panSteps.load() : modeNow == Mode::square ? square : numColumns.load();
@@ -1398,6 +1412,8 @@ private:
     /// The square with its centre this far along its line, if it's travelling
     Square squareAlong (float along) const noexcept
     {
+        if (symmetryOn.load())
+            return getSymmetrySquare();
         auto square = getSquare();
         if (isSquareTravelling())
         {
@@ -1681,6 +1697,8 @@ private:
     std::atomic<float> gridCellSize { defaultGridCellSize };
     std::atomic<int> currentGridDot { 0 };
     std::atomic<bool> gridBackOn { false };
+    std::atomic<bool> symmetryOn { false };
+    std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<float> gridBackDb { defaultGridBackDb };
     int seqGridDot = 0; // audio thread: which of a 2 x 2's dots it's on
     double squarePathPhase = 0.0; // audio thread: 0 to 1 is there, 1 to 2 back

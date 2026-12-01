@@ -3212,6 +3212,72 @@ public:
             player.setSelection ({});
         }
 
+        beginTest ("Symmetry: four dots centred on the middle, mirrored, any one dragged and the others following");
+        {
+            CalibrationPlayer mirrored;
+            mirrored.prepare (48000.0);
+            mirrored.setMode (CalibrationPlayer::Mode::square);
+            mirrored.setSquare ({ 3, 0.2f, 0.3f, 0.2f, 0.2f }); // Drag's own square, which Symmetry leaves alone
+            mirrored.setSymmetryOn (true);
+            mirrored.setSymmetry (0.4f, 0.6f);
+            const auto square = mirrored.getMovingSquare();
+            expectWithinAbsoluteError (square.dot (0).x, 0.3f, 0.001f);
+            expectWithinAbsoluteError (square.dot (0).y, 0.8f, 0.001f);
+            expectWithinAbsoluteError (square.dot (3).x, 0.7f, 0.001f);
+            expectWithinAbsoluteError (square.dot (3).y, 0.2f, 0.001f);
+            mirrored.setDepthUnit (CalibrationPlayer::DepthUnit::dot);
+            mirrored.setDepthRepeats (1);
+            mirrored.setReleaseMs (50.0f);
+            mirrored.setRate (1.0f / 0.2f);
+            mirrored.setPlaying (true);
+            std::vector<int> positions;
+            for (int burst = 0; burst < 5; ++burst)
+            {
+                juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                buffer.clear();
+                mirrored.process (buffer);
+                positions.push_back (mirrored.getCurrentPosition());
+            }
+            expect (positions == std::vector<int> { 0, 1, 2, 3, 0 }, "its four dots in turn, as if picked on a grid");
+            mirrored.setSymmetryOn (false);
+            expectEquals (mirrored.getMovingSquare().size, 3, "and Drag's square is still its own");
+
+            juce::TextButton* symmetry = nullptr, * drag = nullptr;
+            for (auto* child : panel.getChildren())
+                if (auto* button = dynamic_cast<juce::TextButton*> (child))
+                {
+                    if (button->getButtonText() == "Symmetry") symmetry = button;
+                    if (button->getButtonText() == "Drag") drag = button;
+                }
+            expect (symmetry != nullptr && symmetry->isVisible() && drag != nullptr);
+            if (symmetry != nullptr && drag != nullptr)
+            {
+                symmetry->onClick();
+                expect (player.getMode() == CalibrationPlayer::Mode::square && player.isSymmetryOn());
+                const auto field = panel.getFieldArea().toFloat();
+                auto onField = [field] (float x, float y) { return juce::Point<float> (field.getX() + x * field.getWidth(), field.getBottom() - y * field.getHeight()); };
+                auto mouse = [&panel] (juce::Point<float> at, juce::Point<float> down)
+                {
+                    return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                             &panel, &panel, juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), 1, false);
+                };
+                const auto start = player.getSymmetrySquare();
+                const auto from = onField (start.dot (3).x, start.dot (3).y), to = onField (0.9f, 0.2f);
+                panel.mouseDown (mouse (from, from));
+                panel.mouseDrag (mouse (to, from));
+                expectWithinAbsoluteError (player.getSymmetrySquare().width, 0.8f, 0.01f, "the bottom right dot dragged out, as it goes");
+                expectWithinAbsoluteError (player.getSymmetrySquare().height, 0.6f, 0.01f);
+                expectWithinAbsoluteError (player.getMovingSquare().dot (0).x, 0.1f, 0.01f, "and the top left follows, mirrored");
+                expectWithinAbsoluteError (player.getMovingSquare().dot (0).y, 0.8f, 0.01f);
+                panel.mouseUp (mouse (to, from));
+                expectWithinAbsoluteError ((float) processor.parameters.state.getProperty (CalibrationSettings::idSymmetryWidth), 0.8f, 0.01f, "kept");
+                drag->onClick();
+                expect (! player.isSymmetryOn(), "Drag goes back to its own square");
+                CalibrationSettings::setMode (processor.parameters.state, player, CalibrationPlayer::Mode::grid);
+            }
+            player.setPlaying (false);
+        }
+
         beginTest ("The back layer: after the front, quieter by its depth, and held with it");
         {
             auto heldPower = [] (CalibrationPlayer& p)
@@ -4649,6 +4715,12 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
         processor.parameters.state.setProperty (CalibrationSettings::idHeightsPinned, true, nullptr);
     if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_GRID_CELLS", {}).isNotEmpty())
         processor.parameters.state.setProperty (CalibrationSettings::idGridCellsOn, true, nullptr);
+    if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_SYMMETRY", {}).isNotEmpty())
+    {
+        processor.parameters.state.setProperty (CalibrationSettings::idSymmetryOn, true, nullptr);
+        processor.parameters.state.setProperty (CalibrationSettings::idSymmetryWidth, 0.6f, nullptr);
+        processor.parameters.state.setProperty (CalibrationSettings::idSymmetryHeight, 0.4f, nullptr);
+    }
     if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_GRID_BACK", {}).isNotEmpty())
         processor.parameters.state.setProperty (CalibrationSettings::idGridBackOn, true, nullptr);
     if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_SQUARE_PATH", {}).isNotEmpty())

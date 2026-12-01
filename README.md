@@ -70,6 +70,11 @@ loads the VST3 to EQ everything the Mac plays.
   still set how many there are, and **Size** sets how big each is, independently: the positions spread so the outermost
   2 x 2s always touch the field's edges. A dot is still one unit, so a repeat plays all four points again, and
   Depth, On each and picking dots all work on whole 2 x 2s. Their points use plain low cuts, not Auto's bands.
+- **Calibration, Symmetry** (beside Drag): four dots in a rectangle centred on the middle of the soundstage, played in
+  turn like four positions picked on the grid (the volume, speed, Hold, Depth and the rest work as there). Drag any dot,
+  pressing anywhere on the field to take the nearest, and the other three follow, mirrored left to right and top to
+  bottom, live as it plays; the arrow keys widen or narrow it and make it taller or shorter (Shift for small steps). Its
+  size is kept separately from Drag's square.
 - **Calibration, Drag mode** (the panel's third mode): like the grid, but instead of fixed rows and columns there's
   one square of dots, 2 x 2 or 3 x 3, that you put where you like. Across the field is from your left ear to your
   right, and up it is the low cut, from none at the bottom (20 Hz) to 20 kHz at the top. Drag the square to move it

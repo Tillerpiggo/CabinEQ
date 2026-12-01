@@ -169,6 +169,14 @@ private:
     static CalibrationPlayer::Square turned (CalibrationPlayer::Square square, float right, float up); // turned by this far, in radians
     CalibrationPlayer::Mode mode() const;
     bool isSquareMode() const { return mode() == CalibrationPlayer::Mode::square; }
+    // Symmetry: Drag mode's field, four dots mirrored about the middle, any of them dragged
+    juce::TextButton symmetryModeButton { "Symmetry" };
+    bool isSymmetryMode() const { return isSquareMode() && player.isSymmetryOn(); }
+    bool symmetryDragging = false;
+    juce::Point<float> symmetryGrab; // from the dot grabbed to the mouse, on the field
+    int symmetryHover = -1;
+    void paintSymmetryMode (juce::Graphics& g);
+    int symmetryDotAt (juce::Point<float> onPanel, float within) const;
     juce::Point<float> toPanel (juce::Point<float> onField) const;
     juce::Point<float> toField (juce::Point<float> onPanel) const;
     juce::Rectangle<float> squareOutline() const; // around its dots
