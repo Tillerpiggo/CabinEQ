@@ -440,9 +440,35 @@ float CabinPeqGraph::dbForY (float y) const
     return juce::jmap (y, plot.getY(), plot.getBottom(), range, -range);
 }
 
-juce::Point<float> CabinPeqGraph::handlePosition (const Band& band) const
+int CabinPeqGraph::bandEar() const
 {
-    // Where the band really is, even if that's outside the view: it's clipped, not piled up at the edge
+    return juce::jlimit (0, 2, (int) processor.parameters.state.getProperty (idBandEar, 0));
+}
+
+Band CabinPeqGraph::shownBand (const Band& band) const
+{
+    return bandEar() > 0 && band.canSplit() ? band.forEar (bandEar() - 1) : band;
+}
+
+Band CabinPeqGraph::movedBand (const Band& band, float octaves, float db) const
+{
+    if (bandEar() > 0 && band.canSplit())
+    {
+        const auto ear = band.forEar (bandEar() - 1);
+        return band.withEar (bandEar() - 1, juce::jlimit (minFrequency, maxFrequency, ear.freq * std::pow (2.0f, octaves)),
+                             band.hasGain() ? juce::jlimit (Band::minGain, Band::maxGain, ear.ampl + db) : 0.0f);
+    }
+    auto moved = band;
+    moved.freq = juce::jlimit (minFrequency, maxFrequency, band.freq * std::pow (2.0f, octaves));
+    if (band.hasGain())
+        moved.ampl = juce::jlimit (Band::minGain, Band::maxGain, band.ampl + db);
+    return moved;
+}
+
+juce::Point<float> CabinPeqGraph::handlePosition (const Band& shown) const
+{
+    // Where the band really is (in the ear being edited), even if that's outside the view: it's clipped, not piled up at the edge
+    const auto band = shownBand (shown);
     const float db = band.hasGain() ? band.ampl : curve.dbAtFrequencyForBand (band, band.freq);
     return { xForFrequency (band.freq), yForDb (db) };
 }
@@ -577,13 +603,8 @@ void CabinPeqGraph::nudge (float octaves, float db)
 
     beginEdit ("Nudge bands", true);
     std::vector<Band> changed;
-    for (auto band : getSelectedBands())
-    {
-        band.freq = juce::jlimit (minFrequency, maxFrequency, band.freq * std::pow (2.0f, octaves));
-        if (band.hasGain())
-            band.ampl = juce::jlimit (Band::minGain, Band::maxGain, band.ampl + db);
-        changed.push_back (band);
-    }
+    for (const auto& band : getSelectedBands())
+        changed.push_back (movedBand (band, octaves, db));
     updateBands (changed);
 }
 
@@ -1364,6 +1385,7 @@ void CabinPeqGraph::drawReadout (juce::Graphics& g)
 
     if (auto band = isCurveMode() ? std::nullopt : bandProfile.getBandWithId (shownId))
     {
+        band = shownBand (*band);
         juce::String text = Band::shapeName (band->shape) + "  " + Format::frequency (band->freq);
         if (band->hasGain())
             text << "  " << Format::gain (band->ampl);
@@ -1844,13 +1866,8 @@ void CabinPeqGraph::mouseDrag (const juce::MouseEvent& event)
     const float dbPerPixel = (dbForY (0.0f) - dbForY (1.0f));
 
     std::vector<Band> moved;
-    for (auto band : bandsAtDragStart)
-    {
-        band.freq = juce::jlimit (minFrequency, maxFrequency, band.freq * std::pow (2.0f, distance.x * octavesPerPixel));
-        if (band.hasGain())
-            band.ampl = juce::jlimit (Band::minGain, Band::maxGain, band.ampl + distance.y * -dbPerPixel);
-        moved.push_back (band);
-    }
+    for (const auto& band : bandsAtDragStart)
+        moved.push_back (movedBand (band, distance.x * octavesPerPixel, distance.y * -dbPerPixel));
     updateBands (moved);
 }
 
@@ -1961,6 +1978,19 @@ bool CabinPeqGraph::keyPressed (const juce::KeyPress& key)
     {
         processor.setEditingCurve (! isCurveMode());
         refresh();
+        return true;
+    }
+
+    // B, L and R pick which ear band edits go to
+    if (! isCurveMode() && ! isCommandDown (mods)
+        && (key.getKeyCode() == 'L' || key.getKeyCode() == 'l' || key.getKeyCode() == 'R' || key.getKeyCode() == 'r'
+            || key.getKeyCode() == 'B' || key.getKeyCode() == 'b'))
+    {
+        processor.parameters.state.setProperty (idBandEar, key.getKeyCode() == 'R' || key.getKeyCode() == 'r' ? 2
+                                                           : key.getKeyCode() == 'L' || key.getKeyCode() == 'l' ? 1 : 0, nullptr);
+        refresh();
+        if (onSelectionChanged)
+            onSelectionChanged(); // the inspector shows that ear
         return true;
     }
 

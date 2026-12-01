@@ -31,12 +31,36 @@ BandInspector::BandInspector (CabinEqAudioProcessor& p)
     channelBox.addItem ("Both ears", 1);
     channelBox.addItem ("Left ear", 2);
     channelBox.addItem ("Right ear", 3);
-    channelBox.addItem ("Each ear", 4);
     channelBox.onChange = [this]
     {
         const auto type = static_cast<Band::Type> (channelBox.getSelectedId() - 1);
-        edit ("Change channel", [type] (Band& band) { band.type = type; });
+        edit ("Change channel", [type] (Band& band)
+        {
+            if (type == Band::Type::both && band.type == Band::Type::split)
+                return; // already for both ears, just not the same in each
+            band.type = type;
+            band.freqSplit = band.gainSplit = 0.0f; // one ear, or both the same
+        });
     };
+
+    // Both, L and R: which ear edits go to. Editing one ear leaves the other as it was, so the band's then different in each.
+    bandBothButton.setTooltip ("Edit the band in both ears (B)");
+    bandLeftButton.setTooltip ("Edit the band in the left ear only (L)");
+    bandRightButton.setTooltip ("Edit the band in the right ear only (R)");
+    bandBothButton.setConnectedEdges (juce::Button::ConnectedOnRight);
+    bandLeftButton.setConnectedEdges (juce::Button::ConnectedOnRight | juce::Button::ConnectedOnLeft);
+    bandRightButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
+    bandBothButton.setColour (juce::TextButton::buttonOnColourId, Theme::accent);
+    bandLeftButton.setColour (juce::TextButton::buttonOnColourId, Theme::leftChannel);
+    bandRightButton.setColour (juce::TextButton::buttonOnColourId, Theme::rightChannel);
+    for (auto* button : { &bandBothButton, &bandLeftButton, &bandRightButton })
+    {
+        button->setColour (juce::TextButton::textColourOnId, Theme::graph);
+        earGroup.addAndMakeVisible (*button);
+    }
+    bandBothButton.onClick = [this] { setBandEar (0); };
+    bandLeftButton.onClick = [this] { setBandEar (1); };
+    bandRightButton.onClick = [this] { setBandEar (2); };
 
     frequencyField.format = [] (double v) { return Format::frequency (v); };
     frequencyField.parse = Format::parseFrequency;
@@ -58,7 +82,13 @@ BandInspector::BandInspector (CabinEqAudioProcessor& p)
                 point.gain = juce::jlimit (CurvePoint::minGain, CurvePoint::maxGain, shownDb - baseAt (point.freq));
             });
         else
-            edit ({}, [v] (Band& band) { band.freq = (float) v; });
+            edit ({}, [this, v] (Band& band)
+            {
+                if (bandEar() > 0 && band.canSplit())
+                    band = band.withEar (bandEar() - 1, (float) v, band.forEar (bandEar() - 1).ampl);
+                else
+                    band.freq = (float) v;
+            });
     };
     gainField.onValueChange = [this] (double v)
     {
@@ -68,17 +98,16 @@ BandInspector::BandInspector (CabinEqAudioProcessor& p)
                 point.gain = juce::jlimit (CurvePoint::minGain, CurvePoint::maxGain, (float) v - baseAt (point.freq));
             });
         else
-            edit ({}, [v] (Band& band) { band.ampl = (float) v; });
+            edit ({}, [this, v] (Band& band)
+            {
+                if (bandEar() > 0 && band.canSplit())
+                    band = band.withEar (bandEar() - 1, band.forEar (bandEar() - 1).freq, (float) v);
+                else
+                    band.ampl = (float) v;
+            });
     };
     qField.onValueChange = [this] (double v) { edit ({}, [v] (Band& band) { band.setQ ((float) v); }); };
-    for (auto* field : { &earFreqField, &earGainField })
-        field->onGestureStart = [this] { processor.getUndoManager().beginNewTransaction ("Edit band"); };
-    earFreqField.format = [] (double v) { return (v > 0.004 ? "+" : "") + juce::String (v, 2) + " oct"; };
-    earGainField.format = [] (double v) { return Format::gain (v); };
-    earFreqField.onValueChange = [this] (double v) { edit ({}, [v] (Band& band) { band.freqSplit = (float) v; }); };
-    earGainField.onValueChange = [this] (double v) { edit ({}, [v] (Band& band) { band.gainSplit = (float) v; }); };
-    earFreqField.setTooltip ("How much higher the left ear has it than the right, in octaves; each ear's half of it either side of Freq. Alt-click resets to 0.");
-    earGainField.setTooltip ("How much louder the left ear has it than the right; each ear's half of it either side of Gain. Alt-click resets to 0.");
+
 
     frequencyField.setTooltip ("Drag, scroll or double-click to type. Shift for fine control.");
     gainField.setTooltip ("Drag, scroll or double-click to type. Alt-click resets to 0 dB.");
@@ -122,7 +151,7 @@ BandInspector::BandInspector (CabinEqAudioProcessor& p)
     deleteButton.setColour (juce::TextButton::textColourOffId, Theme::danger);
     deleteButton.onClick = [this] { if (onDeleteClicked) onDeleteClicked(); };
 
-    for (auto* child : std::initializer_list<juce::Component*> { &shapeBox, &frequencyField, &gainField, &qField, &channelBox, &earFreqField, &earGainField,
+    for (auto* child : std::initializer_list<juce::Component*> { &shapeBox, &frequencyField, &gainField, &qField, &channelBox, &earGroup,
                                                                  &enabledToggle, &deleteButton, &splitToggle, &bothLayerButton, &leftEarButton, &rightEarButton })
         addChildComponent (child);
 }
@@ -131,7 +160,7 @@ void BandInspector::showBand (int newBandId, int newBandNumber, int newNumSelect
 {
     // A value that's been typed but not entered belongs to the band it was typed for
     if (newBandId != bandId)
-        for (auto* field : { &frequencyField, &gainField, &qField, &earFreqField, &earGainField })
+        for (auto* field : { &frequencyField, &gainField, &qField })
             field->commitEditing();
 
     bandId = newBandId;
@@ -169,6 +198,19 @@ bool BandInspector::isSplit() const
 int BandInspector::layer() const
 {
     return isSplit() ? juce::jlimit (0, 2, (int) processor.parameters.state.getProperty (CabinPeqGraph::idCurveLayer, 0)) : (int) BandProfile::both;
+}
+
+int BandInspector::bandEar() const
+{
+    return juce::jlimit (0, 2, (int) processor.parameters.state.getProperty (CabinPeqGraph::idBandEar, 0));
+}
+
+void BandInspector::setBandEar (int ear)
+{
+    processor.parameters.state.setProperty (CabinPeqGraph::idBandEar, juce::jlimit (0, 2, ear), nullptr);
+    updateControls();
+    if (onEdited)
+        onEdited();
 }
 
 float BandInspector::baseAt (float frequency) const
@@ -253,30 +295,32 @@ void BandInspector::updateControls()
 
     for (auto* child : getChildren())
         child->setVisible (hasBand && child != &splitToggle && child != &bothLayerButton && child != &leftEarButton && child != &rightEarButton
-                           && child != &earFreqField && child != &earGainField);
+                           && child != &earGroup);
 
     if (! hasBand)
         return;
 
-    const bool eachEar = band->type == Band::Type::split;
-    earFreqField.setVisible (eachEar);
-    earGainField.setVisible (eachEar);
-    earFreqField.setValue (band->freqSplit);
-    earGainField.setValue (band->gainSplit);
-    earGainField.setEnabled (band->hasGain());
-    resized(); // room for the ears' fields, or not
+    // For both ears, which one edits go to; Freq and Gain are that ear's
+    const bool canSplit = band->canSplit();
+    const int ear = canSplit ? bandEar() : 0;
+    earGroup.setVisible (canSplit);
+    bandBothButton.setToggleState (ear == 0, juce::dontSendNotification);
+    bandLeftButton.setToggleState (ear == 1, juce::dontSendNotification);
+    bandRightButton.setToggleState (ear == 2, juce::dontSendNotification);
+    const auto shown = ear > 0 ? band->forEar (ear - 1) : *band;
+    resized(); // room for Both, L and R, or not
 
     shapeBox.setSelectedId (static_cast<int> (band->shape) + 1, juce::dontSendNotification);
-    channelBox.setSelectedId (static_cast<int> (band->type) + 1, juce::dontSendNotification);
-    frequencyField.setValue (band->freq);
-    gainField.setValue (band->ampl);
+    channelBox.setSelectedId (band->type == Band::Type::split ? 1 : static_cast<int> (band->type) + 1, juce::dontSendNotification);
+    frequencyField.setValue (shown.freq);
+    gainField.setValue (shown.ampl);
     gainField.setEnabled (band->hasGain());
     qField.setValue (band->qFactor);
     enabledToggle.setToggleState (band->enabled, juce::dontSendNotification);
     deleteButton.setButtonText (numSelected > 1 ? "Delete " + juce::String (numSelected) : "Delete");
 
     const auto colour = Theme::bandColour (bandNumber - 1);
-    for (auto* field : { &frequencyField, &gainField, &qField, &earFreqField, &earGainField })
+    for (auto* field : { &frequencyField, &gainField, &qField })
         field->setAccentColour (colour);
 }
 
@@ -360,11 +404,8 @@ void BandInspector::resized()
     enabledToggle.setBounds (toggleArea.withSizeKeepingCentre (64, 30));
     area.removeFromRight (gap);
     std::vector<std::pair<juce::Component*, int>> controls { { &shapeBox, 116 }, { &frequencyField, 104 }, { &gainField, 92 }, { &qField, 76 }, { &channelBox, 112 } };
-    if (earFreqField.isVisible())
-    {
-        controls.push_back ({ &earFreqField, 100 });
-        controls.push_back ({ &earGainField, 100 });
-    }
+    if (earGroup.isVisible())
+        controls.push_back ({ &earGroup, 112 });
     int needed = 0;
     for (auto [component, width] : controls)
         needed += width + gap;
@@ -376,5 +417,13 @@ void BandInspector::resized()
         const bool isField = dynamic_cast<ValueField*> (component) != nullptr;
         component->setBounds (area.removeFromLeft (scaled).withSizeKeepingCentre (scaled, isField ? 40 : 30));
         area.removeFromLeft (juce::roundToInt (gap * scale));
+    }
+    {
+        // Both, L and R, side by side, joined
+        auto ears = earGroup.getLocalBounds();
+        const int both = ears.getWidth() * 44 / 112;
+        bandBothButton.setBounds (ears.removeFromLeft (both));
+        bandLeftButton.setBounds (ears.removeFromLeft (ears.getWidth() / 2));
+        bandRightButton.setBounds (ears);
     }
 }

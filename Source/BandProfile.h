@@ -52,6 +52,10 @@ public:
     /// The band as this ear (0 left, 1 right) has it: for one split between the ears, half its difference each way
     /// from what's shown, as a curve point's is; any other band as it is
     Band forEar (int ear) const;
+    /// Whether it can be different in each ear: a band for both, split or not (a one-sided band's only in one)
+    bool canSplit() const { return type == Type::both || type == Type::split; }
+    /// With this ear (0 left, 1 right) at this frequency and gain, and the other as it was: split, unless they're the same again
+    Band withEar (int ear, float earFreq, float earGain) const;
 
     static juce::String shapeName (Shape shape);
     static juce::String typeName (Type type);

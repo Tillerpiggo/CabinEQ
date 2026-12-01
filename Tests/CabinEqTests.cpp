@@ -145,6 +145,16 @@ public:
                     expectWithinAbsoluteError (ear == 0 ? curve.leftDbAtFrequency (frequency) : curve.rightDbAtFrequency (frequency),
                                                measureGainDb (chain, frequency, ear), 0.15f, "the graph draws what plays");
 
+            // Edited one ear at a time, as the inspector's L and R do: the other stays as it was
+            auto edited = Band::withQ (0, 1000.0f, 0.0f, 2.0f, Band::Type::both).withEar (0, 2000.0f, 6.0f);
+            expect (edited.type == Band::Type::split, "different in each ear now");
+            expectWithinAbsoluteError (edited.forEar (0).freq, 2000.0f, 0.5f);
+            expectWithinAbsoluteError (edited.forEar (0).ampl, 6.0f, 0.001f);
+            expectWithinAbsoluteError (edited.forEar (1).freq, 1000.0f, 0.5f, "the right ear's where it was");
+            expectWithinAbsoluteError (edited.forEar (1).ampl, 0.0f, 0.001f);
+            const auto rejoined = edited.withEar (0, 1000.0f, 0.0f);
+            expect (rejoined.type == Band::Type::both, "and the same in both again when they match");
+
             // Kept, and exported as a band for each ear
             auto tree = CabinEqProfile::createTree ("Split", BandProfile ({ band }, 0.0f));
             CabinEqProfile profile (tree, nullptr);

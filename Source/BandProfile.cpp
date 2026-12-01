@@ -90,6 +90,22 @@ Band Band::forEar (int ear) const
     return band;
 }
 
+Band Band::withEar (int ear, float earFreq, float earGain) const
+{
+    const auto other = forEar (1 - ear);
+    const float leftFreq = ear == 0 ? earFreq : other.freq, rightFreq = ear == 0 ? other.freq : earFreq;
+    const float leftGain = ear == 0 ? earGain : other.ampl, rightGain = ear == 0 ? other.ampl : earGain;
+    Band band = *this;
+    band.freq = juce::jlimit (minFreq, maxFreq, std::sqrt (leftFreq * rightFreq));
+    band.ampl = juce::jlimit (minGain, maxGain, 0.5f * (leftGain + rightGain));
+    band.freqSplit = juce::jlimit (-maxFreqSplit, maxFreqSplit, std::log2 (leftFreq / rightFreq));
+    band.gainSplit = juce::jlimit (-maxGainSplit, maxGainSplit, leftGain - rightGain);
+    if (std::abs (band.freqSplit) < 1.0e-4f) band.freqSplit = 0.0f;
+    if (std::abs (band.gainSplit) < 1.0e-3f) band.gainSplit = 0.0f;
+    band.type = band.freqSplit != 0.0f || band.gainSplit != 0.0f ? Type::split : Type::both;
+    return band;
+}
+
 juce::String Band::typeName (Type type)
 {
     switch (type)
