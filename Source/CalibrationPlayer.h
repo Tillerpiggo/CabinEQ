@@ -563,8 +563,8 @@ public:
     int getSymmetryCentreCount() const noexcept { return symmetryGroups.load() == 2 ? 2 : 1; }
     juce::Point<float> symmetryCentreDot (int index) const noexcept
     {
-        if (symmetryGroups.load() != 2)
-            return { 0.5f, 0.5f };
+        if (symmetryGroups.load() != 2) // the middle, or with the circle on, the circle's
+            return symmetryLineOn.load() && symmetryLineCircle.load() ? juce::Point<float> (circleX.load(), circleY.load()) : juce::Point<float> (0.5f, 0.5f);
         const juce::Point<float> left (pairX.load(), pairY.load());
         return index % 2 != 0 ? juce::Point<float> (1.0f - left.x, left.y) : left;
     }

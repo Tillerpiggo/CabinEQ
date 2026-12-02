@@ -3442,6 +3442,9 @@ public:
             mirrored.setSymmetryCentre (2);
             mirrored.setSymmetryLineCircle (true);
             mirrored.setSymmetryLineOn (true);
+            mirrored.setSymmetryCircle (0.3f, 0.7f, 0.1f);
+            expectWithinAbsoluteError (mirrored.symmetryDot (0).x, 0.3f, 0.001f, "the centre's the circle's");
+            expectWithinAbsoluteError (mirrored.symmetryDot (0).y, 0.7f, 0.001f);
             positions.clear();
             for (int burst = 0; burst < 8; ++burst)
             {
