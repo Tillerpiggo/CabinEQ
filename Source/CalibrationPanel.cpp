@@ -1030,6 +1030,10 @@ int CalibrationPanel::symmetryLineEndAt (juce::Point<float> onPanel) const
         return 2;
     if (onPanel.getDistanceFrom (toPanel (player.symmetryLinePoint (player.getSymmetryLineLow()))) <= 10.0f)
         return 1;
+    juce::Point<float> nearest;
+    const juce::Line<float> line (toPanel (player.symmetryLinePoint (player.getSymmetryLineLow())), toPanel (player.symmetryLinePoint (player.getSymmetryLineHigh())));
+    if (line.getDistanceFromPoint (onPanel, nearest) <= 6.0f)
+        return 3; // the line itself, to move side to side
     return 0;
 }
 
@@ -1113,8 +1117,9 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         // The line's range, its two ends to drag, and its dot where it'll play next
         const auto low = toPanel (player.symmetryLinePoint (player.getSymmetryLineLow())), high = toPanel (player.symmetryLinePoint (player.getSymmetryLineHigh()));
         const bool across = player.isSymmetryLineAcross();
-        g.setColour (Theme::accentBright.withAlpha (0.55f));
-        g.drawLine ({ low, high }, 2.5f);
+        const bool lineHot = symmetryLineDrag == 3 || symmetryLineEndAt (getMouseXYRelative().toFloat()) == 3;
+        g.setColour (Theme::accentBright.withAlpha (lineHot ? 0.85f : 0.55f));
+        g.drawLine ({ low, high }, lineHot ? 3.5f : 2.5f);
         for (auto [end, which] : { std::pair { low, 1 }, std::pair { high, 2 } })
         {
             const bool isHot = symmetryLineDrag == which || symmetryLineEndAt (getMouseXYRelative().toFloat()) == which;
@@ -2083,6 +2088,13 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
     if (isSymmetryMode() && symmetryLineDrag != 0)
     {
         const auto at = toField (event.position);
+        if (symmetryLineDrag == 3)
+        {
+            // Side to side (or, across, up and down), keeping its range
+            CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, player.isSymmetryLineAcross() ? at.y : at.x);
+            repaint();
+            return;
+        }
         const float y = juce::jlimit (0.0f, 1.0f, player.isSymmetryLineAcross() ? at.x : at.y); // along the line
         float low = player.getSymmetryLineLow(), high = player.getSymmetryLineHigh();
         (symmetryLineDrag == 1 ? low : high) = y;
@@ -2457,7 +2469,8 @@ void CalibrationPanel::mouseMove (const juce::MouseEvent& event)
     }
     if (isSymmetryMode() && symmetryLineEndAt (event.position) != 0)
     {
-        setMouseCursor (player.isSymmetryLineAcross() ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
+        const bool alongIt = symmetryLineEndAt (event.position) != 3; // an end moves along it; the line moves across it
+        setMouseCursor (player.isSymmetryLineAcross() == alongIt ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
         repaint (gridArea.expanded (12));
         return;
     }

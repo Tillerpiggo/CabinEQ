@@ -3368,7 +3368,11 @@ public:
             mirrored.setSymmetryLineAcross (true);
             expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.3f).x, 0.3f, 0.001f);
             expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.3f).y, 0.5f, 0.001f, "on the horizontal centre line");
+            mirrored.setSymmetryLineOffset (0.7f);
+            expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.3f).y, 0.7f, 0.001f, "moved up, still across");
             mirrored.setSymmetryLineAcross (false);
+            expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.3f).x, 0.7f, 0.001f, "and upright, moved right");
+            mirrored.setSymmetryLineOffset (0.5f);
             expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.3f).x, 0.5f, 0.001f);
             mirrored.setSymmetryLineOn (false);
             mirrored.setSymmetryGroups (1);
@@ -3447,6 +3451,19 @@ public:
                     expectWithinAbsoluteError (player.symmetryDot (1).y, 0.1f, 0.01f);
                     expectWithinAbsoluteError (player.getRadialRadius(), 0.4f, 0.01f, "the ring as far out as it");
                     CalibrationSettings::setSymmetryGroups (processor.parameters.state, player, 1);
+                }
+                // The line, dragged from its middle, moves side to side and keeps its range
+                CalibrationSettings::setSymmetryGroups (processor.parameters.state, player, 1);
+                CalibrationSettings::setSymmetryLine (processor.parameters.state, player, true, 0.1f, 0.9f, 0.05f);
+                {
+                    const auto onLine = onField (0.5f, 0.3f), movedTo = onField (0.7f, 0.35f);
+                    panel.mouseDown (mouse (onLine, onLine));
+                    panel.mouseDrag (mouse (movedTo, onLine));
+                    panel.mouseUp (mouse (movedTo, onLine));
+                    expectWithinAbsoluteError (player.getSymmetryLineOffset(), 0.7f, 0.01f, "dragged right");
+                    expectWithinAbsoluteError (player.getSymmetryLineLow(), 0.1f, 0.001f, "its ends where they were");
+                    CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, 0.5f);
+                    CalibrationSettings::setSymmetryLine (processor.parameters.state, player, false, 0.1f, 0.9f, 0.05f);
                 }
                 drag->onClick();
                 expect (! player.isSymmetryOn(), "Drag goes back to its own square");

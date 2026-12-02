@@ -596,8 +596,12 @@ public:
     /// A place that far along the line (0 the bottom or the left, 1 the top or the right), on the field
     juce::Point<float> symmetryLinePoint (float along) const noexcept
     {
-        return symmetryLineAcross.load() ? juce::Point<float> (along, 0.5f) : juce::Point<float> (0.5f, along);
+        const float side = symmetryLineOffset.load();
+        return symmetryLineAcross.load() ? juce::Point<float> (along, side) : juce::Point<float> (side, along);
     }
+    /// Where the line is, side to side (or, across, up and down): the middle to start
+    void setSymmetryLineOffset (float offset) { symmetryLineOffset = juce::jlimit (0.0f, 1.0f, offset); }
+    float getSymmetryLineOffset() const noexcept { return symmetryLineOffset.load(); }
     float getRadialRadius() const noexcept { return radialRadius.load(); }
     float getRadialAngle() const noexcept  { return radialAngle.load(); }
     /// Where a dot is: with one group, its four in reading order; with two, the left group's in reading order, each followed by its twin on the right
@@ -1836,6 +1840,7 @@ private:
     std::atomic<int> symmetryGroups { 1 };
     std::atomic<int> radialCount { defaultRadialCount };
     std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true }, symmetryLineAcross { false };
+    std::atomic<float> symmetryLineOffset { 0.5f };
     std::atomic<float> symmetryLineLow { 0.1f }, symmetryLineHigh { 0.9f }, symmetryLineStep { defaultLineStepShare }, symmetryLineShownY { 0.1f };
     float symmetryLineY = 0.1f;        // audio thread
     bool symmetryLineRising = true;    // audio thread
