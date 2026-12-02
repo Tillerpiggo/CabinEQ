@@ -3572,6 +3572,23 @@ public:
                     expectWithinAbsoluteError (player.getSymmetryLineTilt(), 0.0f, 0.001f, "and back upright, snapped");
                     expectWithinAbsoluteError (player.getSymmetryLineLow(), 0.1f, 0.001f, "tilting leaves its range alone");
 
+                    // Alt-dragging the top end down pushes it back; the dot fades between the ends
+                    const juce::ModifierKeys alt (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+                    auto altMouse = [&panel, alt] (juce::Point<float> at, juce::Point<float> down)
+                    {
+                        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, alt, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                 &panel, &panel, juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), 1, false);
+                    };
+                    const auto topEnd = onField (player.symmetryLinePoint (0.9f).x, player.symmetryLinePoint (0.9f).y), pushed = topEnd.translated (0.0f, 96.0f);
+                    panel.mouseDown (altMouse (topEnd, topEnd));
+                    panel.mouseDrag (altMouse (pushed, topEnd));
+                    panel.mouseUp (altMouse (pushed, topEnd));
+                    expectWithinAbsoluteError (player.getSymmetryLineHighDb(), -12.0f, 0.01f, "96 pixels down, 12 dB back");
+                    expectWithinAbsoluteError (player.getSymmetryLineLowDb(), 0.0f, 0.01f, "the other end left alone");
+                    expectWithinAbsoluteError (player.symmetryLineLevelAt (0.5f), -6.0f, 0.01f, "halfway, halfway between");
+                    expectWithinAbsoluteError (player.getSymmetryLineHigh(), 0.9f, 0.001f, "and it didn't move");
+                    CalibrationSettings::setSymmetryLineLevels (processor.parameters.state, player, 0.0f, 0.0f);
+
                     // The circle: its edge dragged out resizes it, its centre moves it
                     CalibrationSettings::setSymmetryLineCircle (processor.parameters.state, player, true);
                     CalibrationSettings::setSymmetryCircle (processor.parameters.state, player, 0.5f, 0.5f, 0.2f);

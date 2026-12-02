@@ -1177,6 +1177,16 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
             g.setColour (Theme::accentBright.withAlpha (isHot ? 1.0f : 0.7f));
             const float length = isHot ? 20.0f : 16.0f;
             g.fillRoundedRectangle ((across ? juce::Rectangle<float> (4.0f, length) : juce::Rectangle<float> (length, 4.0f)).withCentre (end), 2.0f);
+
+            // How far forward or back it's pushed
+            const float db = which == 1 ? player.getSymmetryLineLowDb() : player.getSymmetryLineHighDb();
+            if (std::abs (db) >= 0.05f)
+            {
+                g.setColour (Theme::textDim);
+                g.setFont (Theme::font (10.0f));
+                g.drawText ((db > 0.0f ? "+" : "") + juce::String (db, 1) + " dB", juce::Rectangle<float> (60.0f, 14.0f).withPosition (end.x + 12.0f, end.y - 16.0f),
+                            juce::Justification::centredLeft, false);
+            }
         }
     }
 
@@ -1940,7 +1950,14 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 
     if (isSymmetryMode() && (symmetryLineDrag = symmetryLineEndAt (event.position)) != 0)
     {
-        if (event.mods.isShiftDown() && ! player.isSymmetryLineCircle())
+        if (event.mods.isAltDown() && ! player.isSymmetryLineCircle() && symmetryLineDrag <= 3)
+        {
+            // Alt pushes an end (or the line, both) forward or back
+            symmetryLineDrag += 6;
+            grabbedStartDb = player.getSymmetryLineLowDb();
+            grabbedEndDb = player.getSymmetryLineHighDb();
+        }
+        else if (event.mods.isShiftDown() && ! player.isSymmetryLineCircle())
         {
             // Shift turns it about its middle
             const auto from = toField (event.position) - player.symmetryLinePivot();
@@ -2174,6 +2191,15 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
     if (isSymmetryMode() && symmetryLineDrag != 0)
     {
         const auto at = toField (event.position);
+        if (symmetryLineDrag >= 7)
+        {
+            // Up pushes it toward you, louder: 1 dB every 8 pixels
+            const float db = -(float) event.getDistanceFromDragStartY() / 8.0f;
+            CalibrationSettings::setSymmetryLineLevels (processor.parameters.state, player, symmetryLineDrag != 8 ? grabbedStartDb + db : grabbedStartDb,
+                                                        symmetryLineDrag != 7 ? grabbedEndDb + db : grabbedEndDb);
+            repaint();
+            return;
+        }
         if (symmetryLineDrag == 5 || symmetryLineDrag == 6)
         {
             // The circle: its centre to the mouse, or its edge, as far out as the mouse is
@@ -2594,6 +2620,11 @@ void CalibrationPanel::mouseMove (const juce::MouseEvent& event)
     }
     if (isSymmetryMode() && symmetryLineEndAt (event.position) != 0)
     {
+        if (event.mods.isAltDown() && ! player.isSymmetryLineCircle())
+        {
+            setMouseCursor (juce::MouseCursor::UpDownResizeCursor); // forward or back
+            return;
+        }
         if (player.isSymmetryLineCircle())
         {
             setMouseCursor (juce::MouseCursor::DraggingHandCursor);

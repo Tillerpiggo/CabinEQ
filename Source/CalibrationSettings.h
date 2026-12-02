@@ -50,7 +50,8 @@ namespace CalibrationSettings
                                   idSymmetryLineOffset { "calibrationSymmetryLineOffset" }, idSymmetryLineTilt { "calibrationSymmetryLineTilt" },
                                   idSymmetryLineCircle { "calibrationSymmetryLineCircle" }, idCircleX { "calibrationSymmetryCircleX" },
                                   idCircleY { "calibrationSymmetryCircleY" }, idCircleRadius { "calibrationSymmetryCircleRadius" },
-                                  idSymmetryCentre { "calibrationSymmetryCentre" };
+                                  idSymmetryCentre { "calibrationSymmetryCentre" }, idSymmetryLineLowDb { "calibrationSymmetryLineLowDb" },
+                                  idSymmetryLineHighDb { "calibrationSymmetryLineHighDb" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -308,6 +309,13 @@ namespace CalibrationSettings
         state.setProperty (idSymmetryCentre, player.getSymmetryCentre(), nullptr);
     }
 
+    inline void setSymmetryLineLevels (juce::ValueTree state, CalibrationPlayer& player, float lowDb, float highDb)
+    {
+        player.setSymmetryLineLevels (lowDb, highDb);
+        state.setProperty (idSymmetryLineLowDb, player.getSymmetryLineLowDb(), nullptr);
+        state.setProperty (idSymmetryLineHighDb, player.getSymmetryLineHighDb(), nullptr);
+    }
+
     /// Hands everything in the state to the player
     inline void apply (const juce::ValueTree& state, CalibrationPlayer& player)
     {
@@ -334,6 +342,7 @@ namespace CalibrationSettings
         player.setSymmetryOn (state.getProperty (idSymmetryOn, false));
         player.setSymmetryGroups (state.getProperty (idSymmetryGroups, 1));
         player.setSymmetryCentre (state.getProperty (idSymmetryCentre, 0));
+        player.setSymmetryLineLevels (state.getProperty (idSymmetryLineLowDb, 0.0f), state.getProperty (idSymmetryLineHighDb, 0.0f));
         player.setSymmetryLineRange (state.getProperty (idSymmetryLineLow, 0.1f), state.getProperty (idSymmetryLineHigh, 0.9f));
         player.setSymmetryLineStep (state.getProperty (idSymmetryLineStep, CalibrationPlayer::defaultLineStepShare));
         player.setSymmetryLineOn (state.getProperty (idSymmetryLineOn, false));

@@ -637,6 +637,20 @@ public:
     /// How far it's tilted from upright (or, across, level), anticlockwise, in radians: a quarter turn either way
     void setSymmetryLineTilt (float tilt) { symmetryLineTilt = juce::jlimit (-juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, tilt); }
     float getSymmetryLineTilt() const noexcept { return symmetryLineTilt.load(); }
+    /// How far forward or back each end of the line is, in dB: its dot fades between them as it goes
+    void setSymmetryLineLevels (float lowDb, float highDb)
+    {
+        symmetryLineLowDb = juce::jlimit (minLineLevelDb, maxLineLevelDb, lowDb);
+        symmetryLineHighDb = juce::jlimit (minLineLevelDb, maxLineLevelDb, highDb);
+    }
+    float getSymmetryLineLowDb() const noexcept  { return symmetryLineLowDb.load(); }
+    float getSymmetryLineHighDb() const noexcept { return symmetryLineHighDb.load(); }
+    float symmetryLineLevelAt (float along) const noexcept
+    {
+        const float low = symmetryLineLow.load(), high = symmetryLineHigh.load();
+        const float share = high - low > 1.0e-4f ? juce::jlimit (0.0f, 1.0f, (along - low) / (high - low)) : 0.0f;
+        return symmetryLineLowDb.load() + (symmetryLineHighDb.load() - symmetryLineLowDb.load()) * share;
+    }
 
     /// Or a circle instead of the line: its dot goes clockwise round it, Step a share of a full turn each cycle,
     /// from the top. Its reach is the same share of the field across and up, as Radial's is.
@@ -1467,7 +1481,7 @@ private:
                 burst.position = getSymmetryCount();
                 const bool circle = symmetryLineCircle.load();
                 const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle) : symmetryLinePoint (symmetryLineY);
-                playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, 0.0f);
+                playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, circle ? 0.0f : symmetryLineLevelAt (symmetryLineY));
                 currentPosition = burst.position;
 
                 // Round the circle, clockwise; or along the line, turning back at either end
@@ -1922,7 +1936,7 @@ private:
     std::atomic<int> radialCount { defaultRadialCount };
     std::atomic<int> symmetryCentre { 0 };
     std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true }, symmetryLineAcross { false };
-    std::atomic<float> symmetryLineOffset { 0.5f }, symmetryLineTilt { 0.0f };
+    std::atomic<float> symmetryLineOffset { 0.5f }, symmetryLineTilt { 0.0f }, symmetryLineLowDb { 0.0f }, symmetryLineHighDb { 0.0f };
     std::atomic<bool> symmetryLineCircle { false };
     std::atomic<float> circleX { 0.5f }, circleY { 0.5f }, circleRadius { 0.25f }, symmetryCircleShownAngle { juce::MathConstants<float>::halfPi };
     float symmetryCircleAngle = juce::MathConstants<float>::halfPi; // audio thread
