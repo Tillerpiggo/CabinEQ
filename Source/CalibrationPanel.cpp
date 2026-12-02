@@ -1062,6 +1062,20 @@ void CalibrationPanel::setSymmetryLine (bool on, float low, float high, float st
     repaint();
 }
 
+void CalibrationPanel::fitSymmetryLine (juce::Point<float> middle)
+{
+    // Half of it, either way from its middle, as it's tilted: the middle can go as near each edge as that leaves room for
+    const float length = player.getSymmetryLineHigh() - player.getSymmetryLineLow();
+    const auto direction = player.symmetryLineDirection();
+    const float halfAcross = 0.5f * length * std::abs (direction.x), halfUp = 0.5f * length * std::abs (direction.y);
+    auto fit = [] (float value, float half) { return half >= 0.5f ? 0.5f : juce::jlimit (half, 1.0f - half, value); };
+    middle = { fit (middle.x, halfAcross), fit (middle.y, halfUp) };
+    const bool across = player.isSymmetryLineAcross();
+    const float along = across ? middle.x : middle.y;
+    CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, across ? middle.y : middle.x);
+    setSymmetryLine (player.isSymmetryLineOn(), along - 0.5f * length, along + 0.5f * length, player.getSymmetryLineStep());
+}
+
 int CalibrationPanel::symmetryLineEndAt (juce::Point<float> onPanel) const
 {
     if (! player.isSymmetryLineOn() || symmetryDotAt (onPanel, 9.0f) >= 0) // a dot on top of an end is still its own to drag
@@ -2318,18 +2332,16 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             else if (std::abs (std::abs (tilt) - quarter) < snap)
                 tilt = tilt > 0.0f ? quarter : -quarter;
             CalibrationSettings::setSymmetryLineTilt (processor.parameters.state, player, tilt);
+            fitSymmetryLine (player.symmetryLinePivot()); // back onto the field if turning it took an end off
             repaint();
             return;
         }
         if (symmetryLineDrag == 3)
         {
-            // Anywhere: side to side (or, across, up and down), and along it, keeping its length, on the field
-            const auto moved = at - symmetryLineGrab;
-            const bool across = player.isSymmetryLineAcross();
-            const float alongBy = juce::jlimit (-grabbedLineLow, 1.0f - grabbedLineHigh, across ? moved.x : moved.y);
-            auto& state = processor.parameters.state;
-            CalibrationSettings::setSymmetryLineOffset (state, player, grabbedLineOffset + (across ? moved.y : moved.x));
-            setSymmetryLine (player.isSymmetryLineOn(), grabbedLineLow + alongBy, grabbedLineHigh + alongBy, player.getSymmetryLineStep());
+            // Anywhere, keeping its length and tilt, as far as both its ends stay on the field
+            const float grabbedAlong = 0.5f * (grabbedLineLow + grabbedLineHigh);
+            const auto grabbedMiddle = player.isSymmetryLineAcross() ? juce::Point<float> (grabbedAlong, grabbedLineOffset) : juce::Point<float> (grabbedLineOffset, grabbedAlong);
+            fitSymmetryLine (grabbedMiddle + (at - symmetryLineGrab));
             repaint();
             return;
         }
@@ -2354,12 +2366,10 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
         else if (std::abs (std::abs (tilt) - quarter) < snap)
             tilt = tilt > 0.0f ? quarter : -quarter;
         const auto middle = (lowEnd + highEnd) * 0.5f;
-        const float length = std::min (1.0f, lowEnd.getDistanceFrom (highEnd)), along = across ? middle.x : middle.y;
-        auto& state = processor.parameters.state;
-        CalibrationSettings::setSymmetryLineTilt (state, player, tilt);
-        CalibrationSettings::setSymmetryLineOffset (state, player, across ? middle.y : middle.x);
-        const float low = juce::jlimit (0.0f, 1.0f - length, along - 0.5f * length);
-        setSymmetryLine (true, low, low + length, player.getSymmetryLineStep());
+        const float length = lowEnd.getDistanceFrom (highEnd), along = across ? middle.x : middle.y;
+        CalibrationSettings::setSymmetryLineTilt (processor.parameters.state, player, tilt);
+        setSymmetryLine (true, along - 0.5f * length, along + 0.5f * length, player.getSymmetryLineStep());
+        fitSymmetryLine (middle); // snapping it may have turned an end off the field
         return;
     }
 

@@ -3667,6 +3667,20 @@ public:
                         expectWithinAbsoluteError (high.x, 0.8f, 0.005f, "the top end's where it was dragged");
                         expectWithinAbsoluteError (high.y, 0.6f, 0.005f);
                     }
+                    // Turned level, it goes right up to the edges it can reach, and no further
+                    CalibrationSettings::setSymmetryLineTilt (processor.parameters.state, player, juce::MathConstants<float>::halfPi);
+                    CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, 0.5f);
+                    CalibrationSettings::setSymmetryLine (processor.parameters.state, player, true, 0.3f, 0.7f, 0.05f); // 0.4 long, level
+                    {
+                        const auto grabbed = onField (0.6f, 0.5f), farLeftUp = onField (-0.3f, 1.2f);
+                        panel.mouseDown (mouse (grabbed, grabbed));
+                        panel.mouseDrag (mouse (farLeftUp, grabbed));
+                        panel.mouseUp (mouse (farLeftUp, grabbed));
+                        const auto a = player.symmetryLinePoint (player.getSymmetryLineLow()), b = player.symmetryLinePoint (player.getSymmetryLineHigh());
+                        expectWithinAbsoluteError (std::min (a.x, b.x), 0.0f, 0.005f, "right to the left edge");
+                        expectWithinAbsoluteError (std::max (a.x, b.x), 0.4f, 0.005f, "as long as it was");
+                        expectWithinAbsoluteError (a.y, 1.0f, 0.005f, "and right to the top, being level");
+                    }
                     CalibrationSettings::setSymmetryLineTilt (processor.parameters.state, player, 0.0f);
                     CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, 0.5f);
                     CalibrationSettings::setSymmetryLine (processor.parameters.state, player, true, 0.1f, 0.9f, 0.05f);

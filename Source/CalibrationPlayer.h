@@ -601,8 +601,9 @@ public:
     bool isSymmetryLineOn() const noexcept { return symmetryLineOn.load(); }
     void setSymmetryLineRange (float low, float high)
     {
-        symmetryLineLow = juce::jlimit (0.0f, 1.0f, std::min (low, high));
-        symmetryLineHigh = juce::jlimit (0.0f, 1.0f, std::max (low, high));
+        // Tilted, its ends can be on the field with these past it, so they're only kept near it
+        symmetryLineLow = juce::jlimit (-1.0f, 2.0f, std::min (low, high));
+        symmetryLineHigh = juce::jlimit (-1.0f, 2.0f, std::max (low, high));
     }
     float getSymmetryLineLow() const noexcept  { return symmetryLineLow.load(); }
     float getSymmetryLineHigh() const noexcept { return symmetryLineHigh.load(); }

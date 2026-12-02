@@ -192,6 +192,8 @@ private:
     float tiltFromAngle = 0.0f, tiltFrom = 0.0f; // the mouse's angle about the line's middle, and its tilt, when Shift-dragging began
     int symmetryLineEndAt (juce::Point<float> onPanel) const;
     void setSymmetryLine (bool on, float low, float high, float step);
+    /// The line, as long and tilted as it is, with its middle here, or as near as keeps both its ends on the field
+    void fitSymmetryLine (juce::Point<float> middle);
     int radialGrabbed = -1;            // radial: the dot being dragged
     juce::Point<float> radialGrab;     // from it to the mouse, on the field
     int symmetryPairDrag = 0;          // two groups: 1 resizing from a corner, 2 moving
