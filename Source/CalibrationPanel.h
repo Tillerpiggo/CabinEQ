@@ -180,6 +180,7 @@ private:
     juce::TextButton symmetryLineCircleButton { "Circle" }; // or round a circle instead of along a line
     juce::TextButton symmetryCentreButton { "Outside" };    // the shape's dots, with its centre too, or just its centre
     juce::Point<float> circleGrab;                          // from the circle's centre to the mouse, moving it
+    float circleTiltFromX = 0.0f, circleTiltFromY = 0.0f;   // its tilt when Alt-dragging began (drag 10)
     juce::Slider symmetryLineStepSlider;
     juce::Rectangle<int> symmetryBottom; // where Symmetry's sliders go, under the field
     void layoutSymmetrySliders();

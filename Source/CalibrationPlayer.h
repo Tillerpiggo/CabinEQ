@@ -673,8 +673,28 @@ public:
     float getSymmetryCircleRadius() const noexcept { return circleRadius.load(); }
     juce::Point<float> symmetryCirclePoint (float angle) const noexcept
     {
-        const float radius = circleRadius.load();
-        return { juce::jlimit (0.0f, 1.0f, circleX.load() + radius * std::cos (angle)), juce::jlimit (0.0f, 1.0f, circleY.load() + radius * std::sin (angle)) };
+        const auto at = symmetryCircle3D (angle);
+        return { juce::jlimit (0.0f, 1.0f, circleX.load() + at.x), juce::jlimit (0.0f, 1.0f, circleY.load() + at.y) };
+    }
+    /// How near you a place round it is, in field widths, as it's tilted: toward you is louder
+    float symmetryCircleDepth (float angle) const noexcept { return symmetryCircle3D (angle).z; }
+    /// Tilted in depth: about its level axis (the top toward you, positive) and its upright one (the right toward you)
+    static constexpr float maxCircleTilt = 1.3962634f; // 80 degrees
+    void setSymmetryCircleTilt (float aboutLevel, float aboutUpright)
+    {
+        circleTiltX = juce::jlimit (-maxCircleTilt, maxCircleTilt, aboutLevel);
+        circleTiltY = juce::jlimit (-maxCircleTilt, maxCircleTilt, aboutUpright);
+    }
+    float getSymmetryCircleTiltX() const noexcept { return circleTiltX.load(); }
+    float getSymmetryCircleTiltY() const noexcept { return circleTiltY.load(); }
+    /// A place round it from its centre, turned: across, up, and toward you
+    struct Place3D { float x, y, z; };
+    Place3D symmetryCircle3D (float angle) const noexcept
+    {
+        const float radius = circleRadius.load(), a = circleTiltX.load(), b = circleTiltY.load();
+        const float x = radius * std::cos (angle), y0 = radius * std::sin (angle);
+        const float y = y0 * std::cos (a), z0 = y0 * std::sin (a); // the top toward you
+        return { x * std::cos (b) - z0 * std::sin (b), y, x * std::sin (b) + z0 * std::cos (b) }; // then the right toward you
     }
     /// The extra dot where it'll play next, on the line or round the circle
     juce::Point<float> getSymmetryExtraDot() const noexcept
@@ -1484,7 +1504,8 @@ private:
                 burst.position = getSymmetryCount();
                 const bool circle = symmetryLineCircle.load();
                 const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle) : symmetryLinePoint (symmetryLineY);
-                playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, circle ? 0.0f : lowDb + (highDb - lowDb) * symmetryLineT);
+                playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0,
+                               circle ? depthDbPerField * symmetryCircleDepth (symmetryCircleAngle) : lowDb + (highDb - lowDb) * symmetryLineT); // nearer is louder
                 currentPosition = burst.position;
 
                 // Round the circle, clockwise; or along the line, turning back at either end
@@ -1947,6 +1968,7 @@ private:
     std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true }, symmetryLineAcross { false };
     std::atomic<float> symmetryLineOffset { 0.5f }, symmetryLineTilt { 0.0f }, symmetryLineLowDb { 0.0f }, symmetryLineHighDb { 0.0f };
     std::atomic<bool> symmetryLineCircle { false };
+    std::atomic<float> circleTiltX { 0.0f }, circleTiltY { 0.0f };
     std::atomic<float> circleX { 0.5f }, circleY { 0.5f }, circleRadius { 0.25f }, symmetryCircleShownAngle { juce::MathConstants<float>::halfPi };
     float symmetryCircleAngle = juce::MathConstants<float>::halfPi; // audio thread
     std::atomic<float> symmetryLineLow { 0.1f }, symmetryLineHigh { 0.9f }, symmetryLineStep { defaultLineStepShare }, symmetryLineShownY { 0.1f };

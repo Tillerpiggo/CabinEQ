@@ -1057,7 +1057,9 @@ int CalibrationPanel::symmetryLineEndAt (juce::Point<float> onPanel) const
         if (onPanel.getDistanceFrom (centre) <= 10.0f)
             return 5;
         const float radius = player.getSymmetryCircleRadius();
-        const float across = radius * (float) gridArea.getWidth(), up = radius * (float) gridArea.getHeight();
+        // As it looks, tilted: narrower the further it's turned about its upright, shorter about its level
+        const float across = radius * (float) gridArea.getWidth() * std::max (0.2f, std::cos (player.getSymmetryCircleTiltY())),
+                    up = radius * (float) gridArea.getHeight() * std::max (0.2f, std::cos (player.getSymmetryCircleTiltX()));
         const float dx = (onPanel.x - centre.x) / across, dy = (onPanel.y - centre.y) / up, out = std::sqrt (dx * dx + dy * dy);
         if (std::abs (out - 1.0f) * std::min (across, up) <= 7.0f)
             return 6;
@@ -1154,10 +1156,26 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         // The circle, its centre to drag it by, and its edge to resize it
         const auto centre = toPanel (player.getSymmetryCircleCentre());
         const float radius = player.getSymmetryCircleRadius();
-        const auto ring = juce::Rectangle<float> (radius * 2.0f * (float) gridArea.getWidth(), radius * 2.0f * (float) gridArea.getHeight()).withCentre (centre);
         const int hot = symmetryLineDrag != 0 ? symmetryLineDrag : symmetryLineEndAt (getMouseXYRelative().toFloat());
-        g.setColour (Theme::accentBright.withAlpha (hot == 6 ? 0.85f : 0.55f));
-        g.drawEllipse (ring, hot == 6 ? 3.5f : 2.5f);
+        juce::ignoreUnused (radius);
+        // As it looks tilted, its near side brighter and thicker than its far side
+        constexpr int pieces = 72;
+        for (int piece = 0; piece < pieces; ++piece)
+        {
+            const float a0 = juce::MathConstants<float>::twoPi * (float) piece / (float) pieces, a1 = juce::MathConstants<float>::twoPi * (float) (piece + 1) / (float) pieces;
+            const float nearness = juce::jlimit (-1.0f, 1.0f, player.symmetryCircleDepth (0.5f * (a0 + a1)) / std::max (0.02f, player.getSymmetryCircleRadius()));
+            g.setColour (Theme::accentBright.withAlpha ((hot == 6 || hot == 10 ? 0.85f : 0.55f) * (0.65f + 0.35f * nearness)));
+            g.drawLine ({ toPanel (player.symmetryCirclePoint (a0)), toPanel (player.symmetryCirclePoint (a1)) }, (hot == 6 ? 3.5f : 2.5f) * (0.8f + 0.3f * nearness));
+        }
+        const float tiltX = player.getSymmetryCircleTiltX(), tiltY = player.getSymmetryCircleTiltY();
+        if (std::abs (tiltX) > 0.001f || std::abs (tiltY) > 0.001f)
+        {
+            g.setColour (Theme::textFaint);
+            g.setFont (Theme::font (10.5f));
+            g.drawText ("Tilted " + juce::String (juce::roundToInt (juce::radiansToDegrees (tiltX))) + " and " + juce::String (juce::roundToInt (juce::radiansToDegrees (tiltY)))
+                            + " degrees; double-click it to lay it flat",
+                        gridArea.reduced (8, 4).removeFromBottom (16), juce::Justification::centredLeft, true);
+        }
         g.setColour (Theme::accentBright.withAlpha (hot == 5 ? 1.0f : 0.7f));
         const float arm = hot == 5 ? 8.0f : 6.0f;
         g.drawLine (centre.x - arm, centre.y, centre.x + arm, centre.y, 2.0f);
@@ -1950,7 +1968,14 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 
     if (isSymmetryMode() && (symmetryLineDrag = symmetryLineEndAt (event.position)) != 0)
     {
-        if (event.mods.isAltDown() && ! player.isSymmetryLineCircle() && symmetryLineDrag <= 3)
+        if (event.mods.isAltDown() && player.isSymmetryLineCircle())
+        {
+            // Alt turns the circle in depth
+            symmetryLineDrag = 10;
+            circleTiltFromX = player.getSymmetryCircleTiltX();
+            circleTiltFromY = player.getSymmetryCircleTiltY();
+        }
+        else if (event.mods.isAltDown() && ! player.isSymmetryLineCircle() && symmetryLineDrag <= 3)
         {
             // Alt pushes an end (or the line, both) forward or back
             symmetryLineDrag += 6;
@@ -2191,6 +2216,16 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
     if (isSymmetryMode() && symmetryLineDrag != 0)
     {
         const auto at = toField (event.position);
+        if (symmetryLineDrag == 10)
+        {
+            // Up turns its top toward you, right its right: a quarter turn for 190 pixels, snapping gently to flat
+            auto snapped = [] (float tilt) { return std::abs (tilt) < juce::degreesToRadians (4.0f) ? 0.0f : tilt; };
+            CalibrationSettings::setSymmetryCircleTilt (processor.parameters.state, player,
+                                                        snapped (circleTiltFromX - (float) event.getDistanceFromDragStartY() / 120.0f),
+                                                        snapped (circleTiltFromY + (float) event.getDistanceFromDragStartX() / 120.0f));
+            repaint();
+            return;
+        }
         if (symmetryLineDrag >= 7)
         {
             // Up pushes it toward you, louder: 1 dB every 8 pixels
@@ -2207,7 +2242,12 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             if (symmetryLineDrag == 5)
                 CalibrationSettings::setSymmetryCircle (processor.parameters.state, player, at.x - circleGrab.x, at.y - circleGrab.y, player.getSymmetryCircleRadius());
             else
-                CalibrationSettings::setSymmetryCircle (processor.parameters.state, player, centre.x, centre.y, at.getDistanceFrom (centre));
+            {
+                // As far out as the mouse is, undoing how it's squashed by its tilt
+                const auto from = at - centre;
+                const float x = from.x / std::max (0.2f, std::cos (player.getSymmetryCircleTiltY())), y = from.y / std::max (0.2f, std::cos (player.getSymmetryCircleTiltX()));
+                CalibrationSettings::setSymmetryCircle (processor.parameters.state, player, centre.x, centre.y, std::sqrt (x * x + y * y));
+            }
             repaint();
             return;
         }
@@ -2584,6 +2624,12 @@ void CalibrationPanel::mouseUp (const juce::MouseEvent&)
 void CalibrationPanel::mouseDoubleClick (const juce::MouseEvent& event)
 {
     // Symmetry's line, straightened
+    if (isSymmetryMode() && player.isSymmetryLineCircle() && symmetryLineEndAt (event.position) != 0)
+    {
+        CalibrationSettings::setSymmetryCircleTilt (processor.parameters.state, player, 0.0f, 0.0f); // laid flat again
+        repaint();
+        return;
+    }
     if (isSymmetryMode() && ! player.isSymmetryLineCircle() && symmetryLineEndAt (event.position) != 0)
     {
         CalibrationSettings::setSymmetryLineTilt (processor.parameters.state, player, 0.0f);

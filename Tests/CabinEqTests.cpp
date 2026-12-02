@@ -3405,6 +3405,15 @@ public:
                     expectWithinAbsoluteError (played[1].y, 0.5f, 0.01f);
                 }
             }
+            // Tilted in depth: its top toward you, so the top's nearer (louder) and drawn lower, nearer its centre
+            mirrored.setSymmetryCircle (0.5f, 0.5f, 0.2f);
+            mirrored.setSymmetryCircleTilt (juce::MathConstants<float>::pi / 3.0f, 0.0f);
+            expectWithinAbsoluteError (mirrored.symmetryCirclePoint (juce::MathConstants<float>::halfPi).y, 0.6f, 0.001f, "half as far up at 60 degrees");
+            expectWithinAbsoluteError (mirrored.symmetryCircleDepth (juce::MathConstants<float>::halfPi), 0.2f * std::sqrt (3.0f) * 0.5f, 0.001f, "and toward you");
+            expectWithinAbsoluteError (mirrored.symmetryCircleDepth (0.0f), 0.0f, 0.001f, "its sides as near as its centre");
+            mirrored.setSymmetryCircleTilt (0.0f, juce::MathConstants<float>::pi / 3.0f);
+            expectWithinAbsoluteError (mirrored.symmetryCircleDepth (0.0f), 0.2f * std::sqrt (3.0f) * 0.5f, 0.001f, "turned about its upright, its right toward you");
+            mirrored.setSymmetryCircleTilt (0.0f, 0.0f);
             mirrored.setSymmetryLineCircle (false);
             // Depth counts toward its length: 0.2 tall and 0.15 deep (2.7 dB) is 0.25 long, so 0.15 a step is 60% of the way
             mirrored.setSymmetryLineOn (false);
@@ -3653,6 +3662,22 @@ public:
                     panel.mouseUp (mouse (insideMoved, insideIt));
                     expectWithinAbsoluteError (player.getSymmetryCircleCentre().x, 0.5f, 0.01f, "dragged from inside it, without jumping to the mouse");
                     expectWithinAbsoluteError (player.getSymmetryCircleCentre().y, 0.4f, 0.01f);
+
+                    // Alt-dragged up, it tilts its top toward you; double-clicked, it lies flat again
+                    const juce::ModifierKeys altKey (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+                    const auto inCircle = onField (0.5f, 0.4f), up60 = inCircle.translated (0.0f, -60.0f);
+                    auto altEvent = [&panel, altKey] (juce::Point<float> at, juce::Point<float> down)
+                    {
+                        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, altKey, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                 &panel, &panel, juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), 1, false);
+                    };
+                    panel.mouseDown (altEvent (inCircle, inCircle));
+                    panel.mouseDrag (altEvent (up60, inCircle));
+                    panel.mouseUp (altEvent (up60, inCircle));
+                    expectWithinAbsoluteError (player.getSymmetryCircleTiltX(), 0.5f, 0.01f, "60 pixels up, half a radian");
+                    expectWithinAbsoluteError (player.getSymmetryCircleCentre().y, 0.4f, 0.01f, "and it didn't move");
+                    panel.mouseDoubleClick (mouse (inCircle, inCircle));
+                    expectWithinAbsoluteError (player.getSymmetryCircleTiltX(), 0.0f, 0.001f, "laid flat");
                     expectWithinAbsoluteError (player.getSymmetryCircleRadius(), 0.3f, 0.01f);
                     CalibrationSettings::setSymmetryLineCircle (processor.parameters.state, player, false);
                     CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, 0.5f);
@@ -5113,6 +5138,11 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryCentre, 1, nullptr);
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_CIRCLE", {}).isNotEmpty())
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineCircle, true, nullptr);
+        if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_CIRCLE_TILT", {}).isNotEmpty())
+        {
+            processor.parameters.state.setProperty (CalibrationSettings::idCircleTiltX, 0.9f, nullptr);
+            processor.parameters.state.setProperty (CalibrationSettings::idCircleTiltY, 0.5f, nullptr);
+        }
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_ACROSS", {}).isNotEmpty())
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineAcross, true, nullptr);
     }
