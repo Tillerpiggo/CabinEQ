@@ -463,6 +463,15 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         refreshSpots();
     };
     addChildComponent (symmetryLineButton);
+    symmetryLineAcrossButton.setTooltip ("The line across the middle instead, its dot going left and right");
+    symmetryLineAcrossButton.setClickingTogglesState (false);
+    symmetryLineAcrossButton.onClick = [this]
+    {
+        CalibrationSettings::setSymmetryLineAcross (processor.parameters.state, player, ! player.isSymmetryLineAcross());
+        refreshSpots();
+        repaint();
+    };
+    addChildComponent (symmetryLineAcrossButton);
     symmetryLineStepSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     symmetryLineStepSlider.setRange (CalibrationPlayer::minLineStepShare * 100.0, CalibrationPlayer::maxLineStepShare * 100.0, 0.5);
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
@@ -470,7 +479,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     symmetryLineStepSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 96, 20);
     symmetryLineStepSlider.textFromValueFunction = [] (double v) { return juce::String (v, v < 10.0 ? 1 : 0) + "% a cycle"; };
     symmetryLineStepSlider.updateText();
-    symmetryLineStepSlider.setTooltip ("How far the line's dot moves each cycle, as a share of the field's height. Double-click for 5%.");
+    symmetryLineStepSlider.setTooltip ("How far the line's dot moves each cycle, as a share of the field's height (or width, across). Double-click for 5%.");
     symmetryLineStepSlider.onValueChange = [this]
     {
         setSymmetryLine (player.isSymmetryLineOn(), player.getSymmetryLineLow(), player.getSymmetryLineHigh(), (float) symmetryLineStepSlider.getValue() / 100.0f);
@@ -1017,9 +1026,9 @@ int CalibrationPanel::symmetryLineEndAt (juce::Point<float> onPanel) const
 {
     if (! player.isSymmetryLineOn() || symmetryDotAt (onPanel, 9.0f) >= 0) // a dot on top of an end is still its own to drag
         return 0;
-    if (onPanel.getDistanceFrom (toPanel ({ 0.5f, player.getSymmetryLineHigh() })) <= 10.0f)
+    if (onPanel.getDistanceFrom (toPanel (player.symmetryLinePoint (player.getSymmetryLineHigh()))) <= 10.0f)
         return 2;
-    if (onPanel.getDistanceFrom (toPanel ({ 0.5f, player.getSymmetryLineLow() })) <= 10.0f)
+    if (onPanel.getDistanceFrom (toPanel (player.symmetryLinePoint (player.getSymmetryLineLow()))) <= 10.0f)
         return 1;
     return 0;
 }
@@ -1102,14 +1111,16 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
     if (player.isSymmetryLineOn())
     {
         // The line's range, its two ends to drag, and its dot where it'll play next
-        const auto low = toPanel ({ 0.5f, player.getSymmetryLineLow() }), high = toPanel ({ 0.5f, player.getSymmetryLineHigh() });
+        const auto low = toPanel (player.symmetryLinePoint (player.getSymmetryLineLow())), high = toPanel (player.symmetryLinePoint (player.getSymmetryLineHigh()));
+        const bool across = player.isSymmetryLineAcross();
         g.setColour (Theme::accentBright.withAlpha (0.55f));
         g.drawLine ({ low, high }, 2.5f);
         for (auto [end, which] : { std::pair { low, 1 }, std::pair { high, 2 } })
         {
             const bool isHot = symmetryLineDrag == which || symmetryLineEndAt (getMouseXYRelative().toFloat()) == which;
             g.setColour (Theme::accentBright.withAlpha (isHot ? 1.0f : 0.7f));
-            g.fillRoundedRectangle (juce::Rectangle<float> (isHot ? 20.0f : 16.0f, 4.0f).withCentre (end), 2.0f);
+            const float length = isHot ? 20.0f : 16.0f;
+            g.fillRoundedRectangle ((across ? juce::Rectangle<float> (4.0f, length) : juce::Rectangle<float> (length, 4.0f)).withCentre (end), 2.0f);
         }
     }
 
@@ -1131,7 +1142,7 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
     {
         // The line's dot, on top, ringed so it shows even over another
         const bool isCurrent = isSounding (player.getSymmetryCount());
-        auto circle = juce::Rectangle<float> (12.0f, 12.0f).withCentre (toPanel ({ 0.5f, player.getSymmetryLineY() }));
+        auto circle = juce::Rectangle<float> (12.0f, 12.0f).withCentre (toPanel (player.symmetryLinePoint (player.getSymmetryLineY())));
         if (isCurrent)
         {
             g.setColour (Theme::accent.withAlpha (0.3f));
@@ -1422,6 +1433,8 @@ void CalibrationPanel::refreshSpots()
     radialCountSlider.setVisible (symmetry && player.getSymmetryGroups() == 3);
     symmetryLineButton.setVisible (symmetry);
     symmetryLineButton.setToggleState (player.isSymmetryLineOn(), juce::dontSendNotification);
+    symmetryLineAcrossButton.setVisible (symmetry && player.isSymmetryLineOn());
+    symmetryLineAcrossButton.setToggleState (player.isSymmetryLineAcross(), juce::dontSendNotification);
     symmetryLineStepSlider.setVisible (symmetry && player.isSymmetryLineOn());
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
     layoutSymmetrySliders();
@@ -2069,7 +2082,8 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
 
     if (isSymmetryMode() && symmetryLineDrag != 0)
     {
-        const float y = juce::jlimit (0.0f, 1.0f, toField (event.position).y);
+        const auto at = toField (event.position);
+        const float y = juce::jlimit (0.0f, 1.0f, player.isSymmetryLineAcross() ? at.x : at.y); // along the line
         float low = player.getSymmetryLineLow(), high = player.getSymmetryLineHigh();
         (symmetryLineDrag == 1 ? low : high) = y;
         if (low > high)
@@ -2443,7 +2457,7 @@ void CalibrationPanel::mouseMove (const juce::MouseEvent& event)
     }
     if (isSymmetryMode() && symmetryLineEndAt (event.position) != 0)
     {
-        setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+        setMouseCursor (player.isSymmetryLineAcross() ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
         repaint (gridArea.expanded (12));
         return;
     }
@@ -2812,6 +2826,7 @@ void CalibrationPanel::resized()
     squarePathSpeedSlider.setBounds (columnsSlider.getBounds());
     symmetryBottom = columnsSlider.getBounds();
     symmetryLineButton.setBounds (squareSizeButtons[2].getBounds().translated (0, 36)); // under 1 group, 2 groups and Radial
+    symmetryLineAcrossButton.setBounds (symmetryLineButton.getBounds().translated (0, 30));
     layoutSymmetrySliders();
     {
         // On the grid, the columns share their row with 2 x 2 and its size

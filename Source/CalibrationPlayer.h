@@ -588,8 +588,16 @@ public:
     float getSymmetryLineHigh() const noexcept { return symmetryLineHigh.load(); }
     void setSymmetryLineStep (float share) { symmetryLineStep = juce::jlimit (minLineStepShare, maxLineStepShare, share); }
     float getSymmetryLineStep() const noexcept { return symmetryLineStep.load(); }
-    /// Where its dot is now: where it'll play next
+    /// Where its dot is now, along the line: where it'll play next
     float getSymmetryLineY() const noexcept { return symmetryLineShownY.load(); }
+    /// Or across: the line's the horizontal centre line, and its dot goes left and right instead
+    void setSymmetryLineAcross (bool across) { symmetryLineAcross = across; }
+    bool isSymmetryLineAcross() const noexcept { return symmetryLineAcross.load(); }
+    /// A place that far along the line (0 the bottom or the left, 1 the top or the right), on the field
+    juce::Point<float> symmetryLinePoint (float along) const noexcept
+    {
+        return symmetryLineAcross.load() ? juce::Point<float> (along, 0.5f) : juce::Point<float> (0.5f, along);
+    }
     float getRadialRadius() const noexcept { return radialRadius.load(); }
     float getRadialAngle() const noexcept  { return radialAngle.load(); }
     /// Where a dot is: with one group, its four in reading order; with two, the left group's in reading order, each followed by its twin on the right
@@ -1377,7 +1385,8 @@ private:
                 pendingAfterLine = burst;
                 burst = {};
                 burst.position = getSymmetryCount();
-                playSquareDot (burst, { 2, 0.5f, symmetryLineY, 0.0f, 0.0f }, 0, 0.0f);
+                const auto point = symmetryLinePoint (symmetryLineY);
+                playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, 0.0f);
                 currentPosition = burst.position;
 
                 // The next step, turning back at either end
@@ -1826,7 +1835,7 @@ private:
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<int> symmetryGroups { 1 };
     std::atomic<int> radialCount { defaultRadialCount };
-    std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true };
+    std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true }, symmetryLineAcross { false };
     std::atomic<float> symmetryLineLow { 0.1f }, symmetryLineHigh { 0.9f }, symmetryLineStep { defaultLineStepShare }, symmetryLineShownY { 0.1f };
     float symmetryLineY = 0.1f;        // audio thread
     bool symmetryLineRising = true;    // audio thread

@@ -3364,6 +3364,12 @@ public:
                 expectWithinAbsoluteError (lineHeights[1], 0.3f, 0.001f, "turned back at the top");
                 expectWithinAbsoluteError (lineHeights[2], 0.25f, 0.001f, "and turned again at the bottom");
             }
+            // Across: the same, left and right along the horizontal centre line
+            mirrored.setSymmetryLineAcross (true);
+            expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.3f).x, 0.3f, 0.001f);
+            expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.3f).y, 0.5f, 0.001f, "on the horizontal centre line");
+            mirrored.setSymmetryLineAcross (false);
+            expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.3f).x, 0.5f, 0.001f);
             mirrored.setSymmetryLineOn (false);
             mirrored.setSymmetryGroups (1);
             mirrored.setSymmetryOn (false);
@@ -4894,6 +4900,8 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
         if (const auto groups = juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_SYMMETRY", {}).getIntValue(); groups > 1)
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryGroups, groups, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineOn, true, nullptr);
+        if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_ACROSS", {}).isNotEmpty())
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineAcross, true, nullptr);
     }
     if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_GRID_BACK", {}).isNotEmpty())
         processor.parameters.state.setProperty (CalibrationSettings::idGridBackOn, true, nullptr);

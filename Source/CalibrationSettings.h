@@ -46,7 +46,7 @@ namespace CalibrationSettings
                                   idRadialCount { "calibrationRadialCount" }, idRadialRadius { "calibrationRadialRadius" },
                                   idRadialAngle { "calibrationRadialAngle" }, idSymmetryLineOn { "calibrationSymmetryLineOn" },
                                   idSymmetryLineLow { "calibrationSymmetryLineLow" }, idSymmetryLineHigh { "calibrationSymmetryLineHigh" },
-                                  idSymmetryLineStep { "calibrationSymmetryLineStep" };
+                                  idSymmetryLineStep { "calibrationSymmetryLineStep" }, idSymmetryLineAcross { "calibrationSymmetryLineAcross" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -267,6 +267,12 @@ namespace CalibrationSettings
         state.setProperty (idSymmetryLineStep, player.getSymmetryLineStep(), nullptr);
     }
 
+    inline void setSymmetryLineAcross (juce::ValueTree state, CalibrationPlayer& player, bool across)
+    {
+        player.setSymmetryLineAcross (across);
+        state.setProperty (idSymmetryLineAcross, across, nullptr);
+    }
+
     /// Hands everything in the state to the player
     inline void apply (const juce::ValueTree& state, CalibrationPlayer& player)
     {
@@ -295,6 +301,7 @@ namespace CalibrationSettings
         player.setSymmetryLineRange (state.getProperty (idSymmetryLineLow, 0.1f), state.getProperty (idSymmetryLineHigh, 0.9f));
         player.setSymmetryLineStep (state.getProperty (idSymmetryLineStep, CalibrationPlayer::defaultLineStepShare));
         player.setSymmetryLineOn (state.getProperty (idSymmetryLineOn, false));
+        player.setSymmetryLineAcross (state.getProperty (idSymmetryLineAcross, false));
         player.setRadial (state.getProperty (idRadialCount, CalibrationPlayer::defaultRadialCount), state.getProperty (idRadialRadius, CalibrationPlayer::defaultRadialRadius),
                           state.getProperty (idRadialAngle, CalibrationPlayer::defaultRadialAngle));
         player.setSymmetryPair (state.getProperty (idPairX, CalibrationPlayer::defaultPairX), state.getProperty (idPairY, CalibrationPlayer::defaultPairY),
