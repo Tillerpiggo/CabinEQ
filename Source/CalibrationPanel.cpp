@@ -2333,18 +2333,33 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             repaint();
             return;
         }
-        // Along the line, as tilted as it is
-        const float middle = 0.5f * (player.getSymmetryLineLow() + player.getSymmetryLineHigh());
-        const auto direction = player.symmetryLineDirection(), fromMiddle = at - player.symmetryLinePivot();
-        const float y = juce::jlimit (0.0f, 1.0f, middle + fromMiddle.x * direction.x + fromMiddle.y * direction.y);
-        float low = player.getSymmetryLineLow(), high = player.getSymmetryLineHigh();
-        (symmetryLineDrag == 1 ? low : high) = y;
-        if (low > high)
+        // That end to the mouse, anywhere, and the other where it is: the line lengthened, shortened or turned about it
+        const auto other = player.symmetryLinePoint (symmetryLineDrag == 1 ? player.getSymmetryLineHigh() : player.getSymmetryLineLow());
+        const juce::Point<float> dragged (juce::jlimit (0.0f, 1.0f, at.x), juce::jlimit (0.0f, 1.0f, at.y));
+        auto lowEnd = symmetryLineDrag == 1 ? dragged : other, highEnd = symmetryLineDrag == 1 ? other : dragged;
+        const bool across = player.isSymmetryLineAcross();
+        auto tiltOf = [across] (juce::Point<float> d) { return across ? std::atan2 (d.y, d.x) : std::atan2 (-d.x, d.y); }; // from its low end to its high
+        float tilt = tiltOf (highEnd - lowEnd);
+        if (std::abs (tilt) > juce::MathConstants<float>::halfPi)
         {
-            std::swap (low, high);
-            symmetryLineDrag = 3 - symmetryLineDrag; // dragged past the other: now it's that end
+            // Turned past a quarter: its ends swap, so it's still within a quarter turn, and each keeps its depth
+            std::swap (lowEnd, highEnd);
+            tilt = tiltOf (highEnd - lowEnd);
+            symmetryLineDrag = 3 - symmetryLineDrag;
+            CalibrationSettings::setSymmetryLineLevels (processor.parameters.state, player, player.getSymmetryLineHighDb(), player.getSymmetryLineLowDb());
         }
-        setSymmetryLine (true, low, high, player.getSymmetryLineStep());
+        const float quarter = juce::MathConstants<float>::halfPi, snap = juce::degreesToRadians (4.0f);
+        if (std::abs (tilt) < snap)
+            tilt = 0.0f; // gently upright (or level)
+        else if (std::abs (std::abs (tilt) - quarter) < snap)
+            tilt = tilt > 0.0f ? quarter : -quarter;
+        const auto middle = (lowEnd + highEnd) * 0.5f;
+        const float length = std::min (1.0f, lowEnd.getDistanceFrom (highEnd)), along = across ? middle.x : middle.y;
+        auto& state = processor.parameters.state;
+        CalibrationSettings::setSymmetryLineTilt (state, player, tilt);
+        CalibrationSettings::setSymmetryLineOffset (state, player, across ? middle.y : middle.x);
+        const float low = juce::jlimit (0.0f, 1.0f - length, along - 0.5f * length);
+        setSymmetryLine (true, low, low + length, player.getSymmetryLineStep());
         return;
     }
 

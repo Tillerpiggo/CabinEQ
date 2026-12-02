@@ -3652,6 +3652,25 @@ public:
                     expectWithinAbsoluteError (player.getSymmetryLineTilt(), 0.0f, 0.001f, "and back upright, snapped");
                     expectWithinAbsoluteError (player.getSymmetryLineLow(), 0.1f, 0.001f, "tilting leaves its range alone");
 
+                    // An end dragged anywhere goes there, and the other stays put
+                    CalibrationSettings::setSymmetryLineTilt (processor.parameters.state, player, 0.0f);
+                    CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, 0.5f);
+                    CalibrationSettings::setSymmetryLine (processor.parameters.state, player, true, 0.1f, 0.9f, 0.05f);
+                    {
+                        const auto top = onField (0.5f, 0.9f), there = onField (0.8f, 0.6f);
+                        panel.mouseDown (mouse (top, top));
+                        panel.mouseDrag (mouse (there, top));
+                        panel.mouseUp (mouse (there, top));
+                        const auto low = player.symmetryLinePoint (player.getSymmetryLineLow()), high = player.symmetryLinePoint (player.getSymmetryLineHigh());
+                        expectWithinAbsoluteError (low.x, 0.5f, 0.005f, "the bottom end stayed put");
+                        expectWithinAbsoluteError (low.y, 0.1f, 0.005f);
+                        expectWithinAbsoluteError (high.x, 0.8f, 0.005f, "the top end's where it was dragged");
+                        expectWithinAbsoluteError (high.y, 0.6f, 0.005f);
+                    }
+                    CalibrationSettings::setSymmetryLineTilt (processor.parameters.state, player, 0.0f);
+                    CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, 0.5f);
+                    CalibrationSettings::setSymmetryLine (processor.parameters.state, player, true, 0.1f, 0.9f, 0.05f);
+
                     // Alt-dragging the top end down pushes it back; the dot fades between the ends
                     const juce::ModifierKeys alt (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
                     auto altMouse = [&panel, alt] (juce::Point<float> at, juce::Point<float> down)

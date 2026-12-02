@@ -87,7 +87,8 @@ loads the VST3 to EQ everything the Mac plays.
   back and forth between the line's two ends, which you drag along the centre line. **Step** (under the field) is
   how far it moves each cycle: 1% to 25% of the field's height, 5% to start. **Across** (under Line) puts the line on
   the horizontal centre line instead, its dot going left and right, by the same share of the width. Drag the line
-  itself to move it anywhere, its length kept; its ends set how far along it the dot goes.
+  itself to move it anywhere, its length kept. Drag an end to put it anywhere, the other end staying put, so the line
+  lengthens, shortens or turns about it (snapping gently to upright or level); the dot goes between the two.
   Shift-drag the line or an end to tilt it about its middle, a quarter turn either way, snapping gently (within 4
   degrees) to upright or level; double-click it to straighten it. Alt-drag an end up to push it forward (louder) or
   down to push it back (quieter), 1 dB every 8 pixels, or the line to push both: its dot fades between the two as it
