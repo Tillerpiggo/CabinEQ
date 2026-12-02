@@ -2040,6 +2040,10 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
             symmetryLineDrag = 4;
         }
         circleGrab = toField (event.position) - player.getSymmetryCircleCentre(); // so it doesn't jump to the mouse
+        symmetryLineGrab = toField (event.position);
+        grabbedLineLow = player.getSymmetryLineLow();
+        grabbedLineHigh = player.getSymmetryLineHigh();
+        grabbedLineOffset = player.getSymmetryLineOffset();
         grabKeyboardFocus();
         startPlaying();
         repaint();
@@ -2319,8 +2323,13 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
         }
         if (symmetryLineDrag == 3)
         {
-            // Side to side (or, across, up and down), keeping its range
-            CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, player.isSymmetryLineAcross() ? at.y : at.x);
+            // Anywhere: side to side (or, across, up and down), and along it, keeping its length, on the field
+            const auto moved = at - symmetryLineGrab;
+            const bool across = player.isSymmetryLineAcross();
+            const float alongBy = juce::jlimit (-grabbedLineLow, 1.0f - grabbedLineHigh, across ? moved.x : moved.y);
+            auto& state = processor.parameters.state;
+            CalibrationSettings::setSymmetryLineOffset (state, player, grabbedLineOffset + (across ? moved.y : moved.x));
+            setSymmetryLine (player.isSymmetryLineOn(), grabbedLineLow + alongBy, grabbedLineHigh + alongBy, player.getSymmetryLineStep());
             repaint();
             return;
         }
@@ -2726,8 +2735,13 @@ void CalibrationPanel::mouseMove (const juce::MouseEvent& event)
             repaint (gridArea.expanded (12));
             return;
         }
-        const bool alongIt = symmetryLineEndAt (event.position) != 3; // an end moves along it; the line moves across it
-        setMouseCursor (player.isSymmetryLineAcross() == alongIt ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
+        if (symmetryLineEndAt (event.position) == 3)
+        {
+            setMouseCursor (juce::MouseCursor::DraggingHandCursor); // the line moves any way
+            repaint (gridArea.expanded (12));
+            return;
+        }
+        setMouseCursor (player.isSymmetryLineAcross() ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor); // an end moves along it
         repaint (gridArea.expanded (12));
         return;
     }

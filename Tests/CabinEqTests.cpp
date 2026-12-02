@@ -3628,7 +3628,9 @@ public:
                     panel.mouseDrag (mouse (movedTo, onLine));
                     panel.mouseUp (mouse (movedTo, onLine));
                     expectWithinAbsoluteError (player.getSymmetryLineOffset(), 0.7f, 0.01f, "dragged right");
-                    expectWithinAbsoluteError (player.getSymmetryLineLow(), 0.1f, 0.001f, "its ends where they were");
+                    expectWithinAbsoluteError (player.getSymmetryLineLow(), 0.15f, 0.01f, "and up with the mouse, as long as it was");
+                    expectWithinAbsoluteError (player.getSymmetryLineHigh(), 0.95f, 0.01f);
+                    CalibrationSettings::setSymmetryLine (processor.parameters.state, player, true, 0.1f, 0.9f, 0.05f);
 
                     // Shift-dragged round its middle tilts it, snapping to level near a quarter turn, and to upright near none
                     CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, 0.5f);
