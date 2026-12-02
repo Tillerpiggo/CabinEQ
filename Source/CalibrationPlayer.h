@@ -541,7 +541,22 @@ public:
 
     /// Or two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played in
     /// mirrored pairs (a dot, then its twin). Its centre stays on the left half; it can be as wide as the field.
-    void setSymmetryGroups (int groups) { symmetryGroups = juce::jlimit (1, 3, groups); } // 3: radial
+    void setSymmetryGroups (int groups) { symmetryGroups = juce::jlimit (1, 4, groups); } // 3: radial, 4: a box
+
+    /// The box: four corners anywhere, as wide and tall as you like, with a level line through its middle, inside it by its padding
+    static constexpr float defaultBoxPadding = 0.2f, maxBoxPadding = 0.45f;
+    void setSymmetryBox (float x, float y, float width, float height)
+    {
+        width = juce::jlimit (minSymmetrySide, 1.0f, width);
+        height = juce::jlimit (minSymmetrySide, 1.0f, height);
+        boxWidth = width;
+        boxHeight = height;
+        boxX = juce::jlimit (0.5f * width, 1.0f - 0.5f * width, x);
+        boxY = juce::jlimit (0.5f * height, 1.0f - 0.5f * height, y);
+    }
+    Square getSymmetryBox() const noexcept { return { 2, boxX.load(), boxY.load(), boxWidth.load(), boxHeight.load() }; }
+    void setSymmetryBoxPadding (float share) { boxPadding = juce::jlimit (0.0f, maxBoxPadding, share); }
+    float getSymmetryBoxPadding() const noexcept { return boxPadding.load(); }
     int getSymmetryGroups() const noexcept { return symmetryGroups.load(); }
     static constexpr float defaultPairX = 0.25f, defaultPairY = 0.5f, defaultPairWidth = 0.3f, defaultPairHeight = 0.4f;
     void setSymmetryPair (float x, float y, float width, float height)
@@ -563,6 +578,8 @@ public:
     int getSymmetryCentreCount() const noexcept { return symmetryGroups.load() == 2 ? 2 : 1; }
     juce::Point<float> symmetryCentreDot (int index) const noexcept
     {
+        if (symmetryGroups.load() == 4)
+            return { boxX.load(), boxY.load() }; // the box's middle
         if (symmetryGroups.load() != 2) // the middle, or with the circle on, the circle's
             return symmetryLineOn.load() && symmetryLineCircle.load() ? juce::Point<float> (circleX.load(), circleY.load()) : juce::Point<float> (0.5f, 0.5f);
         const juce::Point<float> left (pairX.load(), pairY.load());
@@ -610,7 +627,11 @@ public:
     void setSymmetryLineStep (float share) { symmetryLineStep = juce::jlimit (minLineStepShare, maxLineStepShare, share); }
     float getSymmetryLineStep() const noexcept { return symmetryLineStep.load(); }
     /// Where its dot is now, along the line: where it'll play next
-    float getSymmetryLineY() const noexcept { return symmetryLineShownY.load(); }
+    float getSymmetryLineY() const noexcept
+    {
+        // As far along as it's got, on the line as it is now, so it stays on it while the line's moved
+        return symmetryLineLow.load() + (symmetryLineHigh.load() - symmetryLineLow.load()) * symmetryLineShownT.load();
+    }
     /// Or across: the line's the horizontal centre line, and its dot goes left and right instead
     void setSymmetryLineAcross (bool across) { symmetryLineAcross = across; }
     bool isSymmetryLineAcross() const noexcept { return symmetryLineAcross.load(); }
@@ -705,7 +726,7 @@ public:
     /// The extra dot where it'll play next, on the line or round the circle
     juce::Point<float> getSymmetryExtraDot() const noexcept
     {
-        return symmetryLineCircle.load() ? symmetryCirclePoint (symmetryCircleShownAngle.load()) : symmetryLinePoint (symmetryLineShownY.load());
+        return symmetryLineCircle.load() ? symmetryCirclePoint (symmetryCircleShownAngle.load()) : symmetryLinePoint (getSymmetryLineY());
     }
     /// Where the line is, side to side (or, across, up and down): the middle to start
     void setSymmetryLineOffset (float offset) { symmetryLineOffset = juce::jlimit (0.0f, 1.0f, offset); }
@@ -729,6 +750,8 @@ public:
             const float angle = radialAngle.load() - juce::MathConstants<float>::twoPi * (float) position / (float) count, radius = radialRadius.load();
             return { 0.5f + radius * std::cos (angle), 0.5f + radius * std::sin (angle) };
         }
+        if (symmetryGroups.load() == 4)
+            return getSymmetryBox().dot (position);
         if (symmetryGroups.load() != 2)
             return getSymmetrySquare().dot (position);
         const auto left = getSymmetryPairSquare().dot (position / 2);
@@ -1545,7 +1568,7 @@ private:
                 symmetryLineT = next;
                 symmetryLineY = low + (high - low) * symmetryLineT;
             }
-            symmetryLineShownY = symmetryLineY;
+            symmetryLineShownT = symmetryLineT;
             symmetryLineShownDb = lowDb + (highDb - lowDb) * symmetryLineT;
             symmetryCircleShownAngle = symmetryCircleAngle;
             lastSymmetryPosition = pendingAfterLine.has_value() ? -1 : burst.position;
@@ -1987,6 +2010,7 @@ private:
     std::atomic<bool> symmetryOn { false };
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<int> symmetryGroups { 1 };
+    std::atomic<float> boxX { 0.5f }, boxY { 0.5f }, boxWidth { 0.6f }, boxHeight { 0.4f }, boxPadding { defaultBoxPadding };
     std::atomic<int> radialCount { defaultRadialCount };
     std::atomic<int> symmetryCentre { 0 };
     std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true }, symmetryLineAcross { false };
@@ -1995,7 +2019,7 @@ private:
     std::atomic<float> circleTiltX { 0.0f }, circleTiltY { 0.0f };
     std::atomic<float> circleX { 0.5f }, circleY { 0.5f }, circleRadius { 0.25f }, symmetryCircleShownAngle { juce::MathConstants<float>::halfPi };
     float symmetryCircleAngle = juce::MathConstants<float>::halfPi; // audio thread
-    std::atomic<float> symmetryLineLow { 0.1f }, symmetryLineHigh { 0.9f }, symmetryLineStep { defaultLineStepShare }, symmetryLineShownY { 0.1f };
+    std::atomic<float> symmetryLineLow { 0.1f }, symmetryLineHigh { 0.9f }, symmetryLineStep { defaultLineStepShare }, symmetryLineShownT { 0.0f };
     float symmetryLineY = 0.1f;        // audio thread
     float symmetryLineT = 0.0f;        // audio thread: how far along the line, 0 at its low end and 1 at its high
     std::atomic<float> symmetryLineShownDb { 0.0f };

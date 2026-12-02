@@ -82,7 +82,11 @@ loads the VST3 to EQ everything the Mac plays.
   mirrored pairs, each dot then its twin, so On each's Row is a pair. **Radial** puts 3 to 8 dots (**Radial** slider
   under the field, 6 to start) evenly round a circle about the middle, as far across as up on the field: drag any dot
   and the ring turns and grows or shrinks to keep it under the mouse, or use the arrow keys (left and right turn it, up
-  and down resize it). They play round the circle in turn, clockwise. **Line** (under those, with any of the three)
+  and down resize it). They play round the circle in turn, clockwise. **Box** is four corners anywhere, with a level
+  line through its middle that stops inside its sides by **Padding** (under the field, 20% of its width each side to
+  start): drag a corner to resize it from the opposite one, drag inside it to move it, or use the arrow keys. The
+  corners play, then the line's dot steps across as Line's does (Step, depth and the rest as there); the line follows
+  the box, so its own Line, Circle, Across and Mirror buttons are hidden. **Line** (under those, with any of the three)
   adds one more dot on the centre line: it plays once a cycle, after the others, then moves a step up or down,
   back and forth between the line's two ends, which you drag along the centre line. **Step** (under the field) is
   how far it moves each cycle: 1% to 25% of the field's height, 5% to start. **Across** (under Line) puts the line on

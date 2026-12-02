@@ -3742,6 +3742,44 @@ public:
                     CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, 0.5f);
                     CalibrationSettings::setSymmetryLine (processor.parameters.state, player, false, 0.1f, 0.9f, 0.05f);
                 }
+                // The box: its corners, a level line inside them by the padding, resized from a corner and moved from inside
+                {
+                    juce::TextButton* boxButton = nullptr;
+                    for (auto* child : panel.getChildren())
+                        if (auto* button = dynamic_cast<juce::TextButton*> (child); button != nullptr && button->getButtonText() == "Box")
+                            boxButton = button;
+                    expect (boxButton != nullptr && boxButton->isVisible());
+                    if (boxButton != nullptr)
+                    {
+                        CalibrationSettings::setSymmetryCentre (processor.parameters.state, player, 0);
+                        CalibrationSettings::setSymmetryBox (processor.parameters.state, player, 0.5f, 0.5f, 0.6f, 0.4f);
+                        CalibrationSettings::setSymmetryBoxPadding (processor.parameters.state, player, 0.2f);
+                        boxButton->onClick();
+                        expectEquals (player.getSymmetryGroups(), 4);
+                        expect (player.isSymmetryLineOn() && player.isSymmetryLineAcross(), "with its level line");
+                        expectWithinAbsoluteError (player.symmetryLinePoint (player.getSymmetryLineLow()).x, 0.32f, 0.001f, "inside its left side by a fifth of its width");
+                        expectWithinAbsoluteError (player.symmetryLinePoint (player.getSymmetryLineHigh()).x, 0.68f, 0.001f);
+                        expectWithinAbsoluteError (player.symmetryLinePoint (0.5f).y, 0.5f, 0.001f, "through its middle");
+
+                        const auto corner = onField (0.8f, 0.3f), out = onField (0.9f, 0.1f); // its bottom right, out to the corner
+                        panel.mouseDown (mouse (corner, corner));
+                        panel.mouseDrag (mouse (out, corner));
+                        panel.mouseUp (mouse (out, corner));
+                        const auto resized = player.getSymmetryBox();
+                        expectWithinAbsoluteError (resized.width, 0.7f, 0.01f, "from its top left, which stays");
+                        expectWithinAbsoluteError (resized.height, 0.6f, 0.01f);
+                        expectWithinAbsoluteError (player.symmetryLinePoint (0.5f).y, 0.4f, 0.01f, "its line still through its middle");
+
+                        const auto inside = onField (resized.x, resized.y - 0.1f), moved = onField (resized.x - 0.1f, resized.y - 0.05f);
+                        panel.mouseDown (mouse (inside, inside));
+                        panel.mouseDrag (mouse (moved, inside));
+                        panel.mouseUp (mouse (moved, inside));
+                        expectWithinAbsoluteError (player.getSymmetryBox().x, resized.x - 0.1f, 0.01f, "moved");
+                        expectWithinAbsoluteError (player.symmetryLinePoint (player.getSymmetryLineLow()).x,
+                                                   player.getSymmetryBox().x - 0.5f * resized.width * (1.0f - 2.0f * 0.2f), 0.01f, "its line with it");
+                        CalibrationSettings::setSymmetryGroups (processor.parameters.state, player, 1);
+                    }
+                }
                 drag->onClick();
                 expect (! player.isSymmetryOn(), "Drag goes back to its own square");
                 CalibrationSettings::setMode (processor.parameters.state, player, CalibrationPlayer::Mode::grid);
@@ -5191,6 +5229,13 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryOn, true, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryWidth, 0.6f, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryHeight, 0.4f, nullptr);
+        if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_SYMMETRY", {}).getIntValue() == 4)
+        {
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineAcross, true, nullptr);
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineLow, 0.32f, nullptr);
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineHigh, 0.68f, nullptr);
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryCentre, 0, nullptr);
+        }
         if (const auto groups = juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_SYMMETRY", {}).getIntValue(); groups > 1)
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryGroups, groups, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineOn, true, nullptr);

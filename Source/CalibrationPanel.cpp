@@ -427,19 +427,37 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     for (size_t i = 0; i < symmetryGroupButtons.size(); ++i)
     {
         auto& button = symmetryGroupButtons[i];
-        button.setButtonText (i == 0 ? "1 group" : i == 1 ? "2 groups" : "Radial");
+        button.setButtonText (i == 0 ? "1 group" : i == 1 ? "2 groups" : i == 2 ? "Radial" : "Box");
         button.setTooltip (i == 0 ? "Four dots in a rectangle centred on the middle, mirrored both ways"
                            : i == 1 ? "Two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played a dot and then its twin"
-                                    : "Dots evenly round a circle about the middle: drag any one to turn it and make it bigger or smaller. They play round in turn.");
+                           : i == 2 ? "Dots evenly round a circle about the middle: drag any one to turn it and make it bigger or smaller. They play round in turn."
+                                    : "Four corners anywhere, with a level line through the middle inside them by the padding: its dot steps across after the corners. "
+                                      "Drag a corner to resize it, or inside it to move it.");
         button.setClickingTogglesState (false);
         button.onClick = [this, i]
         {
             CalibrationSettings::setSymmetryGroups (processor.parameters.state, player, (int) i + 1);
+            if (i == 3)
+                fitBoxLine();
             refreshSpots();
             repaint();
         };
         addChildComponent (button);
     }
+    boxPaddingSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    boxPaddingSlider.setRange (0.0, CalibrationPlayer::maxBoxPadding * 100.0, 1.0);
+    boxPaddingSlider.setValue (player.getSymmetryBoxPadding() * 100.0, juce::dontSendNotification);
+    boxPaddingSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultBoxPadding * 100.0);
+    boxPaddingSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 84, 20);
+    boxPaddingSlider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v)) + "% padding"; };
+    boxPaddingSlider.updateText();
+    boxPaddingSlider.setTooltip ("How far inside the box its line stops, at each side, as a share of the box's width. Double-click for 20%.");
+    boxPaddingSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setSymmetryBoxPadding (processor.parameters.state, player, (float) boxPaddingSlider.getValue() / 100.0f);
+        fitBoxLine();
+    };
+    addChildComponent (boxPaddingSlider);
     radialCountSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     radialCountSlider.setRange (CalibrationPlayer::minRadialCount, CalibrationPlayer::maxRadialCount, 1.0);
     radialCountSlider.setValue (player.getRadialCount(), juce::dontSendNotification);
@@ -971,7 +989,7 @@ void CalibrationPanel::paintField (juce::Graphics& g, const juce::String& hint)
         g.setFont (Theme::font (10.5f));
     }
     if (lineSweepSlider.isVisible() || lineStepsSlider.isVisible() || squarePathSpeedSlider.isVisible() || radialCountSlider.isVisible() || symmetryLineStepSlider.isVisible())
-        g.drawText (radialCountSlider.isVisible() ? "Radial" : symmetryLineStepSlider.isVisible() ? "Line" : squarePathSpeedSlider.isVisible() ? "Travel" : lineStepsSlider.isVisible() ? "Positions" : "Sweep", columnsCaption, juce::Justification::centredRight); // its slider's where the columns are
+        g.drawText (boxPaddingSlider.isVisible() ? "Box" : radialCountSlider.isVisible() ? "Radial" : symmetryLineStepSlider.isVisible() ? "Line" : squarePathSpeedSlider.isVisible() ? "Travel" : lineStepsSlider.isVisible() ? "Positions" : "Sweep", columnsCaption, juce::Justification::centredRight); // its slider's where the columns are
     else if (hint.isNotEmpty())
         g.drawText (hint, gridArea.getX(), gridArea.getBottom() + 22, gridArea.getWidth(), 28, juce::Justification::centredLeft, true);
 
@@ -1042,18 +1060,32 @@ void CalibrationPanel::paintSquarePath (juce::Graphics& g)
 
 void CalibrationPanel::layoutSymmetrySliders()
 {
-    // The radial count and the line's step share the row under the field when both are there
+    // The radial count (or the box's padding) and the line's step share the row under the field when both are there
     auto strip = symmetryBottom;
-    if (radialCountSlider.isVisible() && symmetryLineStepSlider.isVisible())
+    juce::Slider* first = radialCountSlider.isVisible() ? &radialCountSlider : boxPaddingSlider.isVisible() ? &boxPaddingSlider : nullptr;
+    for (auto* slider : { &radialCountSlider, &boxPaddingSlider, &symmetryLineStepSlider })
+        slider->setBounds (strip);
+    if (first != nullptr && symmetryLineStepSlider.isVisible())
     {
-        radialCountSlider.setBounds (strip.removeFromLeft (strip.getWidth() / 2).withTrimmedRight (8));
+        first->setBounds (strip.removeFromLeft (strip.getWidth() / 2).withTrimmedRight (8));
         symmetryLineStepSlider.setBounds (strip);
     }
-    else
-    {
-        radialCountSlider.setBounds (strip);
-        symmetryLineStepSlider.setBounds (strip);
-    }
+}
+
+void CalibrationPanel::fitBoxLine()
+{
+    if (player.getSymmetryGroups() != 4)
+        return;
+    // Level, through its middle, inside its sides by the padding
+    auto& state = processor.parameters.state;
+    const auto box = player.getSymmetryBox();
+    const float inset = box.width * player.getSymmetryBoxPadding();
+    CalibrationSettings::setSymmetryLineAcross (state, player, true);
+    CalibrationSettings::setSymmetryLineCircle (state, player, false);
+    CalibrationSettings::setSymmetryLineMirror (state, player, false);
+    CalibrationSettings::setSymmetryLineTilt (state, player, 0.0f);
+    CalibrationSettings::setSymmetryLineOffset (state, player, box.y);
+    setSymmetryLine (true, box.x - 0.5f * box.width + inset, box.x + 0.5f * box.width - inset, player.getSymmetryLineStep());
 }
 
 void CalibrationPanel::setSymmetryLine (bool on, float low, float high, float step)
@@ -1078,7 +1110,7 @@ void CalibrationPanel::fitSymmetryLine (juce::Point<float> middle)
 
 int CalibrationPanel::symmetryLineEndAt (juce::Point<float> onPanel) const
 {
-    if (! player.isSymmetryLineOn() || symmetryDotAt (onPanel, 9.0f) >= 0) // a dot on top of an end is still its own to drag
+    if (! player.isSymmetryLineOn() || player.getSymmetryGroups() == 4 || symmetryDotAt (onPanel, 9.0f) >= 0) // a dot on an end is its own to drag; the box's line follows the box
         return 0;
     if (player.isSymmetryLineCircle())
     {
@@ -1146,6 +1178,21 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         g.setFont (Theme::font (10.5f));
         g.drawText ("Drag any dot to turn the ring or resize it; arrows turn it and resize it.", gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredLeft, true);
         g.drawText ("Radius " + juce::String (juce::roundToInt (radius * 100.0f)) + "%", gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredRight, false);
+    }
+    else if (player.getSymmetryGroups() == 4)
+    {
+        // The box
+        const auto box = player.getSymmetryBox();
+        const auto corners = juce::Rectangle<float> (toPanel (box.dot (0)), toPanel (box.dot (3)));
+        g.setColour (Theme::accent.withAlpha (0.07f));
+        g.fillRect (corners);
+        g.setColour (Theme::accent.withAlpha (boxDrag != 0 ? 0.8f : 0.45f));
+        g.drawRect (corners, 1.2f);
+        g.setColour (Theme::textFaint);
+        g.setFont (Theme::font (10.5f));
+        g.drawText ("Drag a corner to resize the box, or inside it to move it; arrows move it.", gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredLeft, true);
+        g.drawText ("Width " + juce::String (juce::roundToInt (box.width * 100.0f)) + "%, height " + juce::String (juce::roundToInt (box.height * 100.0f)) + "%",
+                    gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredRight, false);
     }
     else if (pair)
     {
@@ -1235,6 +1282,8 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         }
         for (auto [end, which] : { std::pair { low, 1 }, std::pair { high, 2 } })
         {
+            if (player.getSymmetryGroups() == 4)
+                break; // the box's line has no ends of its own to drag
             const bool isHot = symmetryLineDrag == which || symmetryLineEndAt (getMouseXYRelative().toFloat()) == which;
             g.setColour (Theme::accentBright.withAlpha (isHot ? 1.0f : 0.7f));
             const float length = isHot ? 20.0f : 16.0f;
@@ -1596,15 +1645,18 @@ void CalibrationPanel::refreshSpots()
         symmetryGroupButtons[i].setToggleState (player.getSymmetryGroups() == (int) i + 1, juce::dontSendNotification);
     }
     radialCountSlider.setVisible (symmetry && player.getSymmetryGroups() == 3);
-    symmetryLineButton.setVisible (symmetry);
+    const bool box = symmetry && player.getSymmetryGroups() == 4;
+    boxPaddingSlider.setVisible (box);
+    boxPaddingSlider.setValue (player.getSymmetryBoxPadding() * 100.0, juce::dontSendNotification);
+    symmetryLineButton.setVisible (symmetry && ! box); // the box has its own line
     symmetryCentreButton.setVisible (symmetry);
     symmetryCentreButton.setButtonText (player.getSymmetryCentre() == 0 ? "Outside" : player.getSymmetryCentre() == 1 ? "+ Centre" : "Centre");
     symmetryCentreButton.setToggleState (player.getSymmetryCentre() != 0, juce::dontSendNotification);
     symmetryLineButton.setToggleState (player.isSymmetryLineOn(), juce::dontSendNotification);
-    symmetryLineAcrossButton.setVisible (symmetry && player.isSymmetryLineOn() && ! player.isSymmetryLineCircle());
-    symmetryMirrorButton.setVisible (symmetry && player.isSymmetryLineOn());
+    symmetryLineAcrossButton.setVisible (symmetry && ! box && player.isSymmetryLineOn() && ! player.isSymmetryLineCircle());
+    symmetryMirrorButton.setVisible (symmetry && ! box && player.isSymmetryLineOn());
     symmetryMirrorButton.setToggleState (player.isSymmetryLineMirror(), juce::dontSendNotification);
-    symmetryLineCircleButton.setVisible (symmetry && player.isSymmetryLineOn());
+    symmetryLineCircleButton.setVisible (symmetry && ! box && player.isSymmetryLineOn());
     symmetryLineCircleButton.setToggleState (player.isSymmetryLineCircle(), juce::dontSendNotification);
     symmetryLineStepSlider.updateText();
     symmetryLineAcrossButton.setToggleState (player.isSymmetryLineAcross(), juce::dontSendNotification);
@@ -2064,6 +2116,31 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
         return; // an end of the line, to drag up or down
     }
 
+    if (isSymmetryMode() && player.getSymmetryGroups() == 4)
+    {
+        // A corner resizes it from the opposite one; inside moves it
+        const auto box = player.getSymmetryBox();
+        const int corner = symmetryDotAt (event.position, 14.0f);
+        boxDrag = 0;
+        if (corner >= 0 && corner < 4)
+        {
+            boxDrag = 1;
+            boxFixed = box.dot (3 - corner);
+        }
+        else if (juce::Rectangle<float> (toPanel (box.dot (0)), toPanel (box.dot (3))).expanded (10.0f).contains (event.position))
+        {
+            boxDrag = 2;
+            boxGrab = toField (event.position) - juce::Point<float> (box.x, box.y);
+        }
+        if (boxDrag != 0)
+        {
+            grabKeyboardFocus();
+            startPlaying();
+            repaint();
+        }
+        return;
+    }
+
     if (isSymmetryMode() && player.getSymmetryGroups() == 3)
     {
         // The nearest dot, wherever you press, without it jumping to the mouse
@@ -2373,6 +2450,20 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
         return;
     }
 
+    if (isSymmetryMode() && player.getSymmetryGroups() == 4)
+    {
+        const auto at = toField (event.position);
+        const auto box = player.getSymmetryBox();
+        if (boxDrag == 1)
+            CalibrationSettings::setSymmetryBox (processor.parameters.state, player, 0.5f * (boxFixed.x + juce::jlimit (0.0f, 1.0f, at.x)), 0.5f * (boxFixed.y + juce::jlimit (0.0f, 1.0f, at.y)),
+                                                 std::abs (juce::jlimit (0.0f, 1.0f, at.x) - boxFixed.x), std::abs (juce::jlimit (0.0f, 1.0f, at.y) - boxFixed.y));
+        else if (boxDrag == 2)
+            CalibrationSettings::setSymmetryBox (processor.parameters.state, player, at.x - boxGrab.x, at.y - boxGrab.y, box.width, box.height);
+        fitBoxLine();
+        repaint();
+        return;
+    }
+
     if (isSymmetryMode() && player.getSymmetryGroups() == 3)
     {
         // That dot to the mouse: the ring as far out as it is, turned so it's there
@@ -2528,6 +2619,24 @@ bool CalibrationPanel::keyPressed (const juce::KeyPress& key)
         offset.x = juce::jlimit (-std::min (line.x1, line.x2), 1.0f - std::max (line.x1, line.x2), offset.x);
         offset.y = juce::jlimit (-std::min (line.y1, line.y2), 1.0f - std::max (line.y1, line.y2), offset.y);
         setLine ({ line.x1 + offset.x, line.y1 + offset.y, line.x2 + offset.x, line.y2 + offset.y });
+        return true;
+    }
+
+    if (isSymmetryMode() && player.getSymmetryGroups() == 4)
+    {
+        // Arrows move the box; with Shift, a small step
+        const float step = key.getModifiers().isShiftDown() ? 0.005f : 0.025f;
+        const auto box = player.getSymmetryBox();
+        float x = box.x, y = box.y;
+        if (key.getKeyCode() == juce::KeyPress::rightKey)      x += step;
+        else if (key.getKeyCode() == juce::KeyPress::leftKey)  x -= step;
+        else if (key.getKeyCode() == juce::KeyPress::upKey)    y += step;
+        else if (key.getKeyCode() == juce::KeyPress::downKey)  y -= step;
+        else return false;
+        CalibrationSettings::setSymmetryBox (processor.parameters.state, player, x, y, box.width, box.height);
+        fitBoxLine();
+        startPlaying();
+        repaint();
         return true;
     }
 
@@ -2697,6 +2806,7 @@ void CalibrationPanel::mouseUp (const juce::MouseEvent&)
 {
     symmetryDragging = false;
     symmetryPairDrag = 0;
+    boxDrag = 0;
     radialGrabbed = -1;
     symmetryLineDrag = 0;
     squareDrag = SquareDrag::none;
@@ -3128,13 +3238,13 @@ void CalibrationPanel::resized()
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
         squareSizeButtons[i].setBounds (rowsStrip.getX(), gridArea.getY() - 4 + (int) i * 30, rowsStrip.getWidth() - 2, 26);
     for (size_t i = 0; i < symmetryGroupButtons.size(); ++i)
-        symmetryGroupButtons[i].setBounds (squareSizeButtons[i].getBounds());
+        symmetryGroupButtons[i].setBounds (squareSizeButtons[0].getBounds().translated (0, 30 * (int) i));
     columnsSlider.setBounds (juce::Rectangle<int> (gridArea.getX() - 6, columnsStrip.getY(), gridArea.getWidth() + 12, 28));
     lineSweepSlider.setBounds (columnsSlider.getBounds()); // Line mode's, where the columns are
     lineStepsSlider.setBounds (columnsSlider.getBounds());
     squarePathSpeedSlider.setBounds (columnsSlider.getBounds());
     symmetryBottom = columnsSlider.getBounds();
-    symmetryCentreButton.setBounds (squareSizeButtons[2].getBounds().translated (0, 30)); // under 1 group, 2 groups and Radial
+    symmetryCentreButton.setBounds (symmetryGroupButtons[3].getBounds().translated (0, 36)); // under 1 group, 2 groups, Radial and Box
     symmetryLineButton.setBounds (symmetryCentreButton.getBounds().translated (0, 36));
     symmetryLineCircleButton.setBounds (symmetryLineButton.getBounds().translated (0, 30));
     symmetryLineAcrossButton.setBounds (symmetryLineButton.getBounds().translated (0, 60));

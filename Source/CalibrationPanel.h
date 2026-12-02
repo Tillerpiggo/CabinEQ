@@ -173,7 +173,11 @@ private:
     juce::TextButton symmetryModeButton { "Symmetry" };
     bool isSymmetryMode() const { return isSquareMode() && player.isSymmetryOn(); }
     bool symmetryDragging = false;
-    std::array<juce::TextButton, 3> symmetryGroupButtons; // one group, two mirrored across the middle, or radial
+    std::array<juce::TextButton, 4> symmetryGroupButtons; // one group, two mirrored across the middle, radial, or a box with a line
+    juce::Slider boxPaddingSlider;     // how far inside the box its line stops
+    int boxDrag = 0;                   // the box: 1 resizing from a corner, 2 moving
+    juce::Point<float> boxFixed, boxGrab;
+    void fitBoxLine();                 // its line, level through its middle, inside it by its padding
     juce::Slider radialCountSlider;    // how many round the circle
     juce::TextButton symmetryLineButton { "Line" }; // one more dot on the centre line, a step further each cycle
     juce::TextButton symmetryLineAcrossButton { "Across" }; // on the horizontal centre line instead, going left and right

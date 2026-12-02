@@ -52,7 +52,9 @@ namespace CalibrationSettings
                                   idCircleY { "calibrationSymmetryCircleY" }, idCircleRadius { "calibrationSymmetryCircleRadius" },
                                   idSymmetryCentre { "calibrationSymmetryCentre" }, idSymmetryLineLowDb { "calibrationSymmetryLineLowDb" },
                                   idSymmetryLineHighDb { "calibrationSymmetryLineHighDb" }, idCircleTiltX { "calibrationSymmetryCircleTiltX" },
-                                  idCircleTiltY { "calibrationSymmetryCircleTiltY" }, idSymmetryLineMirror { "calibrationSymmetryLineMirror" };
+                                  idCircleTiltY { "calibrationSymmetryCircleTiltY" }, idSymmetryLineMirror { "calibrationSymmetryLineMirror" },
+                                  idBoxX { "calibrationSymmetryBoxX" }, idBoxY { "calibrationSymmetryBoxY" }, idBoxWidth { "calibrationSymmetryBoxWidth" },
+                                  idBoxHeight { "calibrationSymmetryBoxHeight" }, idBoxPadding { "calibrationSymmetryBoxPadding" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -330,6 +332,21 @@ namespace CalibrationSettings
         state.setProperty (idSymmetryLineMirror, mirror, nullptr);
     }
 
+    inline void setSymmetryBox (juce::ValueTree state, CalibrationPlayer& player, float x, float y, float width, float height)
+    {
+        player.setSymmetryBox (x, y, width, height);
+        const auto box = player.getSymmetryBox();
+        state.setProperty (idBoxX, box.x, nullptr);
+        state.setProperty (idBoxY, box.y, nullptr);
+        state.setProperty (idBoxWidth, box.width, nullptr);
+        state.setProperty (idBoxHeight, box.height, nullptr);
+    }
+    inline void setSymmetryBoxPadding (juce::ValueTree state, CalibrationPlayer& player, float share)
+    {
+        player.setSymmetryBoxPadding (share);
+        state.setProperty (idBoxPadding, player.getSymmetryBoxPadding(), nullptr);
+    }
+
     /// Hands everything in the state to the player
     inline void apply (const juce::ValueTree& state, CalibrationPlayer& player)
     {
@@ -356,6 +373,8 @@ namespace CalibrationSettings
         player.setSymmetryOn (state.getProperty (idSymmetryOn, false));
         player.setSymmetryGroups (state.getProperty (idSymmetryGroups, 1));
         player.setSymmetryCentre (state.getProperty (idSymmetryCentre, 0));
+        player.setSymmetryBox (state.getProperty (idBoxX, 0.5f), state.getProperty (idBoxY, 0.5f), state.getProperty (idBoxWidth, 0.6f), state.getProperty (idBoxHeight, 0.4f));
+        player.setSymmetryBoxPadding (state.getProperty (idBoxPadding, CalibrationPlayer::defaultBoxPadding));
         player.setSymmetryLineLevels (state.getProperty (idSymmetryLineLowDb, 0.0f), state.getProperty (idSymmetryLineHighDb, 0.0f));
         player.setSymmetryCircleTilt (state.getProperty (idCircleTiltX, 0.0f), state.getProperty (idCircleTiltY, 0.0f));
         player.setSymmetryLineMirror (state.getProperty (idSymmetryLineMirror, false));
