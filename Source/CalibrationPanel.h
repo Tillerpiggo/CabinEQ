@@ -180,7 +180,8 @@ private:
     juce::Slider symmetryLineStepSlider;
     juce::Rectangle<int> symmetryBottom; // where Symmetry's sliders go, under the field
     void layoutSymmetrySliders();
-    int symmetryLineDrag = 0;          // dragging the line's bottom end (1) or its top (2)
+    int symmetryLineDrag = 0;          // dragging the line's bottom end (1), its top (2), the line (3), or, with Shift, tilting it (4)
+    float tiltFromAngle = 0.0f, tiltFrom = 0.0f; // the mouse's angle about the line's middle, and its tilt, when Shift-dragging began
     int symmetryLineEndAt (juce::Point<float> onPanel) const;
     void setSymmetryLine (bool on, float low, float high, float step);
     int radialGrabbed = -1;            // radial: the dot being dragged

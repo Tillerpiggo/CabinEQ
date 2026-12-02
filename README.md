@@ -88,6 +88,8 @@ loads the VST3 to EQ everything the Mac plays.
   how far it moves each cycle: 1% to 25% of the field's height, 5% to start. **Across** (under Line) puts the line on
   the horizontal centre line instead, its dot going left and right, by the same share of the width. Drag the line
   itself to move it side to side (or, across, up and down); its ends still set how far along it the dot goes.
+  Shift-drag the line or an end to tilt it about its middle, a quarter turn either way, snapping gently (within 4
+  degrees) to upright or level; double-click it to straighten it.
 - **Calibration, Drag mode** (the panel's third mode): like the grid, but instead of fixed rows and columns there's
   one square of dots, 2 x 2 or 3 x 3, that you put where you like. Across the field is from your left ear to your
   right, and up it is the low cut, from none at the bottom (20 Hz) to 20 kHz at the top. Drag the square to move it

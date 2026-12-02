@@ -3374,6 +3374,13 @@ public:
             expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.3f).x, 0.7f, 0.001f, "and upright, moved right");
             mirrored.setSymmetryLineOffset (0.5f);
             expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.3f).x, 0.5f, 0.001f);
+
+            // Tilted a quarter turn about its middle: upright from 0.1 to 0.9 becomes level, its top end on the left
+            mirrored.setSymmetryLineRange (0.1f, 0.9f);
+            mirrored.setSymmetryLineTilt (juce::MathConstants<float>::halfPi);
+            expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.9f).x, 0.1f, 0.001f);
+            expectWithinAbsoluteError (mirrored.symmetryLinePoint (0.9f).y, 0.5f, 0.001f);
+            mirrored.setSymmetryLineTilt (0.0f);
             mirrored.setSymmetryLineOn (false);
             mirrored.setSymmetryGroups (1);
             mirrored.setSymmetryOn (false);
@@ -3462,6 +3469,26 @@ public:
                     panel.mouseUp (mouse (movedTo, onLine));
                     expectWithinAbsoluteError (player.getSymmetryLineOffset(), 0.7f, 0.01f, "dragged right");
                     expectWithinAbsoluteError (player.getSymmetryLineLow(), 0.1f, 0.001f, "its ends where they were");
+
+                    // Shift-dragged round its middle tilts it, snapping to level near a quarter turn, and to upright near none
+                    CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, 0.5f);
+                    const juce::ModifierKeys shift (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
+                    auto shiftMouse = [&panel, shift] (juce::Point<float> at, juce::Point<float> down)
+                    {
+                        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, shift, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                 &panel, &panel, juce::Time::getCurrentTime(), down, juce::Time::getCurrentTime(), 1, false);
+                    };
+                    const auto upper = onField (0.5f, 0.7f), turned = onField (0.3f, 0.51f); // nearly a quarter turn, in field terms
+                    panel.mouseDown (shiftMouse (upper, upper));
+                    panel.mouseDrag (shiftMouse (turned, upper));
+                    panel.mouseUp (shiftMouse (turned, upper));
+                    expectWithinAbsoluteError (player.getSymmetryLineTilt(), juce::MathConstants<float>::halfPi, 0.001f, "snapped level");
+                    const auto end = onField (player.symmetryLinePoint (0.7f).x, player.symmetryLinePoint (0.7f).y), slight = onField (0.49f, 0.7f); // round to just short of upright
+                    panel.mouseDown (shiftMouse (end, end));
+                    panel.mouseDrag (shiftMouse (slight, end));
+                    panel.mouseUp (shiftMouse (slight, end));
+                    expectWithinAbsoluteError (player.getSymmetryLineTilt(), 0.0f, 0.001f, "and back upright, snapped");
+                    expectWithinAbsoluteError (player.getSymmetryLineLow(), 0.1f, 0.001f, "tilting leaves its range alone");
                     CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, 0.5f);
                     CalibrationSettings::setSymmetryLine (processor.parameters.state, player, false, 0.1f, 0.9f, 0.05f);
                 }

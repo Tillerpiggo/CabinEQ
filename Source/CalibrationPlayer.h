@@ -596,9 +596,27 @@ public:
     /// A place that far along the line (0 the bottom or the left, 1 the top or the right), on the field
     juce::Point<float> symmetryLinePoint (float along) const noexcept
     {
-        const float side = symmetryLineOffset.load();
-        return symmetryLineAcross.load() ? juce::Point<float> (along, side) : juce::Point<float> (side, along);
+        // Tilted about the middle of its range, then kept on the field
+        const auto pivot = symmetryLinePivot();
+        const auto direction = symmetryLineDirection();
+        const float from = along - 0.5f * (symmetryLineLow.load() + symmetryLineHigh.load());
+        return { juce::jlimit (0.0f, 1.0f, pivot.x + direction.x * from), juce::jlimit (0.0f, 1.0f, pivot.y + direction.y * from) };
     }
+    /// The middle of its range, which it tilts about
+    juce::Point<float> symmetryLinePivot() const noexcept
+    {
+        const float side = symmetryLineOffset.load(), middle = 0.5f * (symmetryLineLow.load() + symmetryLineHigh.load());
+        return symmetryLineAcross.load() ? juce::Point<float> (middle, side) : juce::Point<float> (side, middle);
+    }
+    /// Which way along it is, on the field: up (or, across, right), turned anticlockwise by its tilt
+    juce::Point<float> symmetryLineDirection() const noexcept
+    {
+        const float tilt = symmetryLineTilt.load() + (symmetryLineAcross.load() ? 0.0f : juce::MathConstants<float>::halfPi);
+        return { std::cos (tilt), std::sin (tilt) };
+    }
+    /// How far it's tilted from upright (or, across, level), anticlockwise, in radians: a quarter turn either way
+    void setSymmetryLineTilt (float tilt) { symmetryLineTilt = juce::jlimit (-juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, tilt); }
+    float getSymmetryLineTilt() const noexcept { return symmetryLineTilt.load(); }
     /// Where the line is, side to side (or, across, up and down): the middle to start
     void setSymmetryLineOffset (float offset) { symmetryLineOffset = juce::jlimit (0.0f, 1.0f, offset); }
     float getSymmetryLineOffset() const noexcept { return symmetryLineOffset.load(); }
@@ -1840,7 +1858,7 @@ private:
     std::atomic<int> symmetryGroups { 1 };
     std::atomic<int> radialCount { defaultRadialCount };
     std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true }, symmetryLineAcross { false };
-    std::atomic<float> symmetryLineOffset { 0.5f };
+    std::atomic<float> symmetryLineOffset { 0.5f }, symmetryLineTilt { 0.0f };
     std::atomic<float> symmetryLineLow { 0.1f }, symmetryLineHigh { 0.9f }, symmetryLineStep { defaultLineStepShare }, symmetryLineShownY { 0.1f };
     float symmetryLineY = 0.1f;        // audio thread
     bool symmetryLineRising = true;    // audio thread

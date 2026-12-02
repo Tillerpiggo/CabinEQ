@@ -1863,6 +1863,14 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 
     if (isSymmetryMode() && (symmetryLineDrag = symmetryLineEndAt (event.position)) != 0)
     {
+        if (event.mods.isShiftDown())
+        {
+            // Shift turns it about its middle
+            const auto from = toField (event.position) - player.symmetryLinePivot();
+            tiltFromAngle = std::atan2 (from.y, from.x);
+            tiltFrom = player.getSymmetryLineTilt();
+            symmetryLineDrag = 4;
+        }
         grabKeyboardFocus();
         startPlaying();
         repaint();
@@ -2088,6 +2096,23 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
     if (isSymmetryMode() && symmetryLineDrag != 0)
     {
         const auto at = toField (event.position);
+        if (symmetryLineDrag == 4)
+        {
+            // As far round as the mouse has gone about its middle, snapping gently to upright or level
+            const auto from = at - player.symmetryLinePivot();
+            if (from.getDistanceFromOrigin() < 0.01f)
+                return;
+            float tilt = tiltFrom + std::remainder (std::atan2 (from.y, from.x) - tiltFromAngle, juce::MathConstants<float>::twoPi);
+            tilt = std::remainder (tilt, juce::MathConstants<float>::pi); // a line's the same turned half way round
+            const float quarter = juce::MathConstants<float>::halfPi, snap = juce::degreesToRadians (4.0f);
+            if (std::abs (tilt) < snap)
+                tilt = 0.0f;
+            else if (std::abs (std::abs (tilt) - quarter) < snap)
+                tilt = tilt > 0.0f ? quarter : -quarter;
+            CalibrationSettings::setSymmetryLineTilt (processor.parameters.state, player, tilt);
+            repaint();
+            return;
+        }
         if (symmetryLineDrag == 3)
         {
             // Side to side (or, across, up and down), keeping its range
@@ -2095,7 +2120,10 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             repaint();
             return;
         }
-        const float y = juce::jlimit (0.0f, 1.0f, player.isSymmetryLineAcross() ? at.x : at.y); // along the line
+        // Along the line, as tilted as it is
+        const float middle = 0.5f * (player.getSymmetryLineLow() + player.getSymmetryLineHigh());
+        const auto direction = player.symmetryLineDirection(), fromMiddle = at - player.symmetryLinePivot();
+        const float y = juce::jlimit (0.0f, 1.0f, middle + fromMiddle.x * direction.x + fromMiddle.y * direction.y);
         float low = player.getSymmetryLineLow(), high = player.getSymmetryLineHigh();
         (symmetryLineDrag == 1 ? low : high) = y;
         if (low > high)
@@ -2440,6 +2468,14 @@ void CalibrationPanel::mouseUp (const juce::MouseEvent&)
 
 void CalibrationPanel::mouseDoubleClick (const juce::MouseEvent& event)
 {
+    // Symmetry's line, straightened
+    if (isSymmetryMode() && symmetryLineEndAt (event.position) != 0)
+    {
+        CalibrationSettings::setSymmetryLineTilt (processor.parameters.state, player, 0.0f);
+        repaint();
+        return;
+    }
+
     // Drag mode's line, laid back flat across the field, as long as it was
     if (! isSquareMode() || isSymmetryMode() || ! player.getSquare().line || squareHitAt (event.position) == SquareDrag::none)
         return;
