@@ -3437,6 +3437,29 @@ public:
                     inOrder = inOrder && positions[i] == (positions[i - 1] + 1) % 10;
                 expect (inOrder, "the eight, then both middles, round again");
             }
+            // Just the middle, with the circle: the one dot a cycle, then the circle's, by turns
+            mirrored.setSymmetryGroups (1);
+            mirrored.setSymmetryCentre (2);
+            mirrored.setSymmetryLineCircle (true);
+            mirrored.setSymmetryLineOn (true);
+            positions.clear();
+            for (int burst = 0; burst < 8; ++burst)
+            {
+                juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                buffer.clear();
+                mirrored.process (buffer);
+                positions.push_back (mirrored.getCurrentPosition());
+            }
+            {
+                juce::String got;
+                for (int p : positions) got << p << " ";
+                bool alternates = true;
+                for (size_t i = 1; i < positions.size(); ++i)
+                    alternates = alternates && positions[i] != positions[i - 1];
+                expect (alternates && std::count (positions.begin(), positions.end(), 1) >= 3, "the middle and the circle's dot by turns: " + got);
+            }
+            mirrored.setSymmetryLineOn (false);
+            mirrored.setSymmetryLineCircle (false);
             mirrored.setSymmetryCentre (0);
             mirrored.setSymmetryGroups (1);
             mirrored.setSymmetryOn (false);

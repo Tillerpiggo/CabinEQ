@@ -1459,7 +1459,8 @@ private:
                 symmetryCircleAngle = juce::MathConstants<float>::halfPi; // the circle's from the top
             }
             symmetryLineY = juce::jlimit (low, high, symmetryLineY);
-            if (lastSymmetryPosition >= 0 && burst.position < lastSymmetryPosition)
+            // A new cycle: back to an earlier dot, or with just one dot a cycle, any dot after the first
+            if (lastSymmetryPosition >= 0 && (burst.position < lastSymmetryPosition || getSymmetryCount() == 1))
             {
                 pendingAfterLine = burst;
                 burst = {};
