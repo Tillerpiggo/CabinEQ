@@ -92,7 +92,10 @@ loads the VST3 to EQ everything the Mac plays.
   degrees) to upright or level; double-click it to straighten it. **Circle** (under Line) puts a circle there instead,
   centred on the middle to start: its dot goes clockwise round it from the top, **Step** now a share of a full turn
   each cycle (5% is 18 degrees). Drag its centre to move it and its edge to resize it; its reach is the same share of
-  the field across and up.
+  the field across and up. Drag inside it, or its centre, to move it anywhere. **Outside** (under Radial) cycles which
+  dots play: the shape's outside ones, those and its centre too (**+ Centre**), or just its centre (**Centre**, the
+  outside ones then faint but still there to shape it). The centre is the middle of the field, or with two groups, each
+  group's middle, mirrored. Centres play after the outside dots, and the line's dot after them.
 - **Calibration, Drag mode** (the panel's third mode): like the grid, but instead of fixed rows and columns there's
   one square of dots, 2 x 2 or 3 x 3, that you put where you like. Across the field is from your left ear to your
   right, and up it is the low cut, from none at the bottom (20 Hz) to 20 kHz at the top. Drag the square to move it

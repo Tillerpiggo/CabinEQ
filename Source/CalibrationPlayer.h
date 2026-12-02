@@ -555,7 +555,27 @@ public:
     }
     /// The left group
     Square getSymmetryPairSquare() const noexcept { return { 2, pairX.load(), pairY.load(), pairWidth.load(), pairHeight.load() }; }
-    int getSymmetryCount() const noexcept { return symmetryGroups.load() == 3 ? radialCount.load() : symmetryGroups.load() == 2 ? 8 : 4; }
+    /// The dots that make the shape: with one group, its four; with two, eight; radial, as many as it has
+    int getSymmetryShapeCount() const noexcept { return symmetryGroups.load() == 3 ? radialCount.load() : symmetryGroups.load() == 2 ? 8 : 4; }
+    /// Its centre dots, played as well (1) or instead (2): one in the middle, or with two groups, each group's middle
+    void setSymmetryCentre (int mode) { symmetryCentre = juce::jlimit (0, 2, mode); }
+    int getSymmetryCentre() const noexcept { return symmetryCentre.load(); }
+    int getSymmetryCentreCount() const noexcept { return symmetryGroups.load() == 2 ? 2 : 1; }
+    juce::Point<float> symmetryCentreDot (int index) const noexcept
+    {
+        if (symmetryGroups.load() != 2)
+            return { 0.5f, 0.5f };
+        const juce::Point<float> left (pairX.load(), pairY.load());
+        return index % 2 != 0 ? juce::Point<float> (1.0f - left.x, left.y) : left;
+    }
+    /// How many play each cycle: the shape's, then its centres, or just its centres
+    int getSymmetryCount() const noexcept
+    {
+        const int centre = symmetryCentre.load();
+        return centre == 2 ? getSymmetryCentreCount() : getSymmetryShapeCount() + (centre == 1 ? getSymmetryCentreCount() : 0);
+    }
+    /// Where the first played dot of the centres is
+    int getSymmetryCentreStart() const noexcept { return symmetryCentre.load() == 2 ? 0 : getSymmetryShapeCount(); }
 
     /// Or radial: this many dots evenly round a circle about the middle, its reach the same share of the field across
     /// and up. The angle is the first dot's, from straight right, anticlockwise; the rest follow clockwise from it.
@@ -651,7 +671,15 @@ public:
     float getRadialRadius() const noexcept { return radialRadius.load(); }
     float getRadialAngle() const noexcept  { return radialAngle.load(); }
     /// Where a dot is: with one group, its four in reading order; with two, the left group's in reading order, each followed by its twin on the right
+    /// Where a played dot is: the shape's, then its centres
     juce::Point<float> symmetryDot (int position) const noexcept
+    {
+        if (symmetryCentre.load() != 0 && position >= getSymmetryCentreStart())
+            return symmetryCentreDot (position - getSymmetryCentreStart());
+        return symmetryShapeDot (position);
+    }
+    /// Where one of the shape's dots is
+    juce::Point<float> symmetryShapeDot (int position) const noexcept
     {
         if (symmetryGroups.load() == 3)
         {
@@ -1491,6 +1519,8 @@ private:
             return { 1, 1 }; // just the point, wherever it is
         if (modeNow == Mode::grid && holding && gridCellsOn.load())
             return { 2 * numRows.load() * getGridLayers(), 2 * numColumns.load() }; // the field's real rows of dots, as each needs its own band
+        if (modeNow == Mode::square && symmetryOn.load() && symmetryCentre.load() != 0)
+            return holding ? std::pair { getSymmetryCount(), 1 } : std::pair { 1, getSymmetryCount() }; // round in one go; held, each its own band
         if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 2)
             return { 4, 2 }; // a row for each mirrored pair, which share a height
         if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 3)
@@ -1551,7 +1581,7 @@ private:
         else if (modeNow == Mode::square)
         {
             const auto along = (float) squareAlongNow();
-            if (symmetryOn.load() && symmetryGroups.load() >= 2)
+            if (symmetryOn.load() && (symmetryGroups.load() >= 2 || symmetryCentre.load() != 0))
             {
                 const auto point = symmetryDot (position);
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, 0.0f); // just that one place
@@ -1889,6 +1919,7 @@ private:
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<int> symmetryGroups { 1 };
     std::atomic<int> radialCount { defaultRadialCount };
+    std::atomic<int> symmetryCentre { 0 };
     std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true }, symmetryLineAcross { false };
     std::atomic<float> symmetryLineOffset { 0.5f }, symmetryLineTilt { 0.0f };
     std::atomic<bool> symmetryLineCircle { false };

@@ -483,6 +483,16 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryLineCircleButton);
+    symmetryCentreButton.setTooltip ("Which dots play: the shape's outside ones, those and its centre too (+ Centre), or just its centre. "
+                                     "With two groups, each group's centre.");
+    symmetryCentreButton.setClickingTogglesState (false);
+    symmetryCentreButton.onClick = [this]
+    {
+        CalibrationSettings::setSymmetryCentre (processor.parameters.state, player, (player.getSymmetryCentre() + 1) % 3);
+        refreshSpots();
+        repaint();
+    };
+    addChildComponent (symmetryCentreButton);
     symmetryLineStepSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     symmetryLineStepSlider.setRange (CalibrationPlayer::minLineStepShare * 100.0, CalibrationPlayer::maxLineStepShare * 100.0, 0.5);
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
@@ -1048,8 +1058,10 @@ int CalibrationPanel::symmetryLineEndAt (juce::Point<float> onPanel) const
             return 5;
         const float radius = player.getSymmetryCircleRadius();
         const float across = radius * (float) gridArea.getWidth(), up = radius * (float) gridArea.getHeight();
-        const float dx = (onPanel.x - centre.x) / across, dy = (onPanel.y - centre.y) / up;
-        return std::abs (std::sqrt (dx * dx + dy * dy) - 1.0f) * std::min (across, up) <= 7.0f ? 6 : 0;
+        const float dx = (onPanel.x - centre.x) / across, dy = (onPanel.y - centre.y) / up, out = std::sqrt (dx * dx + dy * dy);
+        if (std::abs (out - 1.0f) * std::min (across, up) <= 7.0f)
+            return 6;
+        return out < 1.0f ? 5 : 0; // anywhere inside it moves it too
     }
     if (onPanel.getDistanceFrom (toPanel (player.symmetryLinePoint (player.getSymmetryLineHigh()))) <= 10.0f)
         return 2;
@@ -1066,8 +1078,8 @@ int CalibrationPanel::symmetryDotAt (juce::Point<float> onPanel, float within) c
 {
     int nearest = -1;
     float best = within;
-    for (int dot = 0; dot < player.getSymmetryCount(); ++dot)
-        if (const float distance = onPanel.getDistanceFrom (toPanel (player.symmetryDot (dot))); distance <= best)
+    for (int dot = 0; dot < player.getSymmetryShapeCount(); ++dot) // the shape's: its centres follow it
+        if (const float distance = onPanel.getDistanceFrom (toPanel (player.symmetryShapeDot (dot))); distance <= best)
             best = distance, nearest = dot;
     return nearest;
 }
@@ -1097,7 +1109,7 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         g.drawEllipse (ring, 1.2f);
         g.setColour (Theme::accent.withAlpha (0.25f));
         for (int dot = 0; dot < player.getRadialCount(); ++dot)
-            g.drawLine ({ middle, toPanel (player.symmetryDot (dot)) }, 1.0f);
+            g.drawLine ({ middle, toPanel (player.symmetryShapeDot (dot)) }, 1.0f);
         g.setColour (Theme::textFaint);
         g.setFont (Theme::font (10.5f));
         g.drawText ("Drag any dot to turn the ring or resize it; arrows turn it and resize it.", gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredLeft, true);
@@ -1168,18 +1180,38 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         }
     }
 
-    for (int dot = 0; dot < player.getSymmetryCount(); ++dot)
+    const bool centreOnly = player.getSymmetryCentre() == 2;
+    for (int dot = 0; dot < player.getSymmetryShapeCount(); ++dot)
     {
-        const bool isCurrent = isSounding (dot), isHot = dot == symmetryHover || (symmetryDragging && ! pair);
+        // With just the centres playing, the shape's dots are there to shape it, faint
+        const bool isCurrent = ! centreOnly && isSounding (dot), isHot = dot == symmetryHover || (symmetryDragging && ! pair);
         const float radius = isHot ? 7.5f : 6.5f;
-        auto circle = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (toPanel (player.symmetryDot (dot)));
+        auto circle = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (toPanel (player.symmetryShapeDot (dot)));
         if (isCurrent)
         {
             g.setColour (Theme::accent.withAlpha (0.3f));
             g.fillEllipse (circle.expanded (radius * 0.9f));
         }
-        g.setColour (isCurrent ? Theme::accentBright : isHot ? Theme::textDim : Theme::raisedHover.brighter (0.15f));
+        g.setColour (isCurrent ? Theme::accentBright : isHot ? Theme::textDim : Theme::raisedHover.brighter (0.15f).withAlpha (centreOnly ? 0.4f : 1.0f));
         g.fillEllipse (circle);
+    }
+    if (player.getSymmetryCentre() != 0)
+    {
+        // The centres, played after the shape's dots (or instead of them)
+        for (int index = 0; index < player.getSymmetryCentreCount(); ++index)
+        {
+            const bool isCurrent = isSounding (player.getSymmetryCentreStart() + index);
+            auto circle = juce::Rectangle<float> (13.0f, 13.0f).withCentre (toPanel (player.symmetryCentreDot (index)));
+            if (isCurrent)
+            {
+                g.setColour (Theme::accent.withAlpha (0.3f));
+                g.fillEllipse (circle.expanded (6.0f));
+            }
+            g.setColour (isCurrent ? Theme::accentBright : Theme::raisedHover.brighter (0.3f));
+            g.fillEllipse (circle);
+            g.setColour (Theme::accent.withAlpha (0.8f));
+            g.drawEllipse (circle, 1.2f);
+        }
     }
 
     if (player.isSymmetryLineOn())
@@ -1476,6 +1508,9 @@ void CalibrationPanel::refreshSpots()
     }
     radialCountSlider.setVisible (symmetry && player.getSymmetryGroups() == 3);
     symmetryLineButton.setVisible (symmetry);
+    symmetryCentreButton.setVisible (symmetry);
+    symmetryCentreButton.setButtonText (player.getSymmetryCentre() == 0 ? "Outside" : player.getSymmetryCentre() == 1 ? "+ Centre" : "Centre");
+    symmetryCentreButton.setToggleState (player.getSymmetryCentre() != 0, juce::dontSendNotification);
     symmetryLineButton.setToggleState (player.isSymmetryLineOn(), juce::dontSendNotification);
     symmetryLineAcrossButton.setVisible (symmetry && player.isSymmetryLineOn() && ! player.isSymmetryLineCircle());
     symmetryLineCircleButton.setVisible (symmetry && player.isSymmetryLineOn());
@@ -1913,6 +1948,7 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
             tiltFrom = player.getSymmetryLineTilt();
             symmetryLineDrag = 4;
         }
+        circleGrab = toField (event.position) - player.getSymmetryCircleCentre(); // so it doesn't jump to the mouse
         grabKeyboardFocus();
         startPlaying();
         repaint();
@@ -1925,7 +1961,7 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
         if (gridArea.toFloat().expanded (6.0f).contains (event.position))
         {
             radialGrabbed = symmetryDotAt (event.position, 1.0e6f);
-            radialGrab = toField (event.position) - player.symmetryDot (radialGrabbed);
+            radialGrab = toField (event.position) - player.symmetryShapeDot (radialGrabbed);
             symmetryDragging = true;
             grabKeyboardFocus();
             startPlaying();
@@ -2143,7 +2179,7 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             // The circle: its centre to the mouse, or its edge, as far out as the mouse is
             const auto centre = player.getSymmetryCircleCentre();
             if (symmetryLineDrag == 5)
-                CalibrationSettings::setSymmetryCircle (processor.parameters.state, player, at.x, at.y, player.getSymmetryCircleRadius());
+                CalibrationSettings::setSymmetryCircle (processor.parameters.state, player, at.x - circleGrab.x, at.y - circleGrab.y, player.getSymmetryCircleRadius());
             else
                 CalibrationSettings::setSymmetryCircle (processor.parameters.state, player, centre.x, centre.y, at.getDistanceFrom (centre));
             repaint();
@@ -2933,7 +2969,8 @@ void CalibrationPanel::resized()
     lineStepsSlider.setBounds (columnsSlider.getBounds());
     squarePathSpeedSlider.setBounds (columnsSlider.getBounds());
     symmetryBottom = columnsSlider.getBounds();
-    symmetryLineButton.setBounds (squareSizeButtons[2].getBounds().translated (0, 36)); // under 1 group, 2 groups and Radial
+    symmetryCentreButton.setBounds (squareSizeButtons[2].getBounds().translated (0, 30)); // under 1 group, 2 groups and Radial
+    symmetryLineButton.setBounds (symmetryCentreButton.getBounds().translated (0, 36));
     symmetryLineCircleButton.setBounds (symmetryLineButton.getBounds().translated (0, 30));
     symmetryLineAcrossButton.setBounds (symmetryLineButton.getBounds().translated (0, 60));
     layoutSymmetrySliders();

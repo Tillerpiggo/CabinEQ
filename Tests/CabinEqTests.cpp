@@ -3407,6 +3407,37 @@ public:
             }
             mirrored.setSymmetryLineCircle (false);
             mirrored.setSymmetryLineOn (false);
+
+            // The centre as well, or instead: one in the middle, or with two groups, each group's, mirrored
+            mirrored.setSymmetryGroups (1);
+            mirrored.setSymmetryCentre (1);
+            expectEquals (mirrored.getSymmetryCount(), 5);
+            expectWithinAbsoluteError (mirrored.symmetryDot (4).x, 0.5f, 0.001f, "the middle, after the four");
+            expectWithinAbsoluteError (mirrored.symmetryDot (4).y, 0.5f, 0.001f);
+            mirrored.setSymmetryCentre (2);
+            expectEquals (mirrored.getSymmetryCount(), 1, "just the middle");
+            mirrored.setSymmetryGroups (2);
+            mirrored.setSymmetryPair (0.25f, 0.6f, 0.2f, 0.2f);
+            expectEquals (mirrored.getSymmetryCount(), 2);
+            expectWithinAbsoluteError (mirrored.symmetryDot (0).x, 0.25f, 0.001f, "the left group's middle");
+            expectWithinAbsoluteError (mirrored.symmetryDot (1).x, 0.75f, 0.001f, "and its twin's");
+            expectWithinAbsoluteError (mirrored.symmetryDot (1).y, 0.6f, 0.001f);
+            mirrored.setSymmetryCentre (1);
+            positions.clear();
+            for (int burst = 0; burst < 12; ++burst)
+            {
+                juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                buffer.clear();
+                mirrored.process (buffer);
+                positions.push_back (mirrored.getCurrentPosition());
+            }
+            {
+                bool inOrder = true;
+                for (size_t i = 1; i < positions.size(); ++i)
+                    inOrder = inOrder && positions[i] == (positions[i - 1] + 1) % 10;
+                expect (inOrder, "the eight, then both middles, round again");
+            }
+            mirrored.setSymmetryCentre (0);
             mirrored.setSymmetryGroups (1);
             mirrored.setSymmetryOn (false);
             expectEquals (mirrored.getMovingSquare().size, 3, "and Drag's square is still its own");
@@ -3528,6 +3559,12 @@ public:
                     panel.mouseDrag (mouse (moved, centre));
                     panel.mouseUp (mouse (moved, centre));
                     expectWithinAbsoluteError (player.getSymmetryCircleCentre().x, 0.4f, 0.01f, "moved by its centre");
+                    const auto insideIt = onField (0.45f, 0.4f), insideMoved = onField (0.55f, 0.35f);
+                    panel.mouseDown (mouse (insideIt, insideIt));
+                    panel.mouseDrag (mouse (insideMoved, insideIt));
+                    panel.mouseUp (mouse (insideMoved, insideIt));
+                    expectWithinAbsoluteError (player.getSymmetryCircleCentre().x, 0.5f, 0.01f, "dragged from inside it, without jumping to the mouse");
+                    expectWithinAbsoluteError (player.getSymmetryCircleCentre().y, 0.4f, 0.01f);
                     expectWithinAbsoluteError (player.getSymmetryCircleRadius(), 0.3f, 0.01f);
                     CalibrationSettings::setSymmetryLineCircle (processor.parameters.state, player, false);
                     CalibrationSettings::setSymmetryLineOffset (processor.parameters.state, player, 0.5f);
@@ -4985,6 +5022,7 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
         if (const auto groups = juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_SYMMETRY", {}).getIntValue(); groups > 1)
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryGroups, groups, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineOn, true, nullptr);
+        processor.parameters.state.setProperty (CalibrationSettings::idSymmetryCentre, 1, nullptr);
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_CIRCLE", {}).isNotEmpty())
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineCircle, true, nullptr);
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_ACROSS", {}).isNotEmpty())
