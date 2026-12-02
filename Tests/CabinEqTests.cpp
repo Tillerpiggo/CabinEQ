@@ -3415,6 +3415,30 @@ public:
             expectWithinAbsoluteError (mirrored.symmetryCircleDepth (0.0f), 0.2f * std::sqrt (3.0f) * 0.5f, 0.001f, "turned about its upright, its right toward you");
             mirrored.setSymmetryCircleTilt (0.0f, 0.0f);
             mirrored.setSymmetryLineCircle (false);
+            // Mirrored: the line's dot, then its twin across the middle, after the shape's dots
+            mirrored.setSymmetryLineOffset (0.3f);
+            mirrored.setSymmetryLineMirror (true);
+            positions.clear();
+            for (int burst = 0; burst < 12; ++burst)
+            {
+                juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                buffer.clear();
+                mirrored.process (buffer);
+                positions.push_back (mirrored.getCurrentPosition());
+            }
+            {
+                juce::String got;
+                for (int p : positions) got << p << " ";
+                const int line = mirrored.getSymmetryCount();
+                bool twinAfter = std::count (positions.begin(), positions.end(), line) >= 2;
+                for (size_t i = 0; i + 1 < positions.size(); ++i)
+                    if (positions[i] == line)
+                        twinAfter = twinAfter && positions[i + 1] == line + 1 && (i + 2 >= positions.size() || positions[i + 2] == 0);
+                expect (twinAfter, "the line's dot, its twin, then the shape again: " + got);
+            }
+            mirrored.setSymmetryLineMirror (false);
+            mirrored.setSymmetryLineOffset (0.5f);
+
             // Depth counts toward its length: 0.2 tall and 0.15 deep (2.7 dB) is 0.25 long, so 0.15 a step is 60% of the way
             mirrored.setSymmetryLineOn (false);
             mirrored.setSymmetryLineRange (0.2f, 0.4f);
@@ -5138,6 +5162,11 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryCentre, 1, nullptr);
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_CIRCLE", {}).isNotEmpty())
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineCircle, true, nullptr);
+        if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_MIRROR", {}).isNotEmpty())
+        {
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineMirror, true, nullptr);
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineOffset, 0.3f, nullptr);
+        }
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_CIRCLE_TILT", {}).isNotEmpty())
         {
             processor.parameters.state.setProperty (CalibrationSettings::idCircleTiltX, 0.9f, nullptr);

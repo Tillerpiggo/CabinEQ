@@ -696,6 +696,11 @@ public:
         const float y = y0 * std::cos (a), z0 = y0 * std::sin (a); // the top toward you
         return { x * std::cos (b) - z0 * std::sin (b), y, x * std::sin (b) + z0 * std::cos (b) }; // then the right toward you
     }
+    /// Mirrored: a second line (or circle), the first's mirror image across the middle, its dot played straight after
+    /// the first's, at the same place on it. Its position, as played, is one after the first's.
+    void setSymmetryLineMirror (bool mirror) { symmetryLineMirror = mirror; }
+    bool isSymmetryLineMirror() const noexcept { return symmetryLineMirror.load(); }
+
     /// The extra dot where it'll play next, on the line or round the circle
     juce::Point<float> getSymmetryExtraDot() const noexcept
     {
@@ -1325,6 +1330,16 @@ private:
         const auto modeNow = (Mode) mode.load();
         Burst burst;
 
+        // The line's dot's mirror twin, straight after it
+        if (mirrorDue)
+        {
+            mirrorDue = false;
+            burst = mirrorBurst;
+            currentPosition = burst.position;
+            startVoice (modeNow, burst);
+            return;
+        }
+
         // A cycle's first burst, held back while the line's dot played: now it plays
         if (pendingAfterLine.has_value())
         {
@@ -1507,6 +1522,14 @@ private:
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0,
                                circle ? depthDbPerField * symmetryCircleDepth (symmetryCircleAngle) : lowDb + (highDb - lowDb) * symmetryLineT); // nearer is louder
                 currentPosition = burst.position;
+                if (symmetryLineMirror.load())
+                {
+                    // Its twin, the same place mirrored across the middle, as near or far
+                    mirrorBurst = {};
+                    mirrorBurst.position = burst.position + 1;
+                    playSquareDot (mirrorBurst, { 2, 1.0f - point.x, point.y, 0.0f, 0.0f }, 0, burst.levelDb);
+                    mirrorDue = true;
+                }
 
                 // Round the circle, clockwise; or along the line, turning back at either end
                 const float step = symmetryLineStep.load();
@@ -1978,6 +2001,9 @@ private:
     bool symmetryLineRising = true;    // audio thread
     int lastSymmetryPosition = -1;     // audio thread
     std::optional<Burst> pendingAfterLine; // audio thread
+    std::atomic<bool> symmetryLineMirror { false };
+    Burst mirrorBurst;                 // audio thread
+    bool mirrorDue = false;            // audio thread
     std::atomic<float> radialRadius { defaultRadialRadius }, radialAngle { defaultRadialAngle };
     std::atomic<float> pairX { defaultPairX }, pairY { defaultPairY }, pairWidth { defaultPairWidth }, pairHeight { defaultPairHeight };
     std::atomic<float> gridBackDb { defaultGridBackDb };

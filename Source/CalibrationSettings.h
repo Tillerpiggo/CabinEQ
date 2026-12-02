@@ -52,7 +52,7 @@ namespace CalibrationSettings
                                   idCircleY { "calibrationSymmetryCircleY" }, idCircleRadius { "calibrationSymmetryCircleRadius" },
                                   idSymmetryCentre { "calibrationSymmetryCentre" }, idSymmetryLineLowDb { "calibrationSymmetryLineLowDb" },
                                   idSymmetryLineHighDb { "calibrationSymmetryLineHighDb" }, idCircleTiltX { "calibrationSymmetryCircleTiltX" },
-                                  idCircleTiltY { "calibrationSymmetryCircleTiltY" };
+                                  idCircleTiltY { "calibrationSymmetryCircleTiltY" }, idSymmetryLineMirror { "calibrationSymmetryLineMirror" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -324,6 +324,12 @@ namespace CalibrationSettings
         state.setProperty (idCircleTiltY, player.getSymmetryCircleTiltY(), nullptr);
     }
 
+    inline void setSymmetryLineMirror (juce::ValueTree state, CalibrationPlayer& player, bool mirror)
+    {
+        player.setSymmetryLineMirror (mirror);
+        state.setProperty (idSymmetryLineMirror, mirror, nullptr);
+    }
+
     /// Hands everything in the state to the player
     inline void apply (const juce::ValueTree& state, CalibrationPlayer& player)
     {
@@ -352,6 +358,7 @@ namespace CalibrationSettings
         player.setSymmetryCentre (state.getProperty (idSymmetryCentre, 0));
         player.setSymmetryLineLevels (state.getProperty (idSymmetryLineLowDb, 0.0f), state.getProperty (idSymmetryLineHighDb, 0.0f));
         player.setSymmetryCircleTilt (state.getProperty (idCircleTiltX, 0.0f), state.getProperty (idCircleTiltY, 0.0f));
+        player.setSymmetryLineMirror (state.getProperty (idSymmetryLineMirror, false));
         player.setSymmetryLineRange (state.getProperty (idSymmetryLineLow, 0.1f), state.getProperty (idSymmetryLineHigh, 0.9f));
         player.setSymmetryLineStep (state.getProperty (idSymmetryLineStep, CalibrationPlayer::defaultLineStepShare));
         player.setSymmetryLineOn (state.getProperty (idSymmetryLineOn, false));

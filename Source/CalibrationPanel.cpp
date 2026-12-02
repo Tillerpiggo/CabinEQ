@@ -493,6 +493,22 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryCentreButton);
+    symmetryMirrorButton.setTooltip ("A second line (or circle), the first mirrored across the middle: its dot plays straight after the first's, "
+                                     "at the same place on it. The first moves off the middle if it's on it.");
+    symmetryMirrorButton.setClickingTogglesState (false);
+    symmetryMirrorButton.onClick = [this]
+    {
+        const bool mirror = ! player.isSymmetryLineMirror();
+        auto& state = processor.parameters.state;
+        CalibrationSettings::setSymmetryLineMirror (state, player, mirror);
+        if (mirror && ! player.isSymmetryLineAcross() && ! player.isSymmetryLineCircle() && std::abs (player.getSymmetryLineOffset() - 0.5f) < 0.02f)
+            CalibrationSettings::setSymmetryLineOffset (state, player, 0.3f); // so the two aren't one on the other
+        if (mirror && player.isSymmetryLineCircle() && std::abs (player.getSymmetryCircleCentre().x - 0.5f) < 0.02f)
+            CalibrationSettings::setSymmetryCircle (state, player, 0.3f, player.getSymmetryCircleCentre().y, std::min (player.getSymmetryCircleRadius(), 0.18f));
+        refreshSpots();
+        repaint();
+    };
+    addChildComponent (symmetryMirrorButton);
     symmetryLineStepSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     symmetryLineStepSlider.setRange (CalibrationPlayer::minLineStepShare * 100.0, CalibrationPlayer::maxLineStepShare * 100.0, 0.5);
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
@@ -1166,6 +1182,13 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
             const float nearness = juce::jlimit (-1.0f, 1.0f, player.symmetryCircleDepth (0.5f * (a0 + a1)) / std::max (0.02f, player.getSymmetryCircleRadius()));
             g.setColour (Theme::accentBright.withAlpha ((hot == 6 || hot == 10 ? 0.85f : 0.55f) * (0.65f + 0.35f * nearness)));
             g.drawLine ({ toPanel (player.symmetryCirclePoint (a0)), toPanel (player.symmetryCirclePoint (a1)) }, (hot == 6 ? 3.5f : 2.5f) * (0.8f + 0.3f * nearness));
+            if (player.isSymmetryLineMirror())
+            {
+                // Its mirror image, fainter: it follows, it isn't dragged
+                auto mirrored = [&] (float angle) { auto p = player.symmetryCirclePoint (angle); return toPanel ({ 1.0f - p.x, p.y }); };
+                g.setColour (Theme::accentBright.withAlpha (0.3f * (0.65f + 0.35f * nearness)));
+                g.drawLine ({ mirrored (a0), mirrored (a1) }, 2.0f * (0.8f + 0.3f * nearness));
+            }
         }
         const float tiltX = player.getSymmetryCircleTiltX(), tiltY = player.getSymmetryCircleTiltY();
         if (std::abs (tiltX) > 0.001f || std::abs (tiltY) > 0.001f)
@@ -1189,6 +1212,13 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         const bool lineHot = symmetryLineDrag == 3 || symmetryLineEndAt (getMouseXYRelative().toFloat()) == 3;
         g.setColour (Theme::accentBright.withAlpha (lineHot ? 0.85f : 0.55f));
         g.drawLine ({ low, high }, lineHot ? 3.5f : 2.5f);
+        if (player.isSymmetryLineMirror())
+        {
+            // Its mirror image, fainter: it follows, it isn't dragged
+            const float middle = toPanel ({ 0.5f, 0.5f }).x;
+            g.setColour (Theme::accentBright.withAlpha (0.3f));
+            g.drawLine ({ { 2.0f * middle - low.x, low.y }, { 2.0f * middle - high.x, high.y } }, 2.0f);
+        }
         for (auto [end, which] : { std::pair { low, 1 }, std::pair { high, 2 } })
         {
             const bool isHot = symmetryLineDrag == which || symmetryLineEndAt (getMouseXYRelative().toFloat()) == which;
@@ -1256,6 +1286,23 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         g.fillEllipse (circle);
         g.setColour (Theme::accentBright);
         g.drawEllipse (circle.expanded (3.0f), 1.5f);
+
+        if (player.isSymmetryLineMirror())
+        {
+            // Its twin on the mirrored one
+            const auto at = player.getSymmetryExtraDot();
+            const bool twinPlaying = isSounding (player.getSymmetryCount() + 1);
+            auto twin = juce::Rectangle<float> (12.0f, 12.0f).withCentre (toPanel ({ 1.0f - at.x, at.y }));
+            if (twinPlaying)
+            {
+                g.setColour (Theme::accent.withAlpha (0.3f));
+                g.fillEllipse (twin.expanded (6.0f));
+            }
+            g.setColour (twinPlaying ? Theme::accentBright : Theme::text.withAlpha (0.6f));
+            g.fillEllipse (twin);
+            g.setColour (Theme::accentBright.withAlpha (0.7f));
+            g.drawEllipse (twin.expanded (3.0f), 1.5f);
+        }
     }
 }
 
@@ -1541,6 +1588,8 @@ void CalibrationPanel::refreshSpots()
     symmetryCentreButton.setToggleState (player.getSymmetryCentre() != 0, juce::dontSendNotification);
     symmetryLineButton.setToggleState (player.isSymmetryLineOn(), juce::dontSendNotification);
     symmetryLineAcrossButton.setVisible (symmetry && player.isSymmetryLineOn() && ! player.isSymmetryLineCircle());
+    symmetryMirrorButton.setVisible (symmetry && player.isSymmetryLineOn());
+    symmetryMirrorButton.setToggleState (player.isSymmetryLineMirror(), juce::dontSendNotification);
     symmetryLineCircleButton.setVisible (symmetry && player.isSymmetryLineOn());
     symmetryLineCircleButton.setToggleState (player.isSymmetryLineCircle(), juce::dontSendNotification);
     symmetryLineStepSlider.updateText();
@@ -3050,6 +3099,7 @@ void CalibrationPanel::resized()
     symmetryLineButton.setBounds (symmetryCentreButton.getBounds().translated (0, 36));
     symmetryLineCircleButton.setBounds (symmetryLineButton.getBounds().translated (0, 30));
     symmetryLineAcrossButton.setBounds (symmetryLineButton.getBounds().translated (0, 60));
+    symmetryMirrorButton.setBounds (symmetryLineButton.getBounds().translated (0, 90));
     layoutSymmetrySliders();
     {
         // On the grid, the columns share their row with 2 x 2 and its size

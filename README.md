@@ -99,7 +99,10 @@ loads the VST3 to EQ everything the Mac plays.
   the field across and up. Drag inside it, or its centre, to move it anywhere. Alt-drag it to tilt it in depth, like
   turning a disc: up turns its top toward you, right its right side, up to 80 degrees each way, snapping gently to
   flat (double-click it to lay it flat again). Nearer is louder, 18 dB to a field width, and it's drawn as it would
-  look, its near side brighter. **Outside** (under Radial) cycles which
+  look, its near side brighter. **Mirror** (under those) adds a second line, or circle, the first's mirror image across
+  the middle, drawn fainter: it follows the first, and its dot plays straight after the first's, at the same place on
+  it and as near or far. Turning it on moves the first off the middle if it's there, so the two aren't on top of each
+  other. The shape's own dots (and centres) still play as before. **Outside** (under Radial) cycles which
   dots play: the shape's outside ones, those and its centre too (**+ Centre**), or just its centre (**Centre**, the
   outside ones then faint but still there to shape it). The centre is the middle of the field (with Circle on, the
   circle's centre, wherever it is), or with two groups, each group's middle, mirrored. Centres play after the outside dots, and the line's dot after them.
