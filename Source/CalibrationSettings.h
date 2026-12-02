@@ -44,7 +44,9 @@ namespace CalibrationSettings
                                   idPairX { "calibrationSymmetryPairX" }, idPairY { "calibrationSymmetryPairY" },
                                   idPairWidth { "calibrationSymmetryPairWidth" }, idPairHeight { "calibrationSymmetryPairHeight" },
                                   idRadialCount { "calibrationRadialCount" }, idRadialRadius { "calibrationRadialRadius" },
-                                  idRadialAngle { "calibrationRadialAngle" };
+                                  idRadialAngle { "calibrationRadialAngle" }, idSymmetryLineOn { "calibrationSymmetryLineOn" },
+                                  idSymmetryLineLow { "calibrationSymmetryLineLow" }, idSymmetryLineHigh { "calibrationSymmetryLineHigh" },
+                                  idSymmetryLineStep { "calibrationSymmetryLineStep" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -254,6 +256,17 @@ namespace CalibrationSettings
         state.setProperty (idRadialAngle, player.getRadialAngle(), nullptr);
     }
 
+    inline void setSymmetryLine (juce::ValueTree state, CalibrationPlayer& player, bool on, float low, float high, float step)
+    {
+        player.setSymmetryLineOn (on);
+        player.setSymmetryLineRange (low, high);
+        player.setSymmetryLineStep (step);
+        state.setProperty (idSymmetryLineOn, on, nullptr);
+        state.setProperty (idSymmetryLineLow, player.getSymmetryLineLow(), nullptr);
+        state.setProperty (idSymmetryLineHigh, player.getSymmetryLineHigh(), nullptr);
+        state.setProperty (idSymmetryLineStep, player.getSymmetryLineStep(), nullptr);
+    }
+
     /// Hands everything in the state to the player
     inline void apply (const juce::ValueTree& state, CalibrationPlayer& player)
     {
@@ -279,6 +292,9 @@ namespace CalibrationSettings
         player.setGridBackOn (state.getProperty (idGridBackOn, false));
         player.setSymmetryOn (state.getProperty (idSymmetryOn, false));
         player.setSymmetryGroups (state.getProperty (idSymmetryGroups, 1));
+        player.setSymmetryLineRange (state.getProperty (idSymmetryLineLow, 0.1f), state.getProperty (idSymmetryLineHigh, 0.9f));
+        player.setSymmetryLineStep (state.getProperty (idSymmetryLineStep, CalibrationPlayer::defaultLineStepShare));
+        player.setSymmetryLineOn (state.getProperty (idSymmetryLineOn, false));
         player.setRadial (state.getProperty (idRadialCount, CalibrationPlayer::defaultRadialCount), state.getProperty (idRadialRadius, CalibrationPlayer::defaultRadialRadius),
                           state.getProperty (idRadialAngle, CalibrationPlayer::defaultRadialAngle));
         player.setSymmetryPair (state.getProperty (idPairX, CalibrationPlayer::defaultPairX), state.getProperty (idPairY, CalibrationPlayer::defaultPairY),

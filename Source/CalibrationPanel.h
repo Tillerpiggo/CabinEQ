@@ -175,6 +175,13 @@ private:
     bool symmetryDragging = false;
     std::array<juce::TextButton, 3> symmetryGroupButtons; // one group, two mirrored across the middle, or radial
     juce::Slider radialCountSlider;    // how many round the circle
+    juce::TextButton symmetryLineButton { "Line" }; // one more dot on the centre line, a step further each cycle
+    juce::Slider symmetryLineStepSlider;
+    juce::Rectangle<int> symmetryBottom; // where Symmetry's sliders go, under the field
+    void layoutSymmetrySliders();
+    int symmetryLineDrag = 0;          // dragging the line's bottom end (1) or its top (2)
+    int symmetryLineEndAt (juce::Point<float> onPanel) const;
+    void setSymmetryLine (bool on, float low, float high, float step);
     int radialGrabbed = -1;            // radial: the dot being dragged
     juce::Point<float> radialGrab;     // from it to the mouse, on the field
     int symmetryPairDrag = 0;          // two groups: 1 resizing from a corner, 2 moving

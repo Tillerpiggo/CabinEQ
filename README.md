@@ -82,7 +82,10 @@ loads the VST3 to EQ everything the Mac plays.
   mirrored pairs, each dot then its twin, so On each's Row is a pair. **Radial** puts 3 to 8 dots (**Radial** slider
   under the field, 6 to start) evenly round a circle about the middle, as far across as up on the field: drag any dot
   and the ring turns and grows or shrinks to keep it under the mouse, or use the arrow keys (left and right turn it, up
-  and down resize it). They play round the circle in turn, clockwise.
+  and down resize it). They play round the circle in turn, clockwise. **Line** (under those, with any of the three)
+  adds one more dot on the centre line: it plays once a cycle, after the others, then moves a step up or down,
+  back and forth between the line's two ends, which you drag along the centre line. **Step** (under the field) is
+  how far it moves each cycle: 1% to 25% of the field's height, 5% to start.
 - **Calibration, Drag mode** (the panel's third mode): like the grid, but instead of fixed rows and columns there's
   one square of dots, 2 x 2 or 3 x 3, that you put where you like. Across the field is from your left ear to your
   right, and up it is the low cut, from none at the bottom (20 Hz) to 20 kHz at the top. Drag the square to move it

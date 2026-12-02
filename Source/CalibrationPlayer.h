@@ -568,6 +568,28 @@ public:
         radialAngle = std::remainder (angle, juce::MathConstants<float>::twoPi);
     }
     int getRadialCount() const noexcept    { return radialCount.load(); }
+
+    /// Symmetry's line: one more dot, on the centre line, played once a cycle after the others, that moves a step up or
+    /// down each time, back and forth between the line's two ends. Its position, as the next one played, is getSymmetryCount().
+    static constexpr float minLineStepShare = 0.01f, maxLineStepShare = 0.25f, defaultLineStepShare = 0.05f;
+    void setSymmetryLineOn (bool shouldUse)
+    {
+        if (shouldUse && ! symmetryLineOn.load())
+            symmetryLineRestart = true;
+        symmetryLineOn = shouldUse;
+    }
+    bool isSymmetryLineOn() const noexcept { return symmetryLineOn.load(); }
+    void setSymmetryLineRange (float low, float high)
+    {
+        symmetryLineLow = juce::jlimit (0.0f, 1.0f, std::min (low, high));
+        symmetryLineHigh = juce::jlimit (0.0f, 1.0f, std::max (low, high));
+    }
+    float getSymmetryLineLow() const noexcept  { return symmetryLineLow.load(); }
+    float getSymmetryLineHigh() const noexcept { return symmetryLineHigh.load(); }
+    void setSymmetryLineStep (float share) { symmetryLineStep = juce::jlimit (minLineStepShare, maxLineStepShare, share); }
+    float getSymmetryLineStep() const noexcept { return symmetryLineStep.load(); }
+    /// Where its dot is now: where it'll play next
+    float getSymmetryLineY() const noexcept { return symmetryLineShownY.load(); }
     float getRadialRadius() const noexcept { return radialRadius.load(); }
     float getRadialAngle() const noexcept  { return radialAngle.load(); }
     /// Where a dot is: with one group, its four in reading order; with two, the left group's in reading order, each followed by its twin on the right
@@ -1181,6 +1203,17 @@ private:
         const auto modeNow = (Mode) mode.load();
         Burst burst;
 
+        // A cycle's first burst, held back while the line's dot played: now it plays
+        if (pendingAfterLine.has_value())
+        {
+            burst = *pendingAfterLine;
+            pendingAfterLine.reset();
+            currentPosition = burst.position;
+            lastSymmetryPosition = burst.position;
+            startVoice (modeNow, burst);
+            return;
+        }
+
         if (modeNow == Mode::sequence)
         {
             // The bursts it's been given, in order, round and round
@@ -1329,6 +1362,40 @@ private:
                 burst.levelDb += floorDb.load() * (float) (depthRuns - 1 - depthLevel) / (float) (depthRuns - 1);
         }
 
+        // Symmetry's line: when a new cycle starts, its dot plays first, then takes a step
+        if (modeNow == Mode::square && symmetryOn.load() && symmetryLineOn.load())
+        {
+            const float low = symmetryLineLow.load(), high = symmetryLineHigh.load();
+            if (symmetryLineRestart.exchange (false))
+            {
+                symmetryLineY = low;
+                symmetryLineRising = true;
+            }
+            symmetryLineY = juce::jlimit (low, high, symmetryLineY);
+            if (lastSymmetryPosition >= 0 && burst.position < lastSymmetryPosition)
+            {
+                pendingAfterLine = burst;
+                burst = {};
+                burst.position = getSymmetryCount();
+                playSquareDot (burst, { 2, 0.5f, symmetryLineY, 0.0f, 0.0f }, 0, 0.0f);
+                currentPosition = burst.position;
+
+                // The next step, turning back at either end
+                const float step = symmetryLineStep.load();
+                float next = symmetryLineY + (symmetryLineRising ? step : -step);
+                if (next > high) { next = std::max (low, high - (next - high)); symmetryLineRising = false; }
+                if (next < low)  { next = std::min (high, low + (low - next)); symmetryLineRising = true; }
+                symmetryLineY = next;
+            }
+            symmetryLineShownY = symmetryLineY;
+            lastSymmetryPosition = pendingAfterLine.has_value() ? -1 : burst.position;
+        }
+        startVoice (modeNow, burst);
+    }
+
+    /// A burst, in a voice of its own
+    void startVoice (Mode modeNow, const Burst& burst) noexcept
+    {
         // Take a free voice, or the quietest one
         Voice* voice = &voices[0];
         for (auto& candidate : voices)
@@ -1759,6 +1826,12 @@ private:
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<int> symmetryGroups { 1 };
     std::atomic<int> radialCount { defaultRadialCount };
+    std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true };
+    std::atomic<float> symmetryLineLow { 0.1f }, symmetryLineHigh { 0.9f }, symmetryLineStep { defaultLineStepShare }, symmetryLineShownY { 0.1f };
+    float symmetryLineY = 0.1f;        // audio thread
+    bool symmetryLineRising = true;    // audio thread
+    int lastSymmetryPosition = -1;     // audio thread
+    std::optional<Burst> pendingAfterLine; // audio thread
     std::atomic<float> radialRadius { defaultRadialRadius }, radialAngle { defaultRadialAngle };
     std::atomic<float> pairX { defaultPairX }, pairY { defaultPairY }, pairWidth { defaultPairWidth }, pairHeight { defaultPairHeight };
     std::atomic<float> gridBackDb { defaultGridBackDb };

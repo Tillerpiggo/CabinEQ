@@ -3325,6 +3325,46 @@ public:
                     expect (mirrored.isHeld (dot), "held, every one");
             }
             mirrored.setConstant (false);
+
+            // The line: one more dot on the centre line once a cycle, after the others, a step further each time
+            mirrored.setRadial (3, 0.3f, 0.0f);
+            mirrored.setSymmetryLineRange (0.2f, 0.4f);
+            mirrored.setSymmetryLineStep (0.15f);
+            mirrored.setSymmetryLineOn (true);
+            positions.clear();
+            std::vector<float> lineHeights;
+            for (int burst = 0; burst < 17; ++burst)
+            {
+                juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                buffer.clear();
+                mirrored.process (buffer);
+                positions.push_back (mirrored.getCurrentPosition());
+                if (positions.back() == 3)
+                    lineHeights.push_back (mirrored.getSymmetryLineY());
+            }
+            {
+                juce::String got;
+                for (int p : positions) got << p << " ";
+                int lines = 0;
+                bool afterLast = true;
+                for (size_t i = 0; i < positions.size(); ++i)
+                    if (positions[i] == 3)
+                    {
+                        ++lines;
+                        afterLast = afterLast && i > 0 && positions[i - 1] == 2 && (i + 1 >= positions.size() || positions[i + 1] == 0);
+                    }
+                expectGreaterOrEqual (lines, 3, "once a cycle: " + got);
+                expect (afterLast, "after the last dot, before the first: " + got);
+            }
+            // From 0.2, 0.15 a time, turning back at the ends: 0.35, then 0.4 - 0.1 = 0.3, then 0.15 past 0.2 by 0.05, so 0.25
+            expect (lineHeights.size() >= 3);
+            if (lineHeights.size() >= 3)
+            {
+                expectWithinAbsoluteError (lineHeights[0], 0.35f, 0.001f, "a step up");
+                expectWithinAbsoluteError (lineHeights[1], 0.3f, 0.001f, "turned back at the top");
+                expectWithinAbsoluteError (lineHeights[2], 0.25f, 0.001f, "and turned again at the bottom");
+            }
+            mirrored.setSymmetryLineOn (false);
             mirrored.setSymmetryGroups (1);
             mirrored.setSymmetryOn (false);
             expectEquals (mirrored.getMovingSquare().size, 3, "and Drag's square is still its own");
@@ -4853,6 +4893,7 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryHeight, 0.4f, nullptr);
         if (const auto groups = juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_SYMMETRY", {}).getIntValue(); groups > 1)
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryGroups, groups, nullptr);
+        processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineOn, true, nullptr);
     }
     if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_GRID_BACK", {}).isNotEmpty())
         processor.parameters.state.setProperty (CalibrationSettings::idGridBackOn, true, nullptr);
