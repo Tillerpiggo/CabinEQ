@@ -644,6 +644,8 @@ public:
         symmetryLineHighDb = juce::jlimit (minLineLevelDb, maxLineLevelDb, highDb);
     }
     float getSymmetryLineLowDb() const noexcept  { return symmetryLineLowDb.load(); }
+    /// How far forward or back its dot will be when it next plays, in dB
+    float getSymmetryLineDbNow() const noexcept { return symmetryLineShownDb.load(); }
     float getSymmetryLineHighDb() const noexcept { return symmetryLineHighDb.load(); }
     float symmetryLineLevelAt (float along) const noexcept
     {
@@ -1468,11 +1470,12 @@ private:
             const float low = symmetryLineLow.load(), high = symmetryLineHigh.load();
             if (symmetryLineRestart.exchange (false))
             {
-                symmetryLineY = low;
+                symmetryLineT = 0.0f;
                 symmetryLineRising = true;
                 symmetryCircleAngle = juce::MathConstants<float>::halfPi; // the circle's from the top
             }
-            symmetryLineY = juce::jlimit (low, high, symmetryLineY);
+            const float lowDb = symmetryLineLowDb.load(), highDb = symmetryLineHighDb.load();
+            symmetryLineY = low + (high - low) * symmetryLineT; // how far along it it's got, 0 to 1, wherever its ends are now
             // A new cycle: back to an earlier dot, or with just one dot a cycle, any dot after the first
             if (lastSymmetryPosition >= 0 && (burst.position < lastSymmetryPosition || getSymmetryCount() == 1))
             {
@@ -1481,18 +1484,24 @@ private:
                 burst.position = getSymmetryCount();
                 const bool circle = symmetryLineCircle.load();
                 const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle) : symmetryLinePoint (symmetryLineY);
-                playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, circle ? 0.0f : symmetryLineLevelAt (symmetryLineY));
+                playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, circle ? 0.0f : lowDb + (highDb - lowDb) * symmetryLineT);
                 currentPosition = burst.position;
 
                 // Round the circle, clockwise; or along the line, turning back at either end
                 const float step = symmetryLineStep.load();
                 symmetryCircleAngle = std::remainder (symmetryCircleAngle - (circle ? juce::MathConstants<float>::twoPi * step : 0.0f), juce::MathConstants<float>::twoPi);
-                float next = symmetryLineY + (symmetryLineRising ? step : -step);
-                if (next > high) { next = std::max (low, high - (next - high)); symmetryLineRising = false; }
-                if (next < low)  { next = std::min (high, low + (low - next)); symmetryLineRising = true; }
-                symmetryLineY = next;
+                // The line's length counts its depth too, at the 3D line's dB per field, so a short line pushed far back
+                // still takes a while to cross: Step is a distance, in field widths, along it in three dimensions
+                const float depth = (highDb - lowDb) / depthDbPerField, length = std::sqrt ((high - low) * (high - low) + depth * depth);
+                const float stepT = length > 1.0e-4f ? step / length : 0.0f;
+                float next = symmetryLineT + (symmetryLineRising ? stepT : -stepT);
+                if (next > 1.0f) { next = std::max (0.0f, 2.0f - next); symmetryLineRising = false; }
+                if (next < 0.0f) { next = std::min (1.0f, -next); symmetryLineRising = true; }
+                symmetryLineT = next;
+                symmetryLineY = low + (high - low) * symmetryLineT;
             }
             symmetryLineShownY = symmetryLineY;
+            symmetryLineShownDb = lowDb + (highDb - lowDb) * symmetryLineT;
             symmetryCircleShownAngle = symmetryCircleAngle;
             lastSymmetryPosition = pendingAfterLine.has_value() ? -1 : burst.position;
         }
@@ -1942,6 +1951,8 @@ private:
     float symmetryCircleAngle = juce::MathConstants<float>::halfPi; // audio thread
     std::atomic<float> symmetryLineLow { 0.1f }, symmetryLineHigh { 0.9f }, symmetryLineStep { defaultLineStepShare }, symmetryLineShownY { 0.1f };
     float symmetryLineY = 0.1f;        // audio thread
+    float symmetryLineT = 0.0f;        // audio thread: how far along the line, 0 at its low end and 1 at its high
+    std::atomic<float> symmetryLineShownDb { 0.0f };
     bool symmetryLineRising = true;    // audio thread
     int lastSymmetryPosition = -1;     // audio thread
     std::optional<Burst> pendingAfterLine; // audio thread

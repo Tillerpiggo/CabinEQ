@@ -91,7 +91,9 @@ loads the VST3 to EQ everything the Mac plays.
   Shift-drag the line or an end to tilt it about its middle, a quarter turn either way, snapping gently (within 4
   degrees) to upright or level; double-click it to straighten it. Alt-drag an end up to push it forward (louder) or
   down to push it back (quieter), 1 dB every 8 pixels, or the line to push both: its dot fades between the two as it
-  goes, each end showing how far it's pushed. **Circle** (under Line) puts a circle there instead,
+  goes, each end showing how far it's pushed. The depth counts toward the line's length (18 dB to a field width, as
+  Drag's 3D line has it), and Step is a distance along it in all three, so a short line pushed far back still crosses
+  slowly, and one with both ends in one place still goes back and forth in depth alone. **Circle** (under Line) puts a circle there instead,
   centred on the middle to start: its dot goes clockwise round it from the top, **Step** now a share of a full turn
   each cycle (5% is 18 degrees). Drag its centre to move it and its edge to resize it; its reach is the same share of
   the field across and up. Drag inside it, or its centre, to move it anywhere. **Outside** (under Radial) cycles which

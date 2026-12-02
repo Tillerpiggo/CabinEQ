@@ -3406,6 +3406,51 @@ public:
                 }
             }
             mirrored.setSymmetryLineCircle (false);
+            // Depth counts toward its length: 0.2 tall and 0.15 deep (2.7 dB) is 0.25 long, so 0.15 a step is 60% of the way
+            mirrored.setSymmetryLineOn (false);
+            mirrored.setSymmetryLineRange (0.2f, 0.4f);
+            mirrored.setSymmetryLineLevels (0.0f, 0.15f * CalibrationPlayer::depthDbPerField);
+            mirrored.setSymmetryLineStep (0.15f);
+            mirrored.setSymmetryLineOn (true);
+            lineHeights.clear();
+            for (int burst = 0; burst < 9 && lineHeights.size() < 2; ++burst)
+            {
+                juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                buffer.clear();
+                mirrored.process (buffer);
+                if (mirrored.getCurrentPosition() == mirrored.getSymmetryCount())
+                    lineHeights.push_back (mirrored.getSymmetryLineY());
+            }
+            expect (! lineHeights.empty());
+            if (! lineHeights.empty())
+                expectWithinAbsoluteError (lineHeights[0], 0.2f + 0.6f * 0.2f, 0.001f, "slower for its depth");
+
+            // Both ends in one place, still going back and forth in depth
+            mirrored.setSymmetryLineOn (false);
+            mirrored.setSymmetryLineRange (0.3f, 0.3f);
+            mirrored.setSymmetryLineLevels (-9.0f, 9.0f); // a field width deep
+            mirrored.setSymmetryLineStep (0.25f);
+            mirrored.setSymmetryLineOn (true);
+            {
+                std::vector<float> levels;
+                for (int burst = 0; burst < 20 && levels.size() < 3; ++burst)
+                {
+                    juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                    buffer.clear();
+                    mirrored.process (buffer);
+                    if (mirrored.getCurrentPosition() == mirrored.getSymmetryCount())
+                        levels.push_back (mirrored.getSymmetryLineDbNow()); // where it'll be next
+                }
+                expect (levels.size() == 3);
+                if (levels.size() == 3)
+                {
+                    // A field width deep, a quarter of it a step: 4.5 dB each time
+                    expectWithinAbsoluteError (levels[0], -4.5f, 0.01f, "a step forward");
+                    expectWithinAbsoluteError (levels[1], 0.0f, 0.01f);
+                    expectWithinAbsoluteError (levels[2], 4.5f, 0.01f);
+                }
+            }
+            mirrored.setSymmetryLineLevels (0.0f, 0.0f);
             mirrored.setSymmetryLineOn (false);
 
             // The centre as well, or instead: one in the middle, or with two groups, each group's, mirrored
