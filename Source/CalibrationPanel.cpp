@@ -472,12 +472,26 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryLineAcrossButton);
+    symmetryLineCircleButton.setTooltip ("A circle instead of the line: its dot goes clockwise round it, Step a share of a full turn each cycle. "
+                                         "Drag its centre to move it and its edge to resize it.");
+    symmetryLineCircleButton.setClickingTogglesState (false);
+    symmetryLineCircleButton.onClick = [this]
+    {
+        CalibrationSettings::setSymmetryLineCircle (processor.parameters.state, player, ! player.isSymmetryLineCircle());
+        symmetryLineStepSlider.updateText();
+        refreshSpots();
+        repaint();
+    };
+    addChildComponent (symmetryLineCircleButton);
     symmetryLineStepSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     symmetryLineStepSlider.setRange (CalibrationPlayer::minLineStepShare * 100.0, CalibrationPlayer::maxLineStepShare * 100.0, 0.5);
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
     symmetryLineStepSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultLineStepShare * 100.0);
     symmetryLineStepSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 96, 20);
-    symmetryLineStepSlider.textFromValueFunction = [] (double v) { return juce::String (v, v < 10.0 ? 1 : 0) + "% a cycle"; };
+    symmetryLineStepSlider.textFromValueFunction = [this] (double v)
+    {
+        return juce::String (v, v < 10.0 ? 1 : 0) + (player.isSymmetryLineCircle() ? "% of a turn" : "% a cycle");
+    };
     symmetryLineStepSlider.updateText();
     symmetryLineStepSlider.setTooltip ("How far the line's dot moves each cycle, as a share of the field's height (or width, across). Double-click for 5%.");
     symmetryLineStepSlider.onValueChange = [this]
@@ -1026,6 +1040,17 @@ int CalibrationPanel::symmetryLineEndAt (juce::Point<float> onPanel) const
 {
     if (! player.isSymmetryLineOn() || symmetryDotAt (onPanel, 9.0f) >= 0) // a dot on top of an end is still its own to drag
         return 0;
+    if (player.isSymmetryLineCircle())
+    {
+        // Its centre (5) moves it, its edge (6) resizes it
+        const auto centre = toPanel (player.getSymmetryCircleCentre());
+        if (onPanel.getDistanceFrom (centre) <= 10.0f)
+            return 5;
+        const float radius = player.getSymmetryCircleRadius();
+        const float across = radius * (float) gridArea.getWidth(), up = radius * (float) gridArea.getHeight();
+        const float dx = (onPanel.x - centre.x) / across, dy = (onPanel.y - centre.y) / up;
+        return std::abs (std::sqrt (dx * dx + dy * dy) - 1.0f) * std::min (across, up) <= 7.0f ? 6 : 0;
+    }
     if (onPanel.getDistanceFrom (toPanel (player.symmetryLinePoint (player.getSymmetryLineHigh()))) <= 10.0f)
         return 2;
     if (onPanel.getDistanceFrom (toPanel (player.symmetryLinePoint (player.getSymmetryLineLow()))) <= 10.0f)
@@ -1112,7 +1137,21 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
                 gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredRight, false);
     }
 
-    if (player.isSymmetryLineOn())
+    if (player.isSymmetryLineOn() && player.isSymmetryLineCircle())
+    {
+        // The circle, its centre to drag it by, and its edge to resize it
+        const auto centre = toPanel (player.getSymmetryCircleCentre());
+        const float radius = player.getSymmetryCircleRadius();
+        const auto ring = juce::Rectangle<float> (radius * 2.0f * (float) gridArea.getWidth(), radius * 2.0f * (float) gridArea.getHeight()).withCentre (centre);
+        const int hot = symmetryLineDrag != 0 ? symmetryLineDrag : symmetryLineEndAt (getMouseXYRelative().toFloat());
+        g.setColour (Theme::accentBright.withAlpha (hot == 6 ? 0.85f : 0.55f));
+        g.drawEllipse (ring, hot == 6 ? 3.5f : 2.5f);
+        g.setColour (Theme::accentBright.withAlpha (hot == 5 ? 1.0f : 0.7f));
+        const float arm = hot == 5 ? 8.0f : 6.0f;
+        g.drawLine (centre.x - arm, centre.y, centre.x + arm, centre.y, 2.0f);
+        g.drawLine (centre.x, centre.y - arm, centre.x, centre.y + arm, 2.0f);
+    }
+    else if (player.isSymmetryLineOn())
     {
         // The line's range, its two ends to drag, and its dot where it'll play next
         const auto low = toPanel (player.symmetryLinePoint (player.getSymmetryLineLow())), high = toPanel (player.symmetryLinePoint (player.getSymmetryLineHigh()));
@@ -1147,7 +1186,7 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
     {
         // The line's dot, on top, ringed so it shows even over another
         const bool isCurrent = isSounding (player.getSymmetryCount());
-        auto circle = juce::Rectangle<float> (12.0f, 12.0f).withCentre (toPanel (player.symmetryLinePoint (player.getSymmetryLineY())));
+        auto circle = juce::Rectangle<float> (12.0f, 12.0f).withCentre (toPanel (player.getSymmetryExtraDot()));
         if (isCurrent)
         {
             g.setColour (Theme::accent.withAlpha (0.3f));
@@ -1438,7 +1477,10 @@ void CalibrationPanel::refreshSpots()
     radialCountSlider.setVisible (symmetry && player.getSymmetryGroups() == 3);
     symmetryLineButton.setVisible (symmetry);
     symmetryLineButton.setToggleState (player.isSymmetryLineOn(), juce::dontSendNotification);
-    symmetryLineAcrossButton.setVisible (symmetry && player.isSymmetryLineOn());
+    symmetryLineAcrossButton.setVisible (symmetry && player.isSymmetryLineOn() && ! player.isSymmetryLineCircle());
+    symmetryLineCircleButton.setVisible (symmetry && player.isSymmetryLineOn());
+    symmetryLineCircleButton.setToggleState (player.isSymmetryLineCircle(), juce::dontSendNotification);
+    symmetryLineStepSlider.updateText();
     symmetryLineAcrossButton.setToggleState (player.isSymmetryLineAcross(), juce::dontSendNotification);
     symmetryLineStepSlider.setVisible (symmetry && player.isSymmetryLineOn());
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
@@ -1863,7 +1905,7 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 
     if (isSymmetryMode() && (symmetryLineDrag = symmetryLineEndAt (event.position)) != 0)
     {
-        if (event.mods.isShiftDown())
+        if (event.mods.isShiftDown() && ! player.isSymmetryLineCircle())
         {
             // Shift turns it about its middle
             const auto from = toField (event.position) - player.symmetryLinePivot();
@@ -2096,6 +2138,17 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
     if (isSymmetryMode() && symmetryLineDrag != 0)
     {
         const auto at = toField (event.position);
+        if (symmetryLineDrag == 5 || symmetryLineDrag == 6)
+        {
+            // The circle: its centre to the mouse, or its edge, as far out as the mouse is
+            const auto centre = player.getSymmetryCircleCentre();
+            if (symmetryLineDrag == 5)
+                CalibrationSettings::setSymmetryCircle (processor.parameters.state, player, at.x, at.y, player.getSymmetryCircleRadius());
+            else
+                CalibrationSettings::setSymmetryCircle (processor.parameters.state, player, centre.x, centre.y, at.getDistanceFrom (centre));
+            repaint();
+            return;
+        }
         if (symmetryLineDrag == 4)
         {
             // As far round as the mouse has gone about its middle, snapping gently to upright or level
@@ -2469,7 +2522,7 @@ void CalibrationPanel::mouseUp (const juce::MouseEvent&)
 void CalibrationPanel::mouseDoubleClick (const juce::MouseEvent& event)
 {
     // Symmetry's line, straightened
-    if (isSymmetryMode() && symmetryLineEndAt (event.position) != 0)
+    if (isSymmetryMode() && ! player.isSymmetryLineCircle() && symmetryLineEndAt (event.position) != 0)
     {
         CalibrationSettings::setSymmetryLineTilt (processor.parameters.state, player, 0.0f);
         repaint();
@@ -2505,6 +2558,12 @@ void CalibrationPanel::mouseMove (const juce::MouseEvent& event)
     }
     if (isSymmetryMode() && symmetryLineEndAt (event.position) != 0)
     {
+        if (player.isSymmetryLineCircle())
+        {
+            setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+            repaint (gridArea.expanded (12));
+            return;
+        }
         const bool alongIt = symmetryLineEndAt (event.position) != 3; // an end moves along it; the line moves across it
         setMouseCursor (player.isSymmetryLineAcross() == alongIt ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
         repaint (gridArea.expanded (12));
@@ -2875,7 +2934,8 @@ void CalibrationPanel::resized()
     squarePathSpeedSlider.setBounds (columnsSlider.getBounds());
     symmetryBottom = columnsSlider.getBounds();
     symmetryLineButton.setBounds (squareSizeButtons[2].getBounds().translated (0, 36)); // under 1 group, 2 groups and Radial
-    symmetryLineAcrossButton.setBounds (symmetryLineButton.getBounds().translated (0, 30));
+    symmetryLineCircleButton.setBounds (symmetryLineButton.getBounds().translated (0, 30));
+    symmetryLineAcrossButton.setBounds (symmetryLineButton.getBounds().translated (0, 60));
     layoutSymmetrySliders();
     {
         // On the grid, the columns share their row with 2 x 2 and its size

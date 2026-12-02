@@ -177,6 +177,7 @@ private:
     juce::Slider radialCountSlider;    // how many round the circle
     juce::TextButton symmetryLineButton { "Line" }; // one more dot on the centre line, a step further each cycle
     juce::TextButton symmetryLineAcrossButton { "Across" }; // on the horizontal centre line instead, going left and right
+    juce::TextButton symmetryLineCircleButton { "Circle" }; // or round a circle instead of along a line
     juce::Slider symmetryLineStepSlider;
     juce::Rectangle<int> symmetryBottom; // where Symmetry's sliders go, under the field
     void layoutSymmetrySliders();

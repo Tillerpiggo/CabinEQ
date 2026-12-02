@@ -617,6 +617,34 @@ public:
     /// How far it's tilted from upright (or, across, level), anticlockwise, in radians: a quarter turn either way
     void setSymmetryLineTilt (float tilt) { symmetryLineTilt = juce::jlimit (-juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, tilt); }
     float getSymmetryLineTilt() const noexcept { return symmetryLineTilt.load(); }
+
+    /// Or a circle instead of the line: its dot goes clockwise round it, Step a share of a full turn each cycle,
+    /// from the top. Its reach is the same share of the field across and up, as Radial's is.
+    void setSymmetryLineCircle (bool circle)
+    {
+        if (circle != symmetryLineCircle.load())
+            symmetryLineRestart = true;
+        symmetryLineCircle = circle;
+    }
+    bool isSymmetryLineCircle() const noexcept { return symmetryLineCircle.load(); }
+    void setSymmetryCircle (float x, float y, float radius)
+    {
+        circleX = juce::jlimit (0.0f, 1.0f, x);
+        circleY = juce::jlimit (0.0f, 1.0f, y);
+        circleRadius = juce::jlimit (0.02f, 0.5f, radius);
+    }
+    juce::Point<float> getSymmetryCircleCentre() const noexcept { return { circleX.load(), circleY.load() }; }
+    float getSymmetryCircleRadius() const noexcept { return circleRadius.load(); }
+    juce::Point<float> symmetryCirclePoint (float angle) const noexcept
+    {
+        const float radius = circleRadius.load();
+        return { juce::jlimit (0.0f, 1.0f, circleX.load() + radius * std::cos (angle)), juce::jlimit (0.0f, 1.0f, circleY.load() + radius * std::sin (angle)) };
+    }
+    /// The extra dot where it'll play next, on the line or round the circle
+    juce::Point<float> getSymmetryExtraDot() const noexcept
+    {
+        return symmetryLineCircle.load() ? symmetryCirclePoint (symmetryCircleShownAngle.load()) : symmetryLinePoint (symmetryLineShownY.load());
+    }
     /// Where the line is, side to side (or, across, up and down): the middle to start
     void setSymmetryLineOffset (float offset) { symmetryLineOffset = juce::jlimit (0.0f, 1.0f, offset); }
     float getSymmetryLineOffset() const noexcept { return symmetryLineOffset.load(); }
@@ -1400,6 +1428,7 @@ private:
             {
                 symmetryLineY = low;
                 symmetryLineRising = true;
+                symmetryCircleAngle = juce::MathConstants<float>::halfPi; // the circle's from the top
             }
             symmetryLineY = juce::jlimit (low, high, symmetryLineY);
             if (lastSymmetryPosition >= 0 && burst.position < lastSymmetryPosition)
@@ -1407,18 +1436,21 @@ private:
                 pendingAfterLine = burst;
                 burst = {};
                 burst.position = getSymmetryCount();
-                const auto point = symmetryLinePoint (symmetryLineY);
+                const bool circle = symmetryLineCircle.load();
+                const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle) : symmetryLinePoint (symmetryLineY);
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, 0.0f);
                 currentPosition = burst.position;
 
-                // The next step, turning back at either end
+                // Round the circle, clockwise; or along the line, turning back at either end
                 const float step = symmetryLineStep.load();
+                symmetryCircleAngle = std::remainder (symmetryCircleAngle - (circle ? juce::MathConstants<float>::twoPi * step : 0.0f), juce::MathConstants<float>::twoPi);
                 float next = symmetryLineY + (symmetryLineRising ? step : -step);
                 if (next > high) { next = std::max (low, high - (next - high)); symmetryLineRising = false; }
                 if (next < low)  { next = std::min (high, low + (low - next)); symmetryLineRising = true; }
                 symmetryLineY = next;
             }
             symmetryLineShownY = symmetryLineY;
+            symmetryCircleShownAngle = symmetryCircleAngle;
             lastSymmetryPosition = pendingAfterLine.has_value() ? -1 : burst.position;
         }
         startVoice (modeNow, burst);
@@ -1859,6 +1891,9 @@ private:
     std::atomic<int> radialCount { defaultRadialCount };
     std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true }, symmetryLineAcross { false };
     std::atomic<float> symmetryLineOffset { 0.5f }, symmetryLineTilt { 0.0f };
+    std::atomic<bool> symmetryLineCircle { false };
+    std::atomic<float> circleX { 0.5f }, circleY { 0.5f }, circleRadius { 0.25f }, symmetryCircleShownAngle { juce::MathConstants<float>::halfPi };
+    float symmetryCircleAngle = juce::MathConstants<float>::halfPi; // audio thread
     std::atomic<float> symmetryLineLow { 0.1f }, symmetryLineHigh { 0.9f }, symmetryLineStep { defaultLineStepShare }, symmetryLineShownY { 0.1f };
     float symmetryLineY = 0.1f;        // audio thread
     bool symmetryLineRising = true;    // audio thread

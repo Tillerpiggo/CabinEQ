@@ -47,7 +47,9 @@ namespace CalibrationSettings
                                   idRadialAngle { "calibrationRadialAngle" }, idSymmetryLineOn { "calibrationSymmetryLineOn" },
                                   idSymmetryLineLow { "calibrationSymmetryLineLow" }, idSymmetryLineHigh { "calibrationSymmetryLineHigh" },
                                   idSymmetryLineStep { "calibrationSymmetryLineStep" }, idSymmetryLineAcross { "calibrationSymmetryLineAcross" },
-                                  idSymmetryLineOffset { "calibrationSymmetryLineOffset" }, idSymmetryLineTilt { "calibrationSymmetryLineTilt" };
+                                  idSymmetryLineOffset { "calibrationSymmetryLineOffset" }, idSymmetryLineTilt { "calibrationSymmetryLineTilt" },
+                                  idSymmetryLineCircle { "calibrationSymmetryLineCircle" }, idCircleX { "calibrationSymmetryCircleX" },
+                                  idCircleY { "calibrationSymmetryCircleY" }, idCircleRadius { "calibrationSymmetryCircleRadius" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -286,6 +288,19 @@ namespace CalibrationSettings
         state.setProperty (idSymmetryLineTilt, player.getSymmetryLineTilt(), nullptr);
     }
 
+    inline void setSymmetryLineCircle (juce::ValueTree state, CalibrationPlayer& player, bool circle)
+    {
+        player.setSymmetryLineCircle (circle);
+        state.setProperty (idSymmetryLineCircle, circle, nullptr);
+    }
+    inline void setSymmetryCircle (juce::ValueTree state, CalibrationPlayer& player, float x, float y, float radius)
+    {
+        player.setSymmetryCircle (x, y, radius);
+        state.setProperty (idCircleX, player.getSymmetryCircleCentre().x, nullptr);
+        state.setProperty (idCircleY, player.getSymmetryCircleCentre().y, nullptr);
+        state.setProperty (idCircleRadius, player.getSymmetryCircleRadius(), nullptr);
+    }
+
     /// Hands everything in the state to the player
     inline void apply (const juce::ValueTree& state, CalibrationPlayer& player)
     {
@@ -317,6 +332,8 @@ namespace CalibrationSettings
         player.setSymmetryLineAcross (state.getProperty (idSymmetryLineAcross, false));
         player.setSymmetryLineOffset (state.getProperty (idSymmetryLineOffset, 0.5f));
         player.setSymmetryLineTilt (state.getProperty (idSymmetryLineTilt, 0.0f));
+        player.setSymmetryLineCircle (state.getProperty (idSymmetryLineCircle, false));
+        player.setSymmetryCircle (state.getProperty (idCircleX, 0.5f), state.getProperty (idCircleY, 0.5f), state.getProperty (idCircleRadius, 0.25f));
         player.setRadial (state.getProperty (idRadialCount, CalibrationPlayer::defaultRadialCount), state.getProperty (idRadialRadius, CalibrationPlayer::defaultRadialRadius),
                           state.getProperty (idRadialAngle, CalibrationPlayer::defaultRadialAngle));
         player.setSymmetryPair (state.getProperty (idPairX, CalibrationPlayer::defaultPairX), state.getProperty (idPairY, CalibrationPlayer::defaultPairY),
