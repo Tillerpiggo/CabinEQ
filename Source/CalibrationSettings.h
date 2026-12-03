@@ -55,7 +55,10 @@ namespace CalibrationSettings
                                   idCircleTiltY { "calibrationSymmetryCircleTiltY" }, idSymmetryLineMirror { "calibrationSymmetryLineMirror" },
                                   idBoxX { "calibrationSymmetryBoxX" }, idBoxY { "calibrationSymmetryBoxY" }, idBoxWidth { "calibrationSymmetryBoxWidth" },
                                   idBoxHeight { "calibrationSymmetryBoxHeight" }, idBoxPadding { "calibrationSymmetryBoxPadding" },
-                                  idSymmetryShapeDb { "calibrationSymmetryShapeDb" };
+                                  idSymmetryShapeDb { "calibrationSymmetryShapeDb" }, idSymmetryLineDb { "calibrationSymmetryLineDb" },
+                                  idBoxBackOn { "calibrationSymmetryBoxBackOn" }, idBackBoxX { "calibrationSymmetryBackBoxX" },
+                                  idBackBoxY { "calibrationSymmetryBackBoxY" }, idBackBoxWidth { "calibrationSymmetryBackBoxWidth" },
+                                  idBackBoxHeight { "calibrationSymmetryBackBoxHeight" }, idBackBoxDb { "calibrationSymmetryBackBoxDb" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -354,6 +357,31 @@ namespace CalibrationSettings
         state.setProperty (idSymmetryShapeDb, player.getSymmetryShapeDb(), nullptr);
     }
 
+    inline void setSymmetryLineDb (juce::ValueTree state, CalibrationPlayer& player, float db)
+    {
+        player.setSymmetryLineDb (db);
+        state.setProperty (idSymmetryLineDb, player.getSymmetryLineDb(), nullptr);
+    }
+    inline void setSymmetryBoxBackOn (juce::ValueTree state, CalibrationPlayer& player, bool on)
+    {
+        player.setSymmetryBoxBackOn (on);
+        state.setProperty (idBoxBackOn, on, nullptr);
+    }
+    inline void setSymmetryBackBox (juce::ValueTree state, CalibrationPlayer& player, float x, float y, float width, float height)
+    {
+        player.setSymmetryBackBox (x, y, width, height);
+        const auto box = player.getSymmetryBackBox();
+        state.setProperty (idBackBoxX, box.x, nullptr);
+        state.setProperty (idBackBoxY, box.y, nullptr);
+        state.setProperty (idBackBoxWidth, box.width, nullptr);
+        state.setProperty (idBackBoxHeight, box.height, nullptr);
+    }
+    inline void setSymmetryBackBoxDb (juce::ValueTree state, CalibrationPlayer& player, float db)
+    {
+        player.setSymmetryBackBoxDb (db);
+        state.setProperty (idBackBoxDb, player.getSymmetryBackBoxDb(), nullptr);
+    }
+
     /// Hands everything in the state to the player
     inline void apply (const juce::ValueTree& state, CalibrationPlayer& player)
     {
@@ -383,6 +411,10 @@ namespace CalibrationSettings
         player.setSymmetryBox (state.getProperty (idBoxX, 0.5f), state.getProperty (idBoxY, 0.5f), state.getProperty (idBoxWidth, 0.6f), state.getProperty (idBoxHeight, 0.4f));
         player.setSymmetryBoxPadding (state.getProperty (idBoxPadding, CalibrationPlayer::defaultBoxPadding));
         player.setSymmetryShapeDb (state.getProperty (idSymmetryShapeDb, 0.0f));
+        player.setSymmetryLineDb (state.getProperty (idSymmetryLineDb, 0.0f));
+        player.setSymmetryBoxBackOn (state.getProperty (idBoxBackOn, false));
+        player.setSymmetryBackBox (state.getProperty (idBackBoxX, 0.5f), state.getProperty (idBackBoxY, 0.5f), state.getProperty (idBackBoxWidth, 0.36f), state.getProperty (idBackBoxHeight, 0.24f));
+        player.setSymmetryBackBoxDb (state.getProperty (idBackBoxDb, CalibrationPlayer::defaultBackBoxDb));
         player.setSymmetryLineLevels (state.getProperty (idSymmetryLineLowDb, 0.0f), state.getProperty (idSymmetryLineHighDb, 0.0f));
         player.setSymmetryCircleTilt (state.getProperty (idCircleTiltX, 0.0f), state.getProperty (idCircleTiltY, 0.0f));
         player.setSymmetryLineMirror (state.getProperty (idSymmetryLineMirror, false));

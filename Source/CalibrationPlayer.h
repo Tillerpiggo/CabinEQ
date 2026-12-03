@@ -561,6 +561,29 @@ public:
     static constexpr float minShapeDb = -30.0f, maxShapeDb = 12.0f;
     void setSymmetryShapeDb (float db) { symmetryShapeDb = juce::jlimit (minShapeDb, maxShapeDb, db); }
     float getSymmetryShapeDb() const noexcept { return symmetryShapeDb.load(); }
+    /// And the line's dot (and its mirrored twin), louder or quieter than it would be, on top of its ends' depth
+    void setSymmetryLineDb (float db) { symmetryLineDb = juce::jlimit (minShapeDb, maxShapeDb, db); }
+    float getSymmetryLineDb() const noexcept { return symmetryLineDb.load(); }
+
+    /// The box in 3D: a second box of four corners, moved and resized on its own (inside the first to start), played
+    /// after the first's four at its own level: the first (the front) louder than the line, this one (the back) quieter
+    static constexpr float defaultBackBoxDb = -6.0f;
+    void setSymmetryBoxBackOn (bool on) { boxBackOn = on; }
+    bool isSymmetryBoxBackOn() const noexcept { return boxBackOn.load(); }
+    void setSymmetryBackBox (float x, float y, float width, float height)
+    {
+        width = juce::jlimit (minSymmetrySide, 1.0f, width);
+        height = juce::jlimit (minSymmetrySide, 1.0f, height);
+        backBoxWidth = width;
+        backBoxHeight = height;
+        backBoxX = juce::jlimit (0.5f * width, 1.0f - 0.5f * width, x);
+        backBoxY = juce::jlimit (0.5f * height, 1.0f - 0.5f * height, y);
+    }
+    Square getSymmetryBackBox() const noexcept { return { 2, backBoxX.load(), backBoxY.load(), backBoxWidth.load(), backBoxHeight.load() }; }
+    void setSymmetryBackBoxDb (float db) { backBoxDb = juce::jlimit (minShapeDb, maxShapeDb, db); }
+    float getSymmetryBackBoxDb() const noexcept { return backBoxDb.load(); }
+    /// Whether the box has its back one now
+    bool hasSymmetryBackBox() const noexcept { return symmetryGroups.load() == 4 && boxBackOn.load(); }
     float getSymmetryBoxPadding() const noexcept { return boxPadding.load(); }
     int getSymmetryGroups() const noexcept { return symmetryGroups.load(); }
     static constexpr float defaultPairX = 0.25f, defaultPairY = 0.5f, defaultPairWidth = 0.3f, defaultPairHeight = 0.4f;
@@ -576,7 +599,7 @@ public:
     /// The left group
     Square getSymmetryPairSquare() const noexcept { return { 2, pairX.load(), pairY.load(), pairWidth.load(), pairHeight.load() }; }
     /// The dots that make the shape: with one group, its four; with two, eight; radial, as many as it has
-    int getSymmetryShapeCount() const noexcept { return symmetryGroups.load() == 3 ? radialCount.load() : symmetryGroups.load() == 2 ? 8 : 4; }
+    int getSymmetryShapeCount() const noexcept { return symmetryGroups.load() == 3 ? radialCount.load() : symmetryGroups.load() == 2 || hasSymmetryBackBox() ? 8 : 4; }
     /// Its centre dots, played as well (1) or instead (2): one in the middle, or with two groups, each group's middle
     void setSymmetryCentre (int mode) { symmetryCentre = juce::jlimit (0, 2, mode); }
     int getSymmetryCentre() const noexcept { return symmetryCentre.load(); }
@@ -756,7 +779,7 @@ public:
             return { 0.5f + radius * std::cos (angle), 0.5f + radius * std::sin (angle) };
         }
         if (symmetryGroups.load() == 4)
-            return getSymmetryBox().dot (position);
+            return position >= 4 ? getSymmetryBackBox().dot (position - 4) : getSymmetryBox().dot (position); // the front's four, then the back's
         if (symmetryGroups.load() != 2)
             return getSymmetrySquare().dot (position);
         const auto left = getSymmetryPairSquare().dot (position / 2);
@@ -1549,7 +1572,8 @@ private:
                 const bool circle = symmetryLineCircle.load();
                 const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle) : symmetryLinePoint (symmetryLineY);
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0,
-                               circle ? depthDbPerField * symmetryCircleDepth (symmetryCircleAngle) : lowDb + (highDb - lowDb) * symmetryLineT); // nearer is louder
+                               (circle ? depthDbPerField * symmetryCircleDepth (symmetryCircleAngle) : lowDb + (highDb - lowDb) * symmetryLineT) // nearer is louder
+                                   + symmetryLineDb.load());
                 currentPosition = burst.position;
                 if (symmetryLineMirror.load())
                 {
@@ -1620,6 +1644,8 @@ private:
             return holding ? std::pair { getSymmetryCount(), 1 } : std::pair { 1, getSymmetryCount() }; // round in one go; held, each its own band
         if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 2)
             return { 4, 2 }; // a row for each mirrored pair, which share a height
+        if (modeNow == Mode::square && symmetryOn.load() && hasSymmetryBackBox())
+            return { 4, 2 }; // the front box's two rows, then the back's
         if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 3)
             return holding ? std::pair { radialCount.load(), 1 } : std::pair { 1, radialCount.load() }; // round in one go; held, each its own band
         if (modeNow == Mode::square && squareLine.load() && ! symmetryOn.load())
@@ -1689,7 +1715,7 @@ private:
             }
             // The shape's dots, louder or quieter than the line and the centre
             if (symmetryOn.load() && (symmetryCentre.load() == 0 || position < getSymmetryCentreStart()))
-                burst.levelDb += symmetryShapeDb.load();
+                burst.levelDb += hasSymmetryBackBox() && position >= 4 ? backBoxDb.load() : symmetryShapeDb.load();
         }
         else
         {
@@ -2019,7 +2045,9 @@ private:
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<int> symmetryGroups { 1 };
     std::atomic<float> boxX { 0.5f }, boxY { 0.5f }, boxWidth { 0.6f }, boxHeight { 0.4f }, boxPadding { defaultBoxPadding };
-    std::atomic<float> symmetryShapeDb { 0.0f };
+    std::atomic<float> symmetryShapeDb { 0.0f }, symmetryLineDb { 0.0f };
+    std::atomic<bool> boxBackOn { false };
+    std::atomic<float> backBoxX { 0.5f }, backBoxY { 0.5f }, backBoxWidth { 0.36f }, backBoxHeight { 0.24f }, backBoxDb { defaultBackBoxDb };
     std::atomic<int> radialCount { defaultRadialCount };
     std::atomic<int> symmetryCentre { 0 };
     std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true }, symmetryLineAcross { false };

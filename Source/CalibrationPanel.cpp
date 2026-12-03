@@ -465,7 +465,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     symmetryShapeDbSlider.textFromValueFunction = [this] (double v)
     {
         const bool whole = std::abs (v - std::round (v)) < 0.01;
-        return (v > 0.0 ? "+" : "") + juce::String (v, whole ? 0 : 1) + (player.getSymmetryGroups() == 4 ? " dB corners" : " dB dots");
+        return (v > 0.0 ? "+" : "") + juce::String (v, whole ? 0 : 1) + (player.hasSymmetryBackBox() ? " dB front" : player.getSymmetryGroups() == 4 ? " dB corners" : " dB dots");
     };
     symmetryShapeDbSlider.valueFromTextFunction = [] (const juce::String& text) { return text.retainCharacters ("-+.0123456789").getDoubleValue(); };
     symmetryShapeDbSlider.updateText();
@@ -475,6 +475,67 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         CalibrationSettings::setSymmetryShapeDb (processor.parameters.state, player, (float) symmetryShapeDbSlider.getValue());
     };
     addChildComponent (symmetryShapeDbSlider);
+    for (auto* slider : { &symmetryLineDbSlider, &backBoxDbSlider })
+    {
+        slider->setSliderStyle (juce::Slider::LinearHorizontal);
+        slider->setRange (CalibrationPlayer::minShapeDb, CalibrationPlayer::maxShapeDb, 0.5);
+        slider->valueFromTextFunction = [] (const juce::String& text) { return text.retainCharacters ("-+.0123456789").getDoubleValue(); };
+        addChildComponent (*slider);
+    }
+    symmetryLineDbSlider.setValue (player.getSymmetryLineDb(), juce::dontSendNotification);
+    symmetryLineDbSlider.setDoubleClickReturnValue (true, 0.0);
+    symmetryLineDbSlider.textFromValueFunction = [] (double v)
+    {
+        const bool whole = std::abs (v - std::round (v)) < 0.01;
+        return (v > 0.0 ? "+" : "") + juce::String (v, whole ? 0 : 1) + " dB line";
+    };
+    symmetryLineDbSlider.updateText();
+    symmetryLineDbSlider.setTooltip ("How loud the line's dot plays, louder or quieter than it would be. Double-click for 0 dB.");
+    symmetryLineDbSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setSymmetryLineDb (processor.parameters.state, player, (float) symmetryLineDbSlider.getValue());
+    };
+    backBoxDbSlider.setValue (player.getSymmetryBackBoxDb(), juce::dontSendNotification);
+    backBoxDbSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultBackBoxDb);
+    backBoxDbSlider.textFromValueFunction = [] (double v)
+    {
+        const bool whole = std::abs (v - std::round (v)) < 0.01;
+        return (v > 0.0 ? "+" : "") + juce::String (v, whole ? 0 : 1) + " dB back";
+    };
+    backBoxDbSlider.updateText();
+    backBoxDbSlider.setTooltip ("How loud the back box's corners play, next to the line's dot. Double-click for -6 dB.");
+    backBoxDbSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setSymmetryBackBoxDb (processor.parameters.state, player, (float) backBoxDbSlider.getValue());
+    };
+    boxBackButton.setTooltip ("A second box of four corners, behind the first: drag its corners and inside it on their own. "
+                              "The front's four play, then the back's, then the line's dot; the front louder than the line, the back quieter.");
+    boxBackButton.setClickingTogglesState (false);
+    boxBackButton.onClick = [this]
+    {
+        auto& state = processor.parameters.state;
+        const bool on = ! player.isSymmetryBoxBackOn();
+        CalibrationSettings::setSymmetryBoxBackOn (state, player, on);
+        if (on)
+        {
+            // Inside the front one, if it isn't already
+            const auto front = player.getSymmetryBox(), back = player.getSymmetryBackBox();
+            const auto frontArea = juce::Rectangle<float> (front.x - 0.5f * front.width, front.y - 0.5f * front.height, front.width, front.height);
+            const auto backArea = juce::Rectangle<float> (back.x - 0.5f * back.width, back.y - 0.5f * back.height, back.width, back.height);
+            if (! frontArea.contains (backArea) || backArea == frontArea)
+                CalibrationSettings::setSymmetryBackBox (state, player, front.x, front.y, 0.6f * front.width, 0.6f * front.height);
+            // The front louder than the line, the back quieter
+            const float line = player.getSymmetryLineDb();
+            if (player.getSymmetryShapeDb() <= line)
+                CalibrationSettings::setSymmetryShapeDb (state, player, line + 3.0f);
+            if (player.getSymmetryBackBoxDb() >= line)
+                CalibrationSettings::setSymmetryBackBoxDb (state, player, line + CalibrationPlayer::defaultBackBoxDb);
+        }
+        boxBackKeys = false;
+        refreshSpots();
+        repaint();
+    };
+    addChildComponent (boxBackButton);
     radialCountSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     radialCountSlider.setRange (CalibrationPlayer::minRadialCount, CalibrationPlayer::maxRadialCount, 1.0);
     radialCountSlider.setValue (player.getRadialCount(), juce::dontSendNotification);
@@ -1083,8 +1144,16 @@ void CalibrationPanel::layoutSymmetrySliders()
     const bool box = player.getSymmetryGroups() == 4;
     if (box)
     {
-        symmetryShapeDbSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, symmetryLineButton.getWidth() + 16, 18);
-        symmetryShapeDbSlider.setBounds (symmetryLineButton.getBounds().withHeight (44).expanded (8, 0));
+        // 3D, then the front's (or the corners') level, the back's, and the line's
+        boxBackButton.setBounds (symmetryLineButton.getBounds());
+        auto column = symmetryLineButton.getBounds().withY (symmetryLineButton.getBottom() + 6).withHeight (34).expanded (8, 0);
+        for (auto* slider : { &symmetryShapeDbSlider, &backBoxDbSlider, &symmetryLineDbSlider })
+        {
+            slider->setTextBoxStyle (juce::Slider::TextBoxBelow, false, column.getWidth(), 16);
+            slider->setBounds (column);
+            if (slider->isVisible())
+                column.translate (0, 38);
+        }
     }
     else
     {
@@ -1217,16 +1286,33 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
     }
     else if (player.getSymmetryGroups() == 4)
     {
-        // The box
+        // The box, and behind it, the back one, joined corner to corner
         const auto box = player.getSymmetryBox();
         const auto corners = juce::Rectangle<float> (toPanel (box.dot (0)), toPanel (box.dot (3)));
+        if (player.isSymmetryBoxBackOn())
+        {
+            const auto back = player.getSymmetryBackBox();
+            const auto backCorners = juce::Rectangle<float> (toPanel (back.dot (0)), toPanel (back.dot (3)));
+            g.setColour (Theme::accent.withAlpha (0.2f));
+            for (int corner = 0; corner < 4; ++corner)
+                g.drawLine ({ toPanel (box.dot (corner)), toPanel (back.dot (corner)) }, 1.0f);
+            g.setColour (Theme::accent.withAlpha (0.04f));
+            g.fillRect (backCorners);
+            g.setColour (Theme::accent.withAlpha (boxDrag >= 3 ? 0.7f : 0.3f));
+            const float dashes[] = { 4.0f, 3.0f };
+            for (auto [from, to] : { std::pair { backCorners.getTopLeft(), backCorners.getTopRight() }, std::pair { backCorners.getTopRight(), backCorners.getBottomRight() },
+                                     std::pair { backCorners.getBottomRight(), backCorners.getBottomLeft() }, std::pair { backCorners.getBottomLeft(), backCorners.getTopLeft() } })
+                g.drawDashedLine ({ from, to }, dashes, 2, 1.2f);
+        }
         g.setColour (Theme::accent.withAlpha (0.07f));
         g.fillRect (corners);
         g.setColour (Theme::accent.withAlpha (boxDrag != 0 ? 0.8f : 0.45f));
         g.drawRect (corners, 1.2f);
         g.setColour (Theme::textFaint);
         g.setFont (Theme::font (10.5f));
-        g.drawText ("Drag a corner to resize the box, or inside it to move it; arrows move it.", gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredLeft, true);
+        g.drawText (player.isSymmetryBoxBackOn() ? "Drag a corner to resize a box, or inside one to move it."
+                                                 : "Drag a corner to resize the box, or inside it to move it; arrows move it.",
+                    gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredLeft, true);
         g.drawText ("Width " + juce::String (juce::roundToInt (box.width * 100.0f)) + "%, height " + juce::String (juce::roundToInt (box.height * 100.0f)) + "%",
                     gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredRight, false);
     }
@@ -1700,6 +1786,12 @@ void CalibrationPanel::refreshSpots()
     symmetryShapeDbSlider.setVisible (symmetry && player.isSymmetryLineOn() && player.getSymmetryCentre() != 2); // when there's a shape and a line to set it against
     symmetryShapeDbSlider.setValue (player.getSymmetryShapeDb(), juce::dontSendNotification);
     symmetryShapeDbSlider.updateText();
+    boxBackButton.setVisible (box);
+    boxBackButton.setToggleState (player.isSymmetryBoxBackOn(), juce::dontSendNotification);
+    backBoxDbSlider.setVisible (box && player.isSymmetryBoxBackOn() && player.getSymmetryCentre() != 2);
+    backBoxDbSlider.setValue (player.getSymmetryBackBoxDb(), juce::dontSendNotification);
+    symmetryLineDbSlider.setVisible (box); // elsewhere, Alt-drag the line to push it back
+    symmetryLineDbSlider.setValue (player.getSymmetryLineDb(), juce::dontSendNotification);
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
     layoutSymmetrySliders();
     radialCountSlider.setValue (player.getRadialCount(), juce::dontSendNotification);
@@ -2158,7 +2250,9 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
     if (isSymmetryMode() && player.getSymmetryGroups() == 4)
     {
         // A corner resizes it from the opposite one; inside moves it
-        const auto box = player.getSymmetryBox();
+        // (the back one's the same, and inside it moves it rather than the front, as it's inside the front)
+        const auto box = player.getSymmetryBox(), back = player.getSymmetryBackBox();
+        const bool hasBack = player.isSymmetryBoxBackOn();
         const int corner = symmetryDotAt (event.position, 14.0f);
         boxDrag = 0;
         if (corner >= 0 && corner < 4)
@@ -2166,11 +2260,23 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
             boxDrag = 1;
             boxFixed = box.dot (3 - corner);
         }
+        else if (hasBack && corner >= 4 && corner < 8)
+        {
+            boxDrag = 3;
+            boxFixed = back.dot (3 - (corner - 4));
+        }
+        else if (hasBack && juce::Rectangle<float> (toPanel (back.dot (0)), toPanel (back.dot (3))).expanded (4.0f).contains (event.position))
+        {
+            boxDrag = 4;
+            boxGrab = toField (event.position) - juce::Point<float> (back.x, back.y);
+        }
         else if (juce::Rectangle<float> (toPanel (box.dot (0)), toPanel (box.dot (3))).expanded (10.0f).contains (event.position))
         {
             boxDrag = 2;
             boxGrab = toField (event.position) - juce::Point<float> (box.x, box.y);
         }
+        if (boxDrag != 0)
+            boxBackKeys = boxDrag >= 3;
         if (boxDrag != 0)
         {
             grabKeyboardFocus();
@@ -2498,6 +2604,14 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
                                                  std::abs (juce::jlimit (0.0f, 1.0f, at.x) - boxFixed.x), std::abs (juce::jlimit (0.0f, 1.0f, at.y) - boxFixed.y));
         else if (boxDrag == 2)
             CalibrationSettings::setSymmetryBox (processor.parameters.state, player, at.x - boxGrab.x, at.y - boxGrab.y, box.width, box.height);
+        else if (boxDrag == 3)
+            CalibrationSettings::setSymmetryBackBox (processor.parameters.state, player, 0.5f * (boxFixed.x + juce::jlimit (0.0f, 1.0f, at.x)), 0.5f * (boxFixed.y + juce::jlimit (0.0f, 1.0f, at.y)),
+                                                     std::abs (juce::jlimit (0.0f, 1.0f, at.x) - boxFixed.x), std::abs (juce::jlimit (0.0f, 1.0f, at.y) - boxFixed.y));
+        else if (boxDrag == 4)
+        {
+            const auto back = player.getSymmetryBackBox();
+            CalibrationSettings::setSymmetryBackBox (processor.parameters.state, player, at.x - boxGrab.x, at.y - boxGrab.y, back.width, back.height);
+        }
         fitBoxLine();
         repaint();
         return;
@@ -2665,14 +2779,18 @@ bool CalibrationPanel::keyPressed (const juce::KeyPress& key)
     {
         // Arrows move the box; with Shift, a small step
         const float step = key.getModifiers().isShiftDown() ? 0.005f : 0.025f;
-        const auto box = player.getSymmetryBox();
+        const bool back = boxBackKeys && player.isSymmetryBoxBackOn(); // or the back one, if it was the last dragged
+        const auto box = back ? player.getSymmetryBackBox() : player.getSymmetryBox();
         float x = box.x, y = box.y;
         if (key.getKeyCode() == juce::KeyPress::rightKey)      x += step;
         else if (key.getKeyCode() == juce::KeyPress::leftKey)  x -= step;
         else if (key.getKeyCode() == juce::KeyPress::upKey)    y += step;
         else if (key.getKeyCode() == juce::KeyPress::downKey)  y -= step;
         else return false;
-        CalibrationSettings::setSymmetryBox (processor.parameters.state, player, x, y, box.width, box.height);
+        if (back)
+            CalibrationSettings::setSymmetryBackBox (processor.parameters.state, player, x, y, box.width, box.height);
+        else
+            CalibrationSettings::setSymmetryBox (processor.parameters.state, player, x, y, box.width, box.height);
         fitBoxLine();
         startPlaying();
         repaint();

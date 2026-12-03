@@ -87,7 +87,11 @@ loads the VST3 to EQ everything the Mac plays.
   start): drag a corner to resize it from the opposite one, drag inside it to move it, or use the arrow keys. The
   corners play, then the line's dot steps across as Line's does (Step, depth and the rest as there); the line follows
   the box, so its own Line, Circle, Across and Mirror buttons are hidden; in their place, a slider sets how loud the
-  corners play next to the line's dot (-30 to +12 dB, double-click for the same level). **Line** (under those, with any of the three)
+  corners play next to the line's dot (-30 to +12 dB, double-click for the same level), and another sets the line's
+  dot's own level the same way. **3D** (under + Centre) adds a second box behind the first, inside it to start: drag
+  its corners and inside it on their own (the arrows move whichever box you dragged last). The front's four play,
+  then the back's, then the line's dot; turning it on makes the front louder than the line (+3 dB) and the back
+  quieter (-6 dB) if they weren't already, each with its own slider. **Line** (under those, with any of the three)
   adds one more dot on the centre line: it plays once a cycle, after the others, then moves a step up or down,
   back and forth between the line's two ends, which you drag along the centre line. **Step** (under the field) is
   how far it moves each cycle: 1% to 25% of the field's height, 5% to start. Beside it, **dB dots** sets how loud the shape's dots (the rectangle's, the pairs', the ring's) play next to

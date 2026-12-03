@@ -3512,6 +3512,27 @@ public:
                 expect (cornerQuiet < cornerLoud * 0.2 && cornerQuiet > cornerLoud * 0.04, "the corners a tenth as loud");
                 const double lineQuiet = loudness (-20.0f, mirrored.getSymmetryCount());
                 expect (lineQuiet > cornerQuiet * 4.0, "the line's dot as loud as ever");
+
+                // And the line's own level: at -20 dB, a tenth as loud as it was
+                mirrored.setSymmetryShapeDb (0.0f);
+                const double lineLoud = loudness (0.0f, mirrored.getSymmetryCount());
+                mirrored.setSymmetryLineDb (-20.0f);
+                const double lineDown = loudness (0.0f, mirrored.getSymmetryCount());
+                mirrored.setSymmetryLineDb (0.0f);
+                expect (lineDown < lineLoud * 0.2 && lineDown > lineLoud * 0.04, "the line a tenth as loud");
+
+                // 3D: the back box's four after the front's, at their own level
+                mirrored.setSymmetryBoxBackOn (true);
+                mirrored.setSymmetryBackBox (0.5f, 0.5f, 0.36f, 0.24f);
+                expectEquals (mirrored.getSymmetryCount(), 8);
+                mirrored.setSymmetryBackBoxDb (0.0f);
+                const double backLoud = loudness (0.0f, 4);
+                mirrored.setSymmetryBackBoxDb (-20.0f);
+                const double backQuiet = loudness (0.0f, 4), frontStill = loudness (0.0f, 0);
+                expect (backQuiet < backLoud * 0.2 && backQuiet > backLoud * 0.04, "the back a tenth as loud");
+                expect (frontStill > backQuiet * 4.0, "the front as it was");
+                mirrored.setSymmetryBoxBackOn (false);
+                mirrored.setSymmetryBackBoxDb (CalibrationPlayer::defaultBackBoxDb);
                 mirrored.setSymmetryShapeDb (0.0f);
                 mirrored.setSymmetryGroups (1);
             }
@@ -3808,6 +3829,47 @@ public:
                         expectWithinAbsoluteError (player.getSymmetryBox().x, resized.x - 0.1f, 0.01f, "moved");
                         expectWithinAbsoluteError (player.symmetryLinePoint (player.getSymmetryLineLow()).x,
                                                    player.getSymmetryBox().x - 0.5f * resized.width * (1.0f - 2.0f * 0.2f), 0.01f, "its line with it");
+
+                        // 3D: a back box inside the front, quieter than the line, the front louder; its corners and inside it its own to drag
+                        juce::TextButton* threeD = nullptr;
+                        for (auto* child : panel.getChildren())
+                            if (auto* button = dynamic_cast<juce::TextButton*> (child); button != nullptr && button->getButtonText() == "3D" && button->isVisible())
+                                threeD = button; // the box's, not the grid's
+                        expect (threeD != nullptr && threeD->isVisible());
+                        if (threeD != nullptr)
+                        {
+                            CalibrationSettings::setSymmetryShapeDb (processor.parameters.state, player, 0.0f);
+                            CalibrationSettings::setSymmetryLineDb (processor.parameters.state, player, 0.0f);
+                            CalibrationSettings::setSymmetryBackBox (processor.parameters.state, player, 0.9f, 0.9f, 0.1f, 0.1f); // outside it: put inside
+                            threeD->onClick();
+                            expect (player.hasSymmetryBackBox());
+                            expectEquals (player.getSymmetryShapeCount(), 8);
+                            const auto front = player.getSymmetryBox(), back = player.getSymmetryBackBox();
+                            expectWithinAbsoluteError (back.width, 0.6f * front.width, 0.001f, "inside the front");
+                            expectWithinAbsoluteError (back.x, front.x, 0.001f);
+                            expect (player.getSymmetryShapeDb() > 0.0f && player.getSymmetryBackBoxDb() < 0.0f, "the front louder than the line, the back quieter");
+                            expect (player.symmetryShapeDot (4) == back.dot (0) && player.symmetryShapeDot (7) == back.dot (3), "the back's four after the front's");
+
+                            const auto backCorner = onField (back.dot (3).x, back.dot (3).y), backOut = onField (back.dot (3).x + 0.05f, back.dot (3).y - 0.05f);
+                            panel.mouseDown (mouse (backCorner, backCorner));
+                            panel.mouseDrag (mouse (backOut, backCorner));
+                            panel.mouseUp (mouse (backOut, backCorner));
+                            expectWithinAbsoluteError (player.getSymmetryBackBox().width, back.width + 0.05f, 0.01f, "the back resized");
+                            expectWithinAbsoluteError (player.getSymmetryBox().width, front.width, 0.0001f, "the front as it was");
+
+                            const auto backNow = player.getSymmetryBackBox();
+                            const auto inBack = onField (backNow.x, backNow.y), movedBack = onField (backNow.x + 0.05f, backNow.y);
+                            panel.mouseDown (mouse (inBack, inBack));
+                            panel.mouseDrag (mouse (movedBack, inBack));
+                            panel.mouseUp (mouse (movedBack, inBack));
+                            expectWithinAbsoluteError (player.getSymmetryBackBox().x, backNow.x + 0.05f, 0.01f, "the back moved");
+                            expectWithinAbsoluteError (player.getSymmetryBox().x, front.x, 0.0001f, "the front where it was");
+                            panel.keyPressed (juce::KeyPress (juce::KeyPress::leftKey));
+                            expectWithinAbsoluteError (player.getSymmetryBackBox().x, backNow.x + 0.025f, 0.01f, "the arrows move the back, the last dragged");
+                            threeD->onClick();
+                            expect (! player.hasSymmetryBackBox());
+                            CalibrationSettings::setSymmetryShapeDb (processor.parameters.state, player, 0.0f);
+                        }
                         CalibrationSettings::setSymmetryGroups (processor.parameters.state, player, 1);
                     }
                 }
@@ -5273,6 +5335,13 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryCentre, 1, nullptr);
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_CIRCLE", {}).isNotEmpty())
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineCircle, true, nullptr);
+        if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_BOX_BACK", {}).isNotEmpty())
+        {
+            processor.parameters.state.setProperty (CalibrationSettings::idBoxBackOn, true, nullptr);
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryShapeDb, 3.0f, nullptr);
+            processor.parameters.state.setProperty (CalibrationSettings::idBackBoxX, 0.55f, nullptr);
+            processor.parameters.state.setProperty (CalibrationSettings::idBackBoxY, 0.55f, nullptr);
+        }
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_MIRROR", {}).isNotEmpty())
         {
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineMirror, true, nullptr);
