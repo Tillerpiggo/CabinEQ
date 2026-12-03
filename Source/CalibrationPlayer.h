@@ -713,6 +713,41 @@ public:
         symmetryLineCircle = circle;
     }
     bool isSymmetryLineCircle() const noexcept { return symmetryLineCircle.load(); }
+
+    /// Or a square wave along the line instead: out to one side, along, across to the other, along, and so on, between
+    /// its ends, so many teeth (each a full wave) and swinging so far either side of it. Its dot visits the corners in
+    /// turn, one a cycle, turning back at either end; Step isn't used.
+    static constexpr int minWaveTeeth = 1, maxWaveTeeth = 8, defaultWaveTeeth = 3;
+    static constexpr float minWaveSwing = 0.01f, maxWaveSwing = 0.4f, defaultWaveSwing = 0.1f;
+    void setSymmetryLineWave (bool wave)
+    {
+        if (wave != symmetryLineWave.load())
+            symmetryLineRestart = true;
+        symmetryLineWave = wave;
+    }
+    bool isSymmetryLineWave() const noexcept { return symmetryLineWave.load(); }
+    void setSymmetryWaveTeeth (int teeth) { waveTeeth = juce::jlimit (minWaveTeeth, maxWaveTeeth, teeth); }
+    int getSymmetryWaveTeeth() const noexcept { return waveTeeth.load(); }
+    void setSymmetryWaveSwing (float swing) { waveSwing = juce::jlimit (minWaveSwing, maxWaveSwing, swing); }
+    float getSymmetryWaveSwing() const noexcept { return waveSwing.load(); }
+    /// The wave's corners, from the line's low end to its high: four a tooth
+    int getSymmetryWaveCornerCount() const noexcept { return 4 * waveTeeth.load(); }
+    /// How far along the line a corner is, 0 at its low end and 1 at its high
+    float symmetryWaveCornerShare (int corner) const noexcept
+    {
+        return (float) ((corner + 1) / 2) / (float) (2 * waveTeeth.load());
+    }
+    /// Where a corner is: on the line that far along, out to one side or the other by the swing
+    juce::Point<float> symmetryWaveCorner (int corner) const noexcept
+    {
+        const float low = symmetryLineLow.load(), high = symmetryLineHigh.load();
+        const auto onLine = symmetryLinePoint (low + (high - low) * symmetryWaveCornerShare (corner));
+        const auto direction = symmetryLineDirection();
+        const float side = ((corner / 2) % 2 == 0 ? 1.0f : -1.0f) * waveSwing.load(); // out one way, then the other
+        return { juce::jlimit (0.0f, 1.0f, onLine.x - direction.y * side), juce::jlimit (0.0f, 1.0f, onLine.y + direction.x * side) };
+    }
+    /// The corner its dot will play at next
+    int getSymmetryWaveCornerNow() const noexcept { return std::min (symmetryWaveShownCorner.load(), getSymmetryWaveCornerCount() - 1); }
     void setSymmetryCircle (float x, float y, float radius)
     {
         circleX = juce::jlimit (0.0f, 1.0f, x);
@@ -754,6 +789,8 @@ public:
     /// The extra dot where it'll play next, on the line or round the circle
     juce::Point<float> getSymmetryExtraDot() const noexcept
     {
+        if (symmetryLineWave.load() && ! symmetryLineCircle.load())
+            return symmetryWaveCorner (getSymmetryWaveCornerNow());
         return symmetryLineCircle.load() ? symmetryCirclePoint (symmetryCircleShownAngle.load()) : symmetryLinePoint (getSymmetryLineY());
     }
     /// Where the line is, side to side (or, across, up and down): the middle to start
@@ -1560,7 +1597,12 @@ private:
                 symmetryLineT = 0.0f;
                 symmetryLineRising = true;
                 symmetryCircleAngle = juce::MathConstants<float>::halfPi; // the circle's from the top
+                symmetryWaveCornerAt = 0;
+                symmetryWaveRising = true;
             }
+            const bool wave = symmetryLineWave.load() && ! symmetryLineCircle.load();
+            const int waveCorners = getSymmetryWaveCornerCount();
+            symmetryWaveCornerAt = std::min (symmetryWaveCornerAt, waveCorners - 1); // if it's had teeth taken away
             const float lowDb = symmetryLineLowDb.load(), highDb = symmetryLineHighDb.load();
             symmetryLineY = low + (high - low) * symmetryLineT; // how far along it it's got, 0 to 1, wherever its ends are now
             // A new cycle: back to an earlier dot, or with just one dot a cycle, any dot after the first
@@ -1570,9 +1612,12 @@ private:
                 burst = {};
                 burst.position = getSymmetryCount();
                 const bool circle = symmetryLineCircle.load();
-                const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle) : symmetryLinePoint (symmetryLineY);
+                const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle)
+                                 : wave ? symmetryWaveCorner (symmetryWaveCornerAt) : symmetryLinePoint (symmetryLineY);
+                const float waveShare = symmetryWaveCornerShare (symmetryWaveCornerAt);
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0,
-                               (circle ? depthDbPerField * symmetryCircleDepth (symmetryCircleAngle) : lowDb + (highDb - lowDb) * symmetryLineT) // nearer is louder
+                               (circle ? depthDbPerField * symmetryCircleDepth (symmetryCircleAngle)
+                                       : lowDb + (highDb - lowDb) * (wave ? waveShare : symmetryLineT)) // nearer is louder
                                    + symmetryLineDb.load());
                 currentPosition = burst.position;
                 if (symmetryLineMirror.load())
@@ -1596,9 +1641,19 @@ private:
                 if (next < 0.0f) { next = std::min (1.0f, -next); symmetryLineRising = true; }
                 symmetryLineT = next;
                 symmetryLineY = low + (high - low) * symmetryLineT;
+
+                // The wave's next corner, turning back at either end
+                if (waveCorners > 1)
+                {
+                    int corner = symmetryWaveCornerAt + (symmetryWaveRising ? 1 : -1);
+                    if (corner >= waveCorners) { corner = waveCorners - 2; symmetryWaveRising = false; }
+                    if (corner < 0) { corner = 1; symmetryWaveRising = true; }
+                    symmetryWaveCornerAt = corner;
+                }
             }
+            symmetryWaveShownCorner = symmetryWaveCornerAt;
             symmetryLineShownT = symmetryLineT;
-            symmetryLineShownDb = lowDb + (highDb - lowDb) * symmetryLineT;
+            symmetryLineShownDb = lowDb + (highDb - lowDb) * (wave ? symmetryWaveCornerShare (symmetryWaveCornerAt) : symmetryLineT);
             symmetryCircleShownAngle = symmetryCircleAngle;
             lastSymmetryPosition = pendingAfterLine.has_value() ? -1 : burst.position;
         }
@@ -2059,6 +2114,11 @@ private:
     std::atomic<float> symmetryLineLow { 0.1f }, symmetryLineHigh { 0.9f }, symmetryLineStep { defaultLineStepShare }, symmetryLineShownT { 0.0f };
     float symmetryLineY = 0.1f;        // audio thread
     float symmetryLineT = 0.0f;        // audio thread: how far along the line, 0 at its low end and 1 at its high
+    int symmetryWaveCornerAt = 0;      // audio thread: the wave's corner it'll play next
+    bool symmetryWaveRising = true;    // audio thread
+    std::atomic<bool> symmetryLineWave { false };
+    std::atomic<int> waveTeeth { defaultWaveTeeth }, symmetryWaveShownCorner { 0 };
+    std::atomic<float> waveSwing { defaultWaveSwing };
     std::atomic<float> symmetryLineShownDb { 0.0f };
     bool symmetryLineRising = true;    // audio thread
     int lastSymmetryPosition = -1;     // audio thread

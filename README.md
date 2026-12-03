@@ -96,7 +96,11 @@ loads the VST3 to EQ everything the Mac plays.
   back and forth between the line's two ends, which you drag along the centre line. **Step** (under the field) is
   how far it moves each cycle: 1% to 25% of the field's height, 5% to start. Beside it, **dB dots** sets how loud the shape's dots (the rectangle's, the pairs', the ring's) play next to
   the line's dot and the centre, the same way. **dB line**, beside it, sets the line's dot's own level, -30 to +12 dB (double-click
-  for 0 dB), on top of any depth from Alt-dragging; in Box it's under the corners' level. **Across** (under Line) puts the line on
+  for 0 dB), on top of any depth from Alt-dragging; in Box it's under the corners' level. **Straight / Circle / Wave** (under Line) picks the line's shape, going round
+  each in turn. **Wave** is a square wave along the line between its ends: out to one side, along, across to the other,
+  and so on. Its dot plays at the next corner each cycle, back and forth, so Step isn't used. **Teeth** (1 to 8, each a
+  full wave, 3 to start) and **Swing** (how far out either side, 1% to 40% of the field, 10% to start) are under the
+  field. The line's ends, tilt, depth, Across and Mirror all work as for the straight line. **Across** (under Line) puts the line on
   the horizontal centre line instead, its dot going left and right, by the same share of the width. Drag the line
   itself to move it anywhere, its length kept. Drag an end to put it anywhere, the other end staying put, so the line
   lengthens, shortens or turns about it (snapping gently to upright or level); the dot goes between the two.

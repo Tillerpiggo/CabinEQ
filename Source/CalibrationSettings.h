@@ -58,7 +58,9 @@ namespace CalibrationSettings
                                   idSymmetryShapeDb { "calibrationSymmetryShapeDb" }, idSymmetryLineDb { "calibrationSymmetryLineDb" },
                                   idBoxBackOn { "calibrationSymmetryBoxBackOn" }, idBackBoxX { "calibrationSymmetryBackBoxX" },
                                   idBackBoxY { "calibrationSymmetryBackBoxY" }, idBackBoxWidth { "calibrationSymmetryBackBoxWidth" },
-                                  idBackBoxHeight { "calibrationSymmetryBackBoxHeight" }, idBackBoxDb { "calibrationSymmetryBackBoxDb" };
+                                  idBackBoxHeight { "calibrationSymmetryBackBoxHeight" }, idBackBoxDb { "calibrationSymmetryBackBoxDb" },
+                                  idSymmetryLineWave { "calibrationSymmetryLineWave" }, idWaveTeeth { "calibrationSymmetryWaveTeeth" },
+                                  idWaveSwing { "calibrationSymmetryWaveSwing" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -382,6 +384,19 @@ namespace CalibrationSettings
         state.setProperty (idBackBoxDb, player.getSymmetryBackBoxDb(), nullptr);
     }
 
+    inline void setSymmetryLineWave (juce::ValueTree state, CalibrationPlayer& player, bool wave)
+    {
+        player.setSymmetryLineWave (wave);
+        state.setProperty (idSymmetryLineWave, wave, nullptr);
+    }
+    inline void setSymmetryWave (juce::ValueTree state, CalibrationPlayer& player, int teeth, float swing)
+    {
+        player.setSymmetryWaveTeeth (teeth);
+        player.setSymmetryWaveSwing (swing);
+        state.setProperty (idWaveTeeth, player.getSymmetryWaveTeeth(), nullptr);
+        state.setProperty (idWaveSwing, player.getSymmetryWaveSwing(), nullptr);
+    }
+
     /// Hands everything in the state to the player
     inline void apply (const juce::ValueTree& state, CalibrationPlayer& player)
     {
@@ -425,6 +440,9 @@ namespace CalibrationSettings
         player.setSymmetryLineOffset (state.getProperty (idSymmetryLineOffset, 0.5f));
         player.setSymmetryLineTilt (state.getProperty (idSymmetryLineTilt, 0.0f));
         player.setSymmetryLineCircle (state.getProperty (idSymmetryLineCircle, false));
+        player.setSymmetryLineWave (state.getProperty (idSymmetryLineWave, false));
+        player.setSymmetryWaveTeeth (state.getProperty (idWaveTeeth, CalibrationPlayer::defaultWaveTeeth));
+        player.setSymmetryWaveSwing (state.getProperty (idWaveSwing, CalibrationPlayer::defaultWaveSwing));
         player.setSymmetryCircle (state.getProperty (idCircleX, 0.5f), state.getProperty (idCircleY, 0.5f), state.getProperty (idCircleRadius, 0.25f));
         player.setRadial (state.getProperty (idRadialCount, CalibrationPlayer::defaultRadialCount), state.getProperty (idRadialRadius, CalibrationPlayer::defaultRadialRadius),
                           state.getProperty (idRadialAngle, CalibrationPlayer::defaultRadialAngle));

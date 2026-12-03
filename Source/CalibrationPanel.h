@@ -188,6 +188,8 @@ private:
     juce::TextButton symmetryLineButton { "Line" }; // one more dot on the centre line, a step further each cycle
     juce::TextButton symmetryLineAcrossButton { "Across" }; // on the horizontal centre line instead, going left and right
     juce::TextButton symmetryLineCircleButton { "Circle" }; // or round a circle instead of along a line
+    juce::TextButton symmetryLineWaveButton { "Wave" };     // or a square wave along it, its corners in turn
+    juce::Slider waveTeethSlider, waveSwingSlider;          // how many teeth the wave has, and how far it swings
     juce::TextButton symmetryCentreButton { "Outside" };    // the shape's dots, with its centre too, or just its centre
     juce::TextButton symmetryMirrorButton { "Mirror" };     // a second line (or circle), mirrored across the middle
     juce::Point<float> circleGrab;                          // from the circle's centre to the mouse, moving it

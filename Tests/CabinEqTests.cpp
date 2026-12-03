@@ -3485,6 +3485,44 @@ public:
             }
             mirrored.setSymmetryLineLevels (0.0f, 0.0f);
 
+            // A square wave along it instead: its corners in turn, out one side then the other, back and forth
+            {
+                mirrored.setSymmetryLineOn (false);
+                mirrored.setSymmetryLineAcross (false);
+                mirrored.setSymmetryLineTilt (0.0f);
+                mirrored.setSymmetryLineOffset (0.5f);
+                mirrored.setSymmetryLineRange (0.2f, 0.8f);
+                mirrored.setSymmetryLineWave (true);
+                mirrored.setSymmetryWaveTeeth (1);
+                mirrored.setSymmetryWaveSwing (0.1f);
+                mirrored.setSymmetryLineOn (true);
+                expectEquals (mirrored.getSymmetryWaveCornerCount(), 4);
+                // Upright, so along is up and out is to the left (anticlockwise from up), then the right
+                expect (mirrored.symmetryWaveCorner (0).getDistanceFrom ({ 0.4f, 0.2f }) < 0.001f, "the first out one side at the low end");
+                expect (mirrored.symmetryWaveCorner (1).getDistanceFrom ({ 0.4f, 0.5f }) < 0.001f, "along to the middle");
+                expect (mirrored.symmetryWaveCorner (2).getDistanceFrom ({ 0.6f, 0.5f }) < 0.001f, "across to the other side");
+                expect (mirrored.symmetryWaveCorner (3).getDistanceFrom ({ 0.6f, 0.8f }) < 0.001f, "along to the high end");
+                std::vector<juce::Point<float>> played;
+                for (int burst = 0; burst < 60 && played.size() < 6; ++burst)
+                {
+                    juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                    buffer.clear();
+                    mirrored.process (buffer);
+                    if (mirrored.getCurrentPosition() == mirrored.getSymmetryCount())
+                        played.push_back (mirrored.getSymmetryExtraDot()); // where it'll play next
+                }
+                expect (played.size() == 6);
+                if (played.size() == 6)
+                {
+                    // Having played one corner, it's at the next: up the wave, then back down it
+                    const int expected[] = { 1, 2, 3, 2, 1, 0 };
+                    for (int i = 0; i < 6; ++i)
+                        expect (played[(size_t) i].getDistanceFrom (mirrored.symmetryWaveCorner (expected[i])) < 0.001f, "corner " + juce::String (i));
+                }
+                mirrored.setSymmetryLineWave (false);
+                mirrored.setSymmetryLineRange (0.3f, 0.7f);
+            }
+
             // The shape's dots quieter than the line: the box's first corner at -20 dB is a tenth as loud, the line's dot as it was
             {
                 mirrored.setSymmetryGroups (4);
@@ -5351,6 +5389,8 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryGroups, groups, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineOn, true, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryCentre, 1, nullptr);
+        if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_WAVE", {}).isNotEmpty())
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineWave, true, nullptr);
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_CIRCLE", {}).isNotEmpty())
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineCircle, true, nullptr);
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_BOX_BACK", {}).isNotEmpty())

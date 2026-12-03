@@ -568,17 +568,65 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryLineAcrossButton);
-    symmetryLineCircleButton.setTooltip ("A circle instead of the line: its dot goes clockwise round it, Step a share of a full turn each cycle. "
-                                         "Drag its centre to move it and its edge to resize it.");
+    symmetryLineCircleButton.setTooltip ("The line's shape: straight; a circle, its dot going clockwise round it, Step a share of a full turn each cycle; "
+                                         "or a square wave, its dot at the next corner each cycle, back and forth (Teeth and Swing under the field). "
+                                         "Drag the circle's centre to move it and its edge to resize it.");
     symmetryLineCircleButton.setClickingTogglesState (false);
     symmetryLineCircleButton.onClick = [this]
     {
-        CalibrationSettings::setSymmetryLineCircle (processor.parameters.state, player, ! player.isSymmetryLineCircle());
+        // Straight, then a circle, then a square wave, then straight again
+        auto& state = processor.parameters.state;
+        const bool circle = player.isSymmetryLineCircle(), wave = player.isSymmetryLineWave() && ! circle;
+        CalibrationSettings::setSymmetryLineCircle (state, player, ! circle && ! wave);
+        CalibrationSettings::setSymmetryLineWave (state, player, circle);
         symmetryLineStepSlider.updateText();
         refreshSpots();
         repaint();
     };
     addChildComponent (symmetryLineCircleButton);
+    symmetryLineWaveButton.setTooltip ("A square wave along the line instead: out to one side, along, across to the other, and so on between its ends. "
+                                       "Its dot plays at the next corner each cycle, back and forth. Teeth and Swing (under the field) shape it.");
+    symmetryLineWaveButton.setClickingTogglesState (false);
+    symmetryLineWaveButton.onClick = [this]
+    {
+        CalibrationSettings::setSymmetryLineWave (processor.parameters.state, player, ! player.isSymmetryLineWave());
+        if (player.isSymmetryLineWave())
+            CalibrationSettings::setSymmetryLineCircle (processor.parameters.state, player, false);
+        symmetryLineStepSlider.updateText();
+        refreshSpots();
+        repaint();
+    };
+    addChildComponent (symmetryLineWaveButton);
+    for (auto* slider : { &waveTeethSlider, &waveSwingSlider })
+    {
+        slider->setSliderStyle (juce::Slider::LinearHorizontal);
+        slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 20);
+        addChildComponent (*slider);
+    }
+    waveTeethSlider.setRange (CalibrationPlayer::minWaveTeeth, CalibrationPlayer::maxWaveTeeth, 1.0);
+    waveTeethSlider.setValue (player.getSymmetryWaveTeeth(), juce::dontSendNotification);
+    waveTeethSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultWaveTeeth);
+    waveTeethSlider.textFromValueFunction = [] (double v) { return juce::String ((int) v) + ((int) v == 1 ? " tooth" : " teeth"); };
+    waveTeethSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getIntValue(); };
+    waveTeethSlider.updateText();
+    waveTeethSlider.setTooltip ("How many teeth the wave has between the line's ends, each a full wave, four corners. Double-click for 3.");
+    waveTeethSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setSymmetryWave (processor.parameters.state, player, (int) waveTeethSlider.getValue(), player.getSymmetryWaveSwing());
+        repaint();
+    };
+    waveSwingSlider.setRange (CalibrationPlayer::minWaveSwing * 100.0, CalibrationPlayer::maxWaveSwing * 100.0, 0.5);
+    waveSwingSlider.setValue (player.getSymmetryWaveSwing() * 100.0, juce::dontSendNotification);
+    waveSwingSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultWaveSwing * 100.0);
+    waveSwingSlider.textFromValueFunction = [] (double v) { return juce::String (v, std::abs (v - std::round (v)) < 0.01 ? 0 : 1) + "% swing"; };
+    waveSwingSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
+    waveSwingSlider.updateText();
+    waveSwingSlider.setTooltip ("How far the wave goes out either side of the line, as a share of the field. Double-click for 10%.");
+    waveSwingSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setSymmetryWave (processor.parameters.state, player, player.getSymmetryWaveTeeth(), (float) waveSwingSlider.getValue() / 100.0f);
+        repaint();
+    };
     symmetryCentreButton.setTooltip ("Which dots play: the shape's outside ones, those and its centre too (+ Centre), or just its centre. "
                                      "With two groups, each group's centre.");
     symmetryCentreButton.setClickingTogglesState (false);
@@ -1068,8 +1116,9 @@ void CalibrationPanel::paintField (juce::Graphics& g, const juce::String& hint)
         }
         g.setFont (Theme::font (10.5f));
     }
-    if (lineSweepSlider.isVisible() || lineStepsSlider.isVisible() || squarePathSpeedSlider.isVisible() || radialCountSlider.isVisible() || symmetryLineStepSlider.isVisible())
-        g.drawText (boxPaddingSlider.isVisible() ? "Box" : radialCountSlider.isVisible() ? "Radial" : symmetryLineStepSlider.isVisible() ? "Line" : squarePathSpeedSlider.isVisible() ? "Travel" : lineStepsSlider.isVisible() ? "Positions" : "Sweep", columnsCaption, juce::Justification::centredRight); // its slider's where the columns are
+    if (lineSweepSlider.isVisible() || lineStepsSlider.isVisible() || squarePathSpeedSlider.isVisible() || radialCountSlider.isVisible() || symmetryLineStepSlider.isVisible()
+        || waveTeethSlider.isVisible())
+        g.drawText (boxPaddingSlider.isVisible() ? "Box" : radialCountSlider.isVisible() ? "Radial" : waveTeethSlider.isVisible() ? "Wave" : symmetryLineStepSlider.isVisible() ? "Line" : squarePathSpeedSlider.isVisible() ? "Travel" : lineStepsSlider.isVisible() ? "Positions" : "Sweep", columnsCaption, juce::Justification::centredRight); // its slider's where the columns are
     else if (hint.isNotEmpty())
         g.drawText (hint, gridArea.getX(), gridArea.getBottom() + 22, gridArea.getWidth(), 28, juce::Justification::centredLeft, true);
 
@@ -1159,7 +1208,7 @@ void CalibrationPanel::layoutSymmetrySliders()
     }
     auto strip = symmetryBottom;
     juce::Array<juce::Slider*> shown;
-    for (auto* slider : { &radialCountSlider, &boxPaddingSlider, &symmetryLineStepSlider, &symmetryShapeDbSlider, &symmetryLineDbSlider })
+    for (auto* slider : { &radialCountSlider, &boxPaddingSlider, &symmetryLineStepSlider, &waveTeethSlider, &waveSwingSlider, &symmetryShapeDbSlider, &symmetryLineDbSlider })
     {
         if ((slider == &symmetryShapeDbSlider || slider == &symmetryLineDbSlider) && box)
             continue;
@@ -1173,15 +1222,17 @@ void CalibrationPanel::layoutSymmetrySliders()
         const int left = strip.getX() + width * i / shown.size(), right = strip.getX() + width * (i + 1) / shown.size();
         shown[i]->setBounds (juce::Rectangle<int> (left, strip.getY(), right - left, strip.getHeight()).withTrimmedRight (i + 1 < shown.size() ? 8 : 0));
     }
-    const bool crowded = shown.size() >= 3;
+    const bool crowded = shown.size() >= 3, packed = shown.size() >= 4; // the text shorter, then its box narrower too
     if (! box)
         for (auto* slider : { &symmetryShapeDbSlider, &symmetryLineDbSlider })
-            slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, crowded ? 62 : 80, 20);
+            slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, packed ? 56 : crowded ? 62 : 80, 20);
+    symmetryLineStepSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, packed ? 56 : crowded ? 62 : 96, 20);
+    radialCountSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, packed ? 42 : crowded ? 48 : 70, 20);
+    waveTeethSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, packed ? 44 : crowded ? 52 : 70, 20);
+    waveSwingSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, packed ? 56 : crowded ? 62 : 80, 20);
     if (crowded != symmetryRowCrowded)
     {
         symmetryRowCrowded = crowded;
-        symmetryLineStepSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, crowded ? 62 : 96, 20);
-        radialCountSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, crowded ? 48 : 70, 20);
         symmetryLineStepSlider.updateText();
     }
 }
@@ -1196,6 +1247,7 @@ void CalibrationPanel::fitBoxLine()
     const float inset = box.width * player.getSymmetryBoxPadding();
     CalibrationSettings::setSymmetryLineAcross (state, player, true);
     CalibrationSettings::setSymmetryLineCircle (state, player, false);
+    CalibrationSettings::setSymmetryLineWave (state, player, false);
     CalibrationSettings::setSymmetryLineMirror (state, player, false);
     CalibrationSettings::setSymmetryLineTilt (state, player, 0.0f);
     CalibrationSettings::setSymmetryLineOffset (state, player, box.y);
@@ -1402,14 +1454,41 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         const auto low = toPanel (player.symmetryLinePoint (player.getSymmetryLineLow())), high = toPanel (player.symmetryLinePoint (player.getSymmetryLineHigh()));
         const bool across = player.isSymmetryLineAcross();
         const bool lineHot = symmetryLineDrag == 3 || symmetryLineEndAt (getMouseXYRelative().toFloat()) == 3;
-        g.setColour (Theme::accentBright.withAlpha (lineHot ? 0.85f : 0.55f));
-        g.drawLine ({ low, high }, lineHot ? 3.5f : 2.5f);
-        if (player.isSymmetryLineMirror())
+        const float mirrorAbout = toPanel ({ 0.5f, 0.5f }).x;
+        if (player.isSymmetryLineWave())
         {
-            // Its mirror image, fainter: it follows, it isn't dragged
-            const float middle = toPanel ({ 0.5f, 0.5f }).x;
-            g.setColour (Theme::accentBright.withAlpha (0.3f));
-            g.drawLine ({ { 2.0f * middle - low.x, low.y }, { 2.0f * middle - high.x, high.y } }, 2.0f);
+            // The straight line faintly, to drag, and the wave along it, its corners marked; mirrored, its twin
+            g.setColour (Theme::accentBright.withAlpha (lineHot ? 0.45f : 0.2f));
+            g.drawLine ({ low, high }, lineHot ? 2.0f : 1.2f);
+            for (int side = 0; side < (player.isSymmetryLineMirror() ? 2 : 1); ++side)
+            {
+                juce::Path wavePath;
+                for (int corner = 0; corner < player.getSymmetryWaveCornerCount(); ++corner)
+                {
+                    auto at = toPanel (player.symmetryWaveCorner (corner));
+                    if (side == 1)
+                        at.x = 2.0f * mirrorAbout - at.x;
+                    if (corner == 0)
+                        wavePath.startNewSubPath (at);
+                    else
+                        wavePath.lineTo (at);
+                    g.setColour (Theme::accentBright.withAlpha (side == 0 ? 0.5f : 0.25f));
+                    g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (at));
+                }
+                g.setColour (Theme::accentBright.withAlpha (side == 0 ? (lineHot ? 0.85f : 0.6f) : 0.3f));
+                g.strokePath (wavePath, juce::PathStrokeType (side == 0 ? 2.2f : 1.8f));
+            }
+        }
+        else
+        {
+            g.setColour (Theme::accentBright.withAlpha (lineHot ? 0.85f : 0.55f));
+            g.drawLine ({ low, high }, lineHot ? 3.5f : 2.5f);
+            if (player.isSymmetryLineMirror())
+            {
+                // Its mirror image, fainter: it follows, it isn't dragged
+                g.setColour (Theme::accentBright.withAlpha (0.3f));
+                g.drawLine ({ { 2.0f * mirrorAbout - low.x, low.y }, { 2.0f * mirrorAbout - high.x, high.y } }, 2.0f);
+            }
         }
         for (auto [end, which] : { std::pair { low, 1 }, std::pair { high, 2 } })
         {
@@ -1788,10 +1867,18 @@ void CalibrationPanel::refreshSpots()
     symmetryMirrorButton.setVisible (symmetry && ! box && player.isSymmetryLineOn());
     symmetryMirrorButton.setToggleState (player.isSymmetryLineMirror(), juce::dontSendNotification);
     symmetryLineCircleButton.setVisible (symmetry && ! box && player.isSymmetryLineOn());
-    symmetryLineCircleButton.setToggleState (player.isSymmetryLineCircle(), juce::dontSendNotification);
+    symmetryLineCircleButton.setToggleState (player.isSymmetryLineCircle() || player.isSymmetryLineWave(), juce::dontSendNotification);
+    symmetryLineCircleButton.setButtonText (player.isSymmetryLineCircle() ? "Circle" : player.isSymmetryLineWave() ? "Wave" : "Straight");
+    symmetryLineWaveButton.setVisible (false); // the shape button goes round to it
+    symmetryLineWaveButton.setToggleState (player.isSymmetryLineWave(), juce::dontSendNotification);
+    const bool wave = symmetry && ! box && player.isSymmetryLineOn() && player.isSymmetryLineWave() && ! player.isSymmetryLineCircle();
+    waveTeethSlider.setVisible (wave);
+    waveTeethSlider.setValue (player.getSymmetryWaveTeeth(), juce::dontSendNotification);
+    waveSwingSlider.setVisible (wave);
+    waveSwingSlider.setValue (player.getSymmetryWaveSwing() * 100.0, juce::dontSendNotification);
     symmetryLineStepSlider.updateText();
     symmetryLineAcrossButton.setToggleState (player.isSymmetryLineAcross(), juce::dontSendNotification);
-    symmetryLineStepSlider.setVisible (symmetry && player.isSymmetryLineOn());
+    symmetryLineStepSlider.setVisible (symmetry && player.isSymmetryLineOn() && ! wave); // the wave goes corner to corner
     symmetryShapeDbSlider.setVisible (symmetry && player.isSymmetryLineOn() && player.getSymmetryCentre() != 2); // when there's a shape and a line to set it against
     symmetryShapeDbSlider.setValue (player.getSymmetryShapeDb(), juce::dontSendNotification);
     symmetryShapeDbSlider.updateText();
