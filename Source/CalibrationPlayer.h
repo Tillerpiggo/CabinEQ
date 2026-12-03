@@ -541,7 +541,7 @@ public:
 
     /// Or two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played in
     /// mirrored pairs (a dot, then its twin). Its centre stays on the left half; it can be as wide as the field.
-    void setSymmetryGroups (int groups) { symmetryGroups = juce::jlimit (1, 5, groups); } // 3: radial, 4: a box, 5: just the line's rectangle
+    void setSymmetryGroups (int groups) { symmetryGroups = juce::jlimit (1, 6, groups); } // 3: radial, 4: a box, 5: just the line's rectangle, 6: just the line
 
     /// The box: four corners anywhere, as wide and tall as you like, with a level line through its middle, inside it by its padding
     static constexpr float defaultBoxPadding = 0.2f, maxBoxPadding = 0.45f;
@@ -599,7 +599,12 @@ public:
     /// The left group
     Square getSymmetryPairSquare() const noexcept { return { 2, pairX.load(), pairY.load(), pairWidth.load(), pairHeight.load() }; }
     /// The dots that make the shape: with one group, its four; with two, eight; radial, as many as it has
-    int getSymmetryShapeCount() const noexcept { return symmetryGroups.load() == 3 ? radialCount.load() : symmetryGroups.load() == 2 || hasSymmetryBackBox() ? 8 : 4; }
+    int getSymmetryShapeCount() const noexcept
+    {
+        if (symmetryGroups.load() == 6)
+            return 2; // just the line: its two ends
+        return symmetryGroups.load() == 3 ? radialCount.load() : symmetryGroups.load() == 2 || hasSymmetryBackBox() ? 8 : 4;
+    }
     /// Its centre dots, played as well (1) or instead (2): one in the middle, or with two groups, each group's middle
     void setSymmetryCentre (int mode) { symmetryCentre = juce::jlimit (0, 2, mode); }
     int getSymmetryCentre() const noexcept { return symmetryCentre.load(); }
@@ -608,6 +613,8 @@ public:
     {
         if (symmetryGroups.load() == 4)
             return { boxX.load(), boxY.load() }; // the box's middle
+        if (symmetryGroups.load() == 6)
+            return symmetryLinePoint (0.5f * (symmetryLineLow.load() + symmetryLineHigh.load())); // the line's middle
         if (symmetryGroups.load() != 2) // the middle, or with the circle on, the circle's
         {
             if (symmetryLineOn.load() && hasSymmetryLineRect())
@@ -862,6 +869,8 @@ public:
             return position >= 4 ? getSymmetryBackBox().dot (position - 4) : getSymmetryBox().dot (position); // the front's four, then the back's
         if (symmetryGroups.load() == 5)
             return getSymmetryRect().dot (position); // just the rectangle: its corners are the shape
+        if (symmetryGroups.load() == 6)
+            return symmetryLinePoint (position == 0 ? symmetryLineLow.load() : symmetryLineHigh.load()); // just the line: its ends
         if (symmetryGroups.load() != 2)
             return getSymmetrySquare().dot (position);
         const auto left = getSymmetryPairSquare().dot (position / 2);
@@ -1767,6 +1776,8 @@ private:
             return { 1, 1 }; // just the point, wherever it is
         if (modeNow == Mode::grid && holding && gridCellsOn.load())
             return { 2 * numRows.load() * getGridLayers(), 2 * numColumns.load() }; // the field's real rows of dots, as each needs its own band
+        if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 6 && symmetryCentre.load() == 0)
+            return holding ? std::pair { 2, 1 } : std::pair { 1, 2 }; // the line's two ends
         if (modeNow == Mode::square && symmetryOn.load() && symmetryCentre.load() != 0)
             return holding ? std::pair { getSymmetryCount(), 1 } : std::pair { 1, getSymmetryCount() }; // round in one go; held, each its own band
         if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 2)
@@ -1842,7 +1853,11 @@ private:
             }
             // The shape's dots, louder or quieter than the line and the centre
             if (symmetryOn.load() && (symmetryCentre.load() == 0 || position < getSymmetryCentreStart()))
+            {
                 burst.levelDb += hasSymmetryBackBox() && position >= 4 ? backBoxDb.load() : symmetryShapeDb.load();
+                if (symmetryGroups.load() == 6) // just the line: each end as far forward or back as it's set
+                    burst.levelDb += position == 0 ? symmetryLineLowDb.load() : symmetryLineHighDb.load();
+            }
         }
         else
         {

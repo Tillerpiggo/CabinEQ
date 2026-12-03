@@ -84,7 +84,9 @@ loads the VST3 to EQ everything the Mac plays.
   and the ring turns and grows or shrinks to keep it under the mouse, or use the arrow keys (left and right turn it, up
   and down resize it). They play round the circle in turn, clockwise. **Square** (first, above 1 group) is just the line's rectangle on its own, with no other four dots: its corners
   play, then its dot a step further round its edge, as Square under Line does; drag inside it to move it, a corner to
-  resize it. **Box** is four corners anywhere, with a level
+  resize it. **Line only** (under it) is just the line: its two ends play, then its dot a step further along it,
+  back and forth, as Line's does. Drag an end to move it, the line to move all of it (Shift to tilt it), and Alt-drag
+  an end up or down to set how loud it is; both the end and the dot passing it play at that level. **Box** is four corners anywhere, with a level
   line through its middle that stops inside its sides by **Padding** (under the field, 20% of its width each side to
   start): drag a corner to resize it from the opposite one, drag inside it to move it, or use the arrow keys. The
   corners play, then the line's dot steps across as Line's does (Step, depth and the rest as there); the line follows
