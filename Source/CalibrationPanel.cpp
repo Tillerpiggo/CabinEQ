@@ -574,11 +574,12 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     symmetryLineCircleButton.setClickingTogglesState (false);
     symmetryLineCircleButton.onClick = [this]
     {
-        // Straight, then a circle, then a square wave, then straight again
+        // Straight, then a circle, a square wave, a rectangle, then straight again
         auto& state = processor.parameters.state;
-        const bool circle = player.isSymmetryLineCircle(), wave = player.isSymmetryLineWave() && ! circle;
-        CalibrationSettings::setSymmetryLineCircle (state, player, ! circle && ! wave);
-        CalibrationSettings::setSymmetryLineWave (state, player, circle);
+        const int shape = player.isSymmetryLineCircle() ? 1 : player.isSymmetryLineWave() ? 2 : player.isSymmetryLineRect() ? 3 : 0, next = (shape + 1) % 4;
+        CalibrationSettings::setSymmetryLineCircle (state, player, next == 1);
+        CalibrationSettings::setSymmetryLineWave (state, player, next == 2);
+        CalibrationSettings::setSymmetryLineRect (state, player, next == 3);
         symmetryLineStepSlider.updateText();
         refreshSpots();
         repaint();
@@ -647,6 +648,14 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         CalibrationSettings::setSymmetryLineMirror (state, player, mirror);
         if (mirror && ! player.isSymmetryLineAcross() && ! player.isSymmetryLineCircle() && std::abs (player.getSymmetryLineOffset() - 0.5f) < 0.02f)
             CalibrationSettings::setSymmetryLineOffset (state, player, 0.3f); // so the two aren't one on the other
+        if (mirror && player.hasSymmetryLineRect() && player.getSymmetryRect().x - 0.5f * player.getSymmetryRect().width < 0.5f
+            && player.getSymmetryRect().x + 0.5f * player.getSymmetryRect().width > 0.5f)
+        {
+            // Off the middle, so it and its twin don't overlap
+            const auto rect = player.getSymmetryRect();
+            const float width = std::min (rect.width, 0.3f);
+            CalibrationSettings::setSymmetryRect (state, player, 0.45f - 0.5f * width, rect.y, width, rect.height);
+        }
         if (mirror && player.isSymmetryLineCircle() && std::abs (player.getSymmetryCircleCentre().x - 0.5f) < 0.02f)
             CalibrationSettings::setSymmetryCircle (state, player, 0.3f, player.getSymmetryCircleCentre().y, std::min (player.getSymmetryCircleRadius(), 0.18f));
         refreshSpots();
@@ -661,8 +670,8 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     symmetryLineStepSlider.textFromValueFunction = [this] (double v)
     {
         if (symmetryRowCrowded) // sharing the row with the levels: as short as it'll go
-            return juce::String (v, v < 10.0 ? 1 : 0) + (player.isSymmetryLineCircle() ? "% turn" : "% step");
-        return juce::String (v, v < 10.0 ? 1 : 0) + (player.isSymmetryLineCircle() ? "% of a turn" : "% a cycle");
+            return juce::String (v, v < 10.0 ? 1 : 0) + (player.isSymmetryLineCircle() ? "% turn" : player.hasSymmetryLineRect() ? "% round" : "% step");
+        return juce::String (v, v < 10.0 ? 1 : 0) + (player.isSymmetryLineCircle() ? "% of a turn" : player.hasSymmetryLineRect() ? "% of the way round" : "% a cycle");
     };
     symmetryLineStepSlider.updateText();
     symmetryLineStepSlider.setTooltip ("How far the line's dot moves each cycle, as a share of the field's height (or width, across). Double-click for 5%.");
@@ -1248,6 +1257,7 @@ void CalibrationPanel::fitBoxLine()
     CalibrationSettings::setSymmetryLineAcross (state, player, true);
     CalibrationSettings::setSymmetryLineCircle (state, player, false);
     CalibrationSettings::setSymmetryLineWave (state, player, false);
+    CalibrationSettings::setSymmetryLineRect (state, player, false);
     CalibrationSettings::setSymmetryLineMirror (state, player, false);
     CalibrationSettings::setSymmetryLineTilt (state, player, 0.0f);
     CalibrationSettings::setSymmetryLineOffset (state, player, box.y);
@@ -1292,6 +1302,15 @@ int CalibrationPanel::symmetryLineEndAt (juce::Point<float> onPanel) const
         if (std::abs (out - 1.0f) * std::min (across, up) <= 7.0f)
             return 6;
         return out < 1.0f ? 5 : 0; // anywhere inside it moves it too
+    }
+    if (player.hasSymmetryLineRect())
+    {
+        // A corner (12) resizes it from the opposite one; inside it (11) moves it
+        const auto rect = player.getSymmetryRect();
+        for (int corner = 0; corner < 4; ++corner)
+            if (onPanel.getDistanceFrom (toPanel (rect.dot (corner))) <= 10.0f)
+                return 12;
+        return juce::Rectangle<float> (toPanel (rect.dot (0)), toPanel (rect.dot (3))).expanded (6.0f).contains (onPanel) ? 11 : 0;
     }
     if (onPanel.getDistanceFrom (toPanel (player.symmetryLinePoint (player.getSymmetryLineHigh()))) <= 10.0f)
         return 2;
@@ -1411,7 +1430,40 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
                 gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredRight, false);
     }
 
-    if (player.isSymmetryLineOn() && player.isSymmetryLineCircle())
+    if (player.isSymmetryLineOn() && player.hasSymmetryLineRect())
+    {
+        // The rectangle, and mirrored, its twin; its corners, lit as they play
+        const auto rect = player.getSymmetryRect();
+        const int hot = symmetryLineDrag != 0 ? symmetryLineDrag : symmetryLineEndAt (getMouseXYRelative().toFloat());
+        const float mirrorAbout = toPanel ({ 0.5f, 0.5f }).x;
+        for (int side = 0; side < (player.isSymmetryLineMirror() ? 2 : 1); ++side)
+        {
+            auto outline = juce::Rectangle<float> (toPanel (rect.dot (0)), toPanel (rect.dot (3)));
+            if (side == 1)
+                outline = outline.withX (2.0f * mirrorAbout - outline.getRight());
+            g.setColour (Theme::accentBright.withAlpha (side == 1 ? 0.3f : hot == 11 || hot == 12 ? 0.85f : 0.55f));
+            g.drawRect (outline, side == 1 ? 1.8f : 2.2f);
+            for (int corner = 0; corner < 4; ++corner)
+            {
+                auto at = toPanel (rect.dot (corner));
+                if (side == 1)
+                    at.x = 2.0f * mirrorAbout - at.x;
+                const bool sounding = isSounding (player.getSymmetryCount() + 2 + corner + 4 * side);
+                auto dot = juce::Rectangle<float> (10.0f, 10.0f).withCentre (at);
+                if (sounding)
+                {
+                    g.setColour (Theme::accent.withAlpha (0.3f));
+                    g.fillEllipse (dot.expanded (6.0f));
+                }
+                g.setColour (sounding ? Theme::accentBright : Theme::accentBright.withAlpha (side == 1 ? 0.35f : 0.6f));
+                g.fillEllipse (dot);
+            }
+        }
+        g.setColour (Theme::textFaint);
+        g.setFont (Theme::font (10.5f));
+        g.drawText ("Square: drag inside it to move it, a corner to resize it", gridArea.reduced (8, 4).removeFromBottom (16), juce::Justification::centredLeft, true);
+    }
+    else if (player.isSymmetryLineOn() && player.isSymmetryLineCircle())
     {
         // The circle, its centre to drag it by, and its edge to resize it
         const auto centre = toPanel (player.getSymmetryCircleCentre());
@@ -1863,12 +1915,13 @@ void CalibrationPanel::refreshSpots()
     symmetryCentreButton.setButtonText (player.getSymmetryCentre() == 0 ? "Outside" : player.getSymmetryCentre() == 1 ? "+ Centre" : "Centre");
     symmetryCentreButton.setToggleState (player.getSymmetryCentre() != 0, juce::dontSendNotification);
     symmetryLineButton.setToggleState (player.isSymmetryLineOn(), juce::dontSendNotification);
-    symmetryLineAcrossButton.setVisible (symmetry && ! box && player.isSymmetryLineOn() && ! player.isSymmetryLineCircle());
+    symmetryLineAcrossButton.setVisible (symmetry && ! box && player.isSymmetryLineOn() && ! player.isSymmetryLineCircle() && ! player.hasSymmetryLineRect());
     symmetryMirrorButton.setVisible (symmetry && ! box && player.isSymmetryLineOn());
     symmetryMirrorButton.setToggleState (player.isSymmetryLineMirror(), juce::dontSendNotification);
     symmetryLineCircleButton.setVisible (symmetry && ! box && player.isSymmetryLineOn());
     symmetryLineCircleButton.setToggleState (player.isSymmetryLineCircle() || player.isSymmetryLineWave(), juce::dontSendNotification);
-    symmetryLineCircleButton.setButtonText (player.isSymmetryLineCircle() ? "Circle" : player.isSymmetryLineWave() ? "Wave" : "Straight");
+    symmetryLineCircleButton.setToggleState (player.isSymmetryLineCircle() || player.isSymmetryLineWave() || player.isSymmetryLineRect(), juce::dontSendNotification);
+    symmetryLineCircleButton.setButtonText (player.isSymmetryLineCircle() ? "Circle" : player.isSymmetryLineWave() ? "Wave" : player.isSymmetryLineRect() ? "Square" : "Straight");
     symmetryLineWaveButton.setVisible (false); // the shape button goes round to it
     symmetryLineWaveButton.setToggleState (player.isSymmetryLineWave(), juce::dontSendNotification);
     const bool wave = symmetry && ! box && player.isSymmetryLineOn() && player.isSymmetryLineWave() && ! player.isSymmetryLineCircle();
@@ -2324,7 +2377,7 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
             grabbedStartDb = player.getSymmetryLineLowDb();
             grabbedEndDb = player.getSymmetryLineHighDb();
         }
-        else if (event.mods.isShiftDown() && ! player.isSymmetryLineCircle())
+        else if (event.mods.isShiftDown() && ! player.isSymmetryLineCircle() && symmetryLineDrag <= 3)
         {
             // Shift turns it about its middle
             const auto from = toField (event.position) - player.symmetryLinePivot();
@@ -2333,6 +2386,17 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
             symmetryLineDrag = 4;
         }
         circleGrab = toField (event.position) - player.getSymmetryCircleCentre(); // so it doesn't jump to the mouse
+        if (symmetryLineDrag == 11 || symmetryLineDrag == 12)
+        {
+            // The rectangle: the corner opposite the one pressed stays, or it moves without jumping
+            const auto rect = player.getSymmetryRect();
+            int nearest = 0;
+            for (int corner = 1; corner < 4; ++corner)
+                if (event.position.getDistanceFrom (toPanel (rect.dot (corner))) < event.position.getDistanceFrom (toPanel (rect.dot (nearest))))
+                    nearest = corner;
+            rectFixed = rect.dot (3 - nearest);
+            circleGrab = toField (event.position) - juce::Point<float> (rect.x, rect.y);
+        }
         symmetryLineGrab = toField (event.position);
         grabbedLineLow = player.getSymmetryLineLow();
         grabbedLineHigh = player.getSymmetryLineHigh();
@@ -2617,6 +2681,20 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             const float db = -(float) event.getDistanceFromDragStartY() / 8.0f;
             CalibrationSettings::setSymmetryLineLevels (processor.parameters.state, player, symmetryLineDrag != 8 ? grabbedStartDb + db : grabbedStartDb,
                                                         symmetryLineDrag != 7 ? grabbedEndDb + db : grabbedEndDb);
+            repaint();
+            return;
+        }
+        if (symmetryLineDrag == 11 || symmetryLineDrag == 12)
+        {
+            auto& state = processor.parameters.state;
+            const auto rect = player.getSymmetryRect();
+            if (symmetryLineDrag == 11)
+                CalibrationSettings::setSymmetryRect (state, player, at.x - circleGrab.x, at.y - circleGrab.y, rect.width, rect.height);
+            else
+            {
+                const float x = juce::jlimit (0.0f, 1.0f, at.x), y = juce::jlimit (0.0f, 1.0f, at.y);
+                CalibrationSettings::setSymmetryRect (state, player, 0.5f * (rectFixed.x + x), 0.5f * (rectFixed.y + y), std::abs (x - rectFixed.x), std::abs (y - rectFixed.y));
+            }
             repaint();
             return;
         }

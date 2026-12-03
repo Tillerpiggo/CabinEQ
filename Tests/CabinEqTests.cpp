@@ -3523,6 +3523,46 @@ public:
                 mirrored.setSymmetryLineRange (0.3f, 0.7f);
             }
 
+            // Or a rectangle: its four corners each cycle, in reading order, then its dot, a step further round its edge each time
+            {
+                mirrored.setSymmetryLineOn (false);
+                mirrored.setSymmetryLineRect (true);
+                mirrored.setSymmetryRect (0.5f, 0.5f, 0.4f, 0.2f);
+                mirrored.setSymmetryLineStep (0.25f); // a quarter of the way round
+                mirrored.setSymmetryLineOn (true);
+                const auto rect = mirrored.getSymmetryRect();
+                expect (mirrored.symmetryRectPoint (0.0f).getDistanceFrom (rect.dot (0)) < 0.001f, "from its top left");
+                expect (mirrored.symmetryRectPoint (0.4f / 1.2f).getDistanceFrom (rect.dot (1)) < 0.001f, "clockwise to its top right");
+                expect (mirrored.symmetryRectPoint (0.5f).getDistanceFrom (rect.dot (3)) < 0.001f, "halfway round, its bottom right");
+                const int count = mirrored.getSymmetryCount();
+                std::vector<int> order;
+                std::vector<juce::Point<float>> dots;
+                for (int burst = 0; burst < 80 && dots.size() < 3; ++burst)
+                {
+                    juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                    buffer.clear();
+                    const auto dotBefore = mirrored.getSymmetryExtraDot();
+                    mirrored.process (buffer);
+                    const int position = mirrored.getCurrentPosition();
+                    if (position >= count)
+                        order.push_back (position);
+                    if (position == count + 2)
+                        dots.push_back (dotBefore); // where this cycle's will play, before the cycle moves it on
+                }
+                expect (dots.size() == 3);
+                expect (order.size() >= 5 && order[0] == count + 2 && order[1] == count + 3 && order[2] == count + 4 && order[3] == count + 5 && order[4] == count,
+                        "its corners, then its dot");
+                if (dots.size() == 3)
+                {
+                    // The top's middle, then a quarter further round each time: 0.3 of the way along its 2.4 field-width edge
+                    expect (dots[0].getDistanceFrom (mirrored.symmetryRectPoint (0.2f / 1.2f)) < 0.001f, "from the top's middle");
+                    expect (dots[1].getDistanceFrom (mirrored.symmetryRectPoint (0.2f / 1.2f + 0.25f)) < 0.001f, "a quarter round");
+                    expect (dots[2].getDistanceFrom (mirrored.symmetryRectPoint (0.2f / 1.2f + 0.5f)) < 0.001f, "half round");
+                }
+                mirrored.setSymmetryLineRect (false);
+                mirrored.setSymmetryLineStep (CalibrationPlayer::defaultLineStepShare);
+            }
+
             // The shape's dots quieter than the line: the box's first corner at -20 dB is a tenth as loud, the line's dot as it was
             {
                 mirrored.setSymmetryGroups (4);
@@ -5389,6 +5429,8 @@ static int writeSnapshot (const juce::File& file, int width, int height, bool ch
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryGroups, groups, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineOn, true, nullptr);
         processor.parameters.state.setProperty (CalibrationSettings::idSymmetryCentre, 1, nullptr);
+        if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_RECT", {}).isNotEmpty())
+            processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineRect, true, nullptr);
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_WAVE", {}).isNotEmpty())
             processor.parameters.state.setProperty (CalibrationSettings::idSymmetryLineWave, true, nullptr);
         if (juce::SystemStats::getEnvironmentVariable ("CABINEQ_SNAPSHOT_LINE_CIRCLE", {}).isNotEmpty())

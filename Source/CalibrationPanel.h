@@ -193,6 +193,7 @@ private:
     juce::TextButton symmetryCentreButton { "Outside" };    // the shape's dots, with its centre too, or just its centre
     juce::TextButton symmetryMirrorButton { "Mirror" };     // a second line (or circle), mirrored across the middle
     juce::Point<float> circleGrab;                          // from the circle's centre to the mouse, moving it
+    juce::Point<float> rectFixed;                           // the line's rectangle's corner that stays, resizing it from the opposite one
     juce::Point<float> symmetryLineGrab;                    // where the line was grabbed, on the field, moving it
     float grabbedLineLow = 0.0f, grabbedLineHigh = 1.0f, grabbedLineOffset = 0.5f; // and where it was then
     float circleTiltFromX = 0.0f, circleTiltFromY = 0.0f;   // its tilt when Alt-dragging began (drag 10)

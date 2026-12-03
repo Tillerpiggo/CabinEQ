@@ -609,7 +609,11 @@ public:
         if (symmetryGroups.load() == 4)
             return { boxX.load(), boxY.load() }; // the box's middle
         if (symmetryGroups.load() != 2) // the middle, or with the circle on, the circle's
+        {
+            if (symmetryLineOn.load() && hasSymmetryLineRect())
+                return { rectX.load(), rectY.load() }; // the rectangle's
             return symmetryLineOn.load() && symmetryLineCircle.load() ? juce::Point<float> (circleX.load(), circleY.load()) : juce::Point<float> (0.5f, 0.5f);
+        }
         const juce::Point<float> left (pairX.load(), pairY.load());
         return index % 2 != 0 ? juce::Point<float> (1.0f - left.x, left.y) : left;
     }
@@ -746,6 +750,43 @@ public:
         const float side = ((corner / 2) % 2 == 0 ? 1.0f : -1.0f) * waveSwing.load(); // out one way, then the other
         return { juce::jlimit (0.0f, 1.0f, onLine.x - direction.y * side), juce::jlimit (0.0f, 1.0f, onLine.y + direction.x * side) };
     }
+    /// Or a rectangle instead of the line, anywhere and any shape: each cycle its four corners play, in reading order,
+    /// then its dot, which goes clockwise round its edge, Step a share of the way round each cycle, from the top's middle
+    void setSymmetryLineRect (bool rect)
+    {
+        if (rect != symmetryLineRect.load())
+            symmetryLineRestart = true;
+        symmetryLineRect = rect;
+    }
+    bool isSymmetryLineRect() const noexcept { return symmetryLineRect.load(); }
+    /// Whether it's the rectangle now (the circle comes first, if both are on)
+    bool hasSymmetryLineRect() const noexcept { return symmetryLineRect.load() && ! symmetryLineCircle.load(); }
+    void setSymmetryRect (float x, float y, float width, float height)
+    {
+        width = juce::jlimit (minSymmetrySide, 1.0f, width);
+        height = juce::jlimit (minSymmetrySide, 1.0f, height);
+        rectWidth = width;
+        rectHeight = height;
+        rectX = juce::jlimit (0.5f * width, 1.0f - 0.5f * width, x);
+        rectY = juce::jlimit (0.5f * height, 1.0f - 0.5f * height, y);
+    }
+    Square getSymmetryRect() const noexcept { return { 2, rectX.load(), rectY.load(), rectWidth.load(), rectHeight.load() }; }
+    /// A place that far round its edge, clockwise from its top left (0 to 1)
+    juce::Point<float> symmetryRectPoint (float round) const noexcept
+    {
+        const float w = rectWidth.load(), h = rectHeight.load(), left = rectX.load() - 0.5f * w, top = rectY.load() + 0.5f * h;
+        float d = (round - std::floor (round)) * 2.0f * (w + h);
+        if (d < w) return { left + d, top };
+        d -= w;
+        if (d < h) return { left + w, top - d };
+        d -= h;
+        if (d < w) return { left + w - d, top - h };
+        d -= w;
+        return { left, top - h + std::min (d, h) };
+    }
+    /// The dot's place round it now, where it'll play next
+    float getSymmetryRectRoundNow() const noexcept { return symmetryRectShownRound.load(); }
+
     /// The corner its dot will play at next
     int getSymmetryWaveCornerNow() const noexcept { return std::min (symmetryWaveShownCorner.load(), getSymmetryWaveCornerCount() - 1); }
     void setSymmetryCircle (float x, float y, float radius)
@@ -789,6 +830,8 @@ public:
     /// The extra dot where it'll play next, on the line or round the circle
     juce::Point<float> getSymmetryExtraDot() const noexcept
     {
+        if (hasSymmetryLineRect())
+            return symmetryRectPoint (symmetryRectShownRound.load());
         if (symmetryLineWave.load() && ! symmetryLineCircle.load())
             return symmetryWaveCorner (getSymmetryWaveCornerNow());
         return symmetryLineCircle.load() ? symmetryCirclePoint (symmetryCircleShownAngle.load()) : symmetryLinePoint (getSymmetryLineY());
@@ -1419,11 +1462,10 @@ private:
         const auto modeNow = (Mode) mode.load();
         Burst burst;
 
-        // The line's dot's mirror twin, straight after it
-        if (mirrorDue)
+        // What the line plays after its first: its mirror twin, the rectangle's other corners and its dot
+        if (extraNext < extraCount)
         {
-            mirrorDue = false;
-            burst = mirrorBurst;
+            burst = extraQueue[(size_t) extraNext++];
             currentPosition = burst.position;
             startVoice (modeNow, burst);
             return;
@@ -1599,8 +1641,10 @@ private:
                 symmetryCircleAngle = juce::MathConstants<float>::halfPi; // the circle's from the top
                 symmetryWaveCornerAt = 0;
                 symmetryWaveRising = true;
+                symmetryRectRound = 0.5f * rectWidth.load() / (2.0f * (rectWidth.load() + rectHeight.load())); // the top's middle
             }
-            const bool wave = symmetryLineWave.load() && ! symmetryLineCircle.load();
+            const bool rect = hasSymmetryLineRect();
+            const bool wave = symmetryLineWave.load() && ! symmetryLineCircle.load() && ! rect;
             const int waveCorners = getSymmetryWaveCornerCount();
             symmetryWaveCornerAt = std::min (symmetryWaveCornerAt, waveCorners - 1); // if it's had teeth taken away
             const float lowDb = symmetryLineLowDb.load(), highDb = symmetryLineHighDb.load();
@@ -1613,25 +1657,50 @@ private:
                 burst.position = getSymmetryCount();
                 const bool circle = symmetryLineCircle.load();
                 const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle)
+                                 : rect ? symmetryRectPoint (symmetryRectRound)
                                  : wave ? symmetryWaveCorner (symmetryWaveCornerAt) : symmetryLinePoint (symmetryLineY);
                 const float waveShare = symmetryWaveCornerShare (symmetryWaveCornerAt);
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0,
                                (circle ? depthDbPerField * symmetryCircleDepth (symmetryCircleAngle)
                                        : lowDb + (highDb - lowDb) * (wave ? waveShare : symmetryLineT)) // nearer is louder
                                    + symmetryLineDb.load());
-                currentPosition = burst.position;
-                if (symmetryLineMirror.load())
+                // Then, mirrored, its twin, the same place mirrored across the middle, as near or far; the rectangle's
+                // corners come first, each with its twin, and its dot last
+                extraCount = extraNext = 0;
+                const auto queue = [this] (juce::Point<float> at, int position, float levelDb)
                 {
-                    // Its twin, the same place mirrored across the middle, as near or far
-                    mirrorBurst = {};
-                    mirrorBurst.position = burst.position + 1;
-                    playSquareDot (mirrorBurst, { 2, 1.0f - point.x, point.y, 0.0f, 0.0f }, 0, burst.levelDb);
-                    mirrorDue = true;
+                    Burst extra;
+                    extra.position = position;
+                    playSquareDot (extra, { 2, at.x, at.y, 0.0f, 0.0f }, 0, levelDb);
+                    extraQueue[(size_t) extraCount++] = extra;
+                };
+                const bool mirror = symmetryLineMirror.load();
+                const int lineDot = burst.position;
+                const float lineLevel = burst.levelDb;
+                if (rect)
+                {
+                    const auto corners = getSymmetryRect();
+                    burst = {};
+                    burst.position = lineDot + 2;
+                    playSquareDot (burst, { 2, corners.dot (0).x, corners.dot (0).y, 0.0f, 0.0f }, 0, lineLevel);
+                    for (int corner = 0; corner < 4; ++corner)
+                    {
+                        if (corner > 0)
+                            queue (corners.dot (corner), lineDot + 2 + corner, lineLevel);
+                        if (mirror)
+                            queue ({ 1.0f - corners.dot (corner).x, corners.dot (corner).y }, lineDot + 6 + corner, lineLevel);
+                    }
+                    queue (point, lineDot, lineLevel);
                 }
+                if (mirror)
+                    queue ({ 1.0f - point.x, point.y }, lineDot + 1, lineLevel);
+                currentPosition = burst.position;
 
                 // Round the circle, clockwise; or along the line, turning back at either end
                 const float step = symmetryLineStep.load();
                 symmetryCircleAngle = std::remainder (symmetryCircleAngle - (circle ? juce::MathConstants<float>::twoPi * step : 0.0f), juce::MathConstants<float>::twoPi);
+                if (rect)
+                    symmetryRectRound = std::fmod (symmetryRectRound + step, 1.0f); // clockwise round the rectangle
                 // The line's length counts its depth too, at the 3D line's dB per field, so a short line pushed far back
                 // still takes a while to cross: Step is a distance, in field widths, along it in three dimensions
                 const float depth = (highDb - lowDb) / depthDbPerField, length = std::sqrt ((high - low) * (high - low) + depth * depth);
@@ -1652,6 +1721,7 @@ private:
                 }
             }
             symmetryWaveShownCorner = symmetryWaveCornerAt;
+            symmetryRectShownRound = symmetryRectRound;
             symmetryLineShownT = symmetryLineT;
             symmetryLineShownDb = lowDb + (highDb - lowDb) * (wave ? symmetryWaveCornerShare (symmetryWaveCornerAt) : symmetryLineT);
             symmetryCircleShownAngle = symmetryCircleAngle;
@@ -2115,6 +2185,9 @@ private:
     float symmetryLineY = 0.1f;        // audio thread
     float symmetryLineT = 0.0f;        // audio thread: how far along the line, 0 at its low end and 1 at its high
     int symmetryWaveCornerAt = 0;      // audio thread: the wave's corner it'll play next
+    float symmetryRectRound = 0.125f;  // audio thread: how far round the rectangle its dot is, clockwise from its top left
+    std::atomic<bool> symmetryLineRect { false };
+    std::atomic<float> rectX { 0.5f }, rectY { 0.5f }, rectWidth { 0.3f }, rectHeight { 0.3f }, symmetryRectShownRound { 0.125f }; // the top's middle, as it starts
     bool symmetryWaveRising = true;    // audio thread
     std::atomic<bool> symmetryLineWave { false };
     std::atomic<int> waveTeeth { defaultWaveTeeth }, symmetryWaveShownCorner { 0 };
@@ -2124,8 +2197,8 @@ private:
     int lastSymmetryPosition = -1;     // audio thread
     std::optional<Burst> pendingAfterLine; // audio thread
     std::atomic<bool> symmetryLineMirror { false };
-    Burst mirrorBurst;                 // audio thread
-    bool mirrorDue = false;            // audio thread
+    std::array<Burst, 10> extraQueue;  // audio thread: what the line plays after its first burst, in turn
+    int extraCount = 0, extraNext = 0; // audio thread
     std::atomic<float> radialRadius { defaultRadialRadius }, radialAngle { defaultRadialAngle };
     std::atomic<float> pairX { defaultPairX }, pairY { defaultPairY }, pairWidth { defaultPairWidth }, pairHeight { defaultPairHeight };
     std::atomic<float> gridBackDb { defaultGridBackDb };
