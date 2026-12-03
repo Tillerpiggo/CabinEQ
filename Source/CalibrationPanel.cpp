@@ -454,6 +454,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         CalibrationSettings::setSymmetryLineCircle (state, player, false);
         CalibrationSettings::setSymmetryLineWave (state, player, false);
         CalibrationSettings::setSymmetryLineRect (state, player, true);
+        CalibrationSettings::setSymmetryLineZigzag (state, player, false);
         CalibrationSettings::setSymmetryLineMirror (state, player, false);
         setSymmetryLine (true, player.getSymmetryLineLow(), player.getSymmetryLineHigh(), player.getSymmetryLineStep());
         refreshSpots();
@@ -467,6 +468,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     {
         auto& state = processor.parameters.state;
         CalibrationSettings::setSymmetryGroups (state, player, 6);
+        CalibrationSettings::setSymmetryLineZigzag (state, player, false);
         CalibrationSettings::setSymmetryLineCircle (state, player, false);
         CalibrationSettings::setSymmetryLineWave (state, player, false);
         CalibrationSettings::setSymmetryLineRect (state, player, false);
@@ -476,44 +478,6 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryLineOnlyButton);
-    symmetryZigzagButton.setTooltip ("Just a zigzag between the line's ends: its corners play in turn, there and back, each side's at its own level. "
-                                     "Drag an end to move it, the line to move it all; Teeth and Swing shape it.");
-    symmetryZigzagButton.setClickingTogglesState (false);
-    symmetryZigzagButton.onClick = [this]
-    {
-        auto& state = processor.parameters.state;
-        CalibrationSettings::setSymmetryGroups (state, player, 7);
-        CalibrationSettings::setSymmetryLineCircle (state, player, false);
-        CalibrationSettings::setSymmetryLineWave (state, player, false);
-        CalibrationSettings::setSymmetryLineRect (state, player, false);
-        CalibrationSettings::setSymmetryLineMirror (state, player, false);
-        setSymmetryLine (true, player.getSymmetryLineLow(), player.getSymmetryLineHigh(), player.getSymmetryLineStep());
-        refreshSpots();
-        repaint();
-    };
-    addChildComponent (symmetryZigzagButton);
-    for (auto* slider : { &zigzagFirstDbSlider, &zigzagSecondDbSlider })
-    {
-        const bool first = slider == &zigzagFirstDbSlider;
-        slider->setSliderStyle (juce::Slider::LinearHorizontal);
-        slider->setRange (CalibrationPlayer::minZigzagDb, CalibrationPlayer::maxZigzagDb, 0.5);
-        slider->setDoubleClickReturnValue (true, 0.0);
-        slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 80, 20);
-        slider->textFromValueFunction = [this, first] (double v)
-        {
-            const bool whole = std::abs (v - std::round (v)) < 0.01;
-            const bool across = player.isSymmetryLineAcross();
-            return (v > 0.0 ? "+" : "") + juce::String (v, whole ? 0 : 1) + " dB " + (first ? (across ? "top" : "left") : (across ? "bottom" : "right"));
-        };
-        slider->valueFromTextFunction = [] (const juce::String& text) { return text.retainCharacters ("-+.0123456789").getDoubleValue(); };
-        slider->setTooltip (juce::String ("How loud the zigzag's corners on its ") + (first ? "left (or, across, top)" : "right (or, across, bottom)")
-                            + " side play. Double-click for 0 dB.");
-        slider->onValueChange = [this]
-        {
-            CalibrationSettings::setSymmetryZigzagLevels (processor.parameters.state, player, (float) zigzagFirstDbSlider.getValue(), (float) zigzagSecondDbSlider.getValue());
-        };
-        addChildComponent (*slider);
-    }
     boxPaddingSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     boxPaddingSlider.setRange (0.0, CalibrationPlayer::maxBoxPadding * 100.0, 1.0);
     boxPaddingSlider.setValue (player.getSymmetryBoxPadding() * 100.0, juce::dontSendNotification);
@@ -639,17 +603,20 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     };
     addChildComponent (symmetryLineAcrossButton);
     symmetryLineCircleButton.setTooltip ("The line's shape: straight; a circle, its dot going clockwise round it, Step a share of a full turn each cycle; "
+                                         "a zigzag, its dot going along its edges, each row of corners at its own level (Alt-drag a corner); "
                                          "or a square wave, its dot at the next corner each cycle, back and forth (Teeth and Swing under the field). "
                                          "Drag the circle's centre to move it and its edge to resize it.");
     symmetryLineCircleButton.setClickingTogglesState (false);
     symmetryLineCircleButton.onClick = [this]
     {
-        // Straight, then a circle, a square wave, a rectangle, then straight again
+        // Straight, then a circle, a square wave, a rectangle, a zigzag, then straight again
         auto& state = processor.parameters.state;
-        const int shape = player.isSymmetryLineCircle() ? 1 : player.isSymmetryLineWave() ? 2 : player.isSymmetryLineRect() ? 3 : 0, next = (shape + 1) % 4;
+        const int shape = player.isSymmetryLineCircle() ? 1 : player.isSymmetryLineWave() ? 2 : player.isSymmetryLineRect() ? 3 : player.isSymmetryLineZigzag() ? 4 : 0,
+                  next = (shape + 1) % 5;
         CalibrationSettings::setSymmetryLineCircle (state, player, next == 1);
         CalibrationSettings::setSymmetryLineWave (state, player, next == 2);
         CalibrationSettings::setSymmetryLineRect (state, player, next == 3);
+        CalibrationSettings::setSymmetryLineZigzag (state, player, next == 4);
         symmetryLineStepSlider.updateText();
         refreshSpots();
         repaint();
@@ -1287,8 +1254,7 @@ void CalibrationPanel::layoutSymmetrySliders()
     }
     auto strip = symmetryBottom;
     juce::Array<juce::Slider*> shown;
-    for (auto* slider : { &radialCountSlider, &boxPaddingSlider, &symmetryLineStepSlider, &waveTeethSlider, &waveSwingSlider, &symmetryShapeDbSlider, &symmetryLineDbSlider,
-                          &zigzagFirstDbSlider, &zigzagSecondDbSlider })
+    for (auto* slider : { &radialCountSlider, &boxPaddingSlider, &symmetryLineStepSlider, &waveTeethSlider, &waveSwingSlider, &symmetryShapeDbSlider, &symmetryLineDbSlider })
     {
         if ((slider == &symmetryShapeDbSlider || slider == &symmetryLineDbSlider) && box)
             continue;
@@ -1304,7 +1270,7 @@ void CalibrationPanel::layoutSymmetrySliders()
     }
     const bool crowded = shown.size() >= 3, packed = shown.size() >= 4; // the text shorter, then its box narrower too
     if (! box)
-        for (auto* slider : { &symmetryShapeDbSlider, &symmetryLineDbSlider, &zigzagFirstDbSlider, &zigzagSecondDbSlider })
+        for (auto* slider : { &symmetryShapeDbSlider, &symmetryLineDbSlider })
             slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, packed ? 56 : crowded ? 62 : 80, 20);
     symmetryLineStepSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, packed ? 56 : crowded ? 62 : 96, 20);
     radialCountSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, packed ? 42 : crowded ? 48 : 70, 20);
@@ -1329,6 +1295,7 @@ void CalibrationPanel::fitBoxLine()
     CalibrationSettings::setSymmetryLineCircle (state, player, false);
     CalibrationSettings::setSymmetryLineWave (state, player, false);
     CalibrationSettings::setSymmetryLineRect (state, player, false);
+    CalibrationSettings::setSymmetryLineZigzag (state, player, false);
     CalibrationSettings::setSymmetryLineMirror (state, player, false);
     CalibrationSettings::setSymmetryLineTilt (state, player, 0.0f);
     CalibrationSettings::setSymmetryLineOffset (state, player, box.y);
@@ -1410,7 +1377,6 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
 {
     paintField (g, player.getSymmetryGroups() == 2 ? "Drag inside a group to move it, or a corner to resize it: the other follows, mirrored. Arrows move it."
                    : player.getSymmetryGroups() == 5 ? "" // the rectangle says how, itself
-                   : player.getSymmetryGroups() == 7 ? "Drag an end to move it, the line to move it all, with Shift to tilt it; Alt-drag an end up or down to push it back."
                    : player.getSymmetryGroups() == 6 ? "Drag an end to move it, the line to move it all, with Shift to tilt it; Alt-drag an end up or down for its level." 
                                                    : "Drag any dot: the others follow, mirrored about the middle. Arrows widen it or make it taller.");
     const auto field = gridArea.toFloat();
@@ -1587,7 +1553,7 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         const bool across = player.isSymmetryLineAcross();
         const bool lineHot = symmetryLineDrag == 3 || symmetryLineEndAt (getMouseXYRelative().toFloat()) == 3;
         const float mirrorAbout = toPanel ({ 0.5f, 0.5f }).x;
-        const bool zigzag = player.getSymmetryGroups() == 7;
+        const bool zigzag = player.hasSymmetryLineZigzag();
         if (player.isSymmetryLineWave() || zigzag)
         {
             // The straight line faintly, to drag, and the wave (or zigzag) along it, its corners marked; mirrored, its twin
@@ -1610,6 +1576,21 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
                 }
                 g.setColour (Theme::accentBright.withAlpha (side == 0 ? (lineHot ? 0.85f : 0.6f) : 0.3f));
                 g.strokePath (wavePath, juce::PathStrokeType (side == 0 ? 2.2f : 1.8f));
+            }
+            if (zigzag)
+            {
+                // Each row's level, by its first corner: Alt-drag a corner to set it
+                g.setFont (Theme::font (10.0f));
+                for (int row = 0; row < 2; ++row)
+                {
+                    const float db = row == 0 ? player.getSymmetryZigzagFirstDb() : player.getSymmetryZigzagSecondDb();
+                    const auto at = toPanel (player.symmetryZigzagCorner (row));
+                    g.setColour (symmetryLineDrag == 13 + row ? Theme::accentBright : Theme::textDim);
+                    g.drawText ((db > 0.0f ? "+" : "") + juce::String (db, std::abs (db - std::round (db)) < 0.01f ? 0 : 1) + " dB",
+                                juce::Rectangle<float> (60.0f, 14.0f).withPosition (at.x + 8.0f, at.y - 16.0f), juce::Justification::centredLeft, false);
+                }
+                g.setColour (Theme::textFaint);
+                g.drawText ("Zigzag: Alt-drag a corner up or down for its row's level", gridArea.reduced (8, 4).removeFromBottom (16), juce::Justification::centredLeft, true);
             }
         }
         else
@@ -1678,7 +1659,7 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         }
     }
 
-    if (player.isSymmetryLineOn() && player.getSymmetryGroups() != 7) // the zigzag's corners are its own dots
+    if (player.isSymmetryLineOn())
     {
         // The line's dot, on top, ringed so it shows even over another
         const bool isCurrent = isSounding (player.getSymmetryCount());
@@ -1990,16 +1971,7 @@ void CalibrationPanel::refreshSpots()
     symmetrySquareButton.setVisible (symmetry);
     symmetrySquareButton.setToggleState (player.getSymmetryGroups() == 5, juce::dontSendNotification);
     symmetryLineOnlyButton.setVisible (symmetry);
-    symmetryZigzagButton.setVisible (symmetry);
-    symmetryZigzagButton.setToggleState (player.getSymmetryGroups() == 7, juce::dontSendNotification);
-    const bool zigzag = symmetry && player.getSymmetryGroups() == 7;
-    for (auto* slider : { &zigzagFirstDbSlider, &zigzagSecondDbSlider })
-    {
-        slider->setVisible (zigzag && player.getSymmetryCentre() != 2);
-        slider->updateText();
-    }
-    zigzagFirstDbSlider.setValue (player.getSymmetryZigzagFirstDb(), juce::dontSendNotification);
-    zigzagSecondDbSlider.setValue (player.getSymmetryZigzagSecondDb(), juce::dontSendNotification);
+    const bool zigzag = symmetry && player.isSymmetryLineOn() && player.hasSymmetryLineZigzag() && player.getSymmetryGroups() < 4;
     symmetryLineOnlyButton.setToggleState (player.getSymmetryGroups() == 6, juce::dontSendNotification);
     // The rectangle or the line is all there is: the line always on, its shape fixed
     const bool squareOnly = symmetry && player.getSymmetryGroups() >= 5;
@@ -2017,8 +1989,10 @@ void CalibrationPanel::refreshSpots()
     symmetryMirrorButton.setToggleState (player.isSymmetryLineMirror(), juce::dontSendNotification);
     symmetryLineCircleButton.setVisible (symmetry && ! box && ! squareOnly && player.isSymmetryLineOn());
     symmetryLineCircleButton.setToggleState (player.isSymmetryLineCircle() || player.isSymmetryLineWave(), juce::dontSendNotification);
-    symmetryLineCircleButton.setToggleState (player.isSymmetryLineCircle() || player.isSymmetryLineWave() || player.isSymmetryLineRect(), juce::dontSendNotification);
-    symmetryLineCircleButton.setButtonText (player.isSymmetryLineCircle() ? "Circle" : player.isSymmetryLineWave() ? "Wave" : player.isSymmetryLineRect() ? "Square" : "Straight");
+    symmetryLineCircleButton.setToggleState (player.isSymmetryLineCircle() || player.isSymmetryLineWave() || player.isSymmetryLineRect() || player.isSymmetryLineZigzag(),
+                                             juce::dontSendNotification);
+    symmetryLineCircleButton.setButtonText (player.isSymmetryLineCircle() ? "Circle" : player.isSymmetryLineWave() ? "Wave" : player.isSymmetryLineRect() ? "Square"
+                                            : player.isSymmetryLineZigzag() ? "Zigzag" : "Straight");
     symmetryLineWaveButton.setVisible (false); // the shape button goes round to it
     symmetryLineWaveButton.setToggleState (player.isSymmetryLineWave(), juce::dontSendNotification);
     const bool wave = symmetry && ! box && player.isSymmetryLineOn() && player.isSymmetryLineWave() && ! player.isSymmetryLineCircle();
@@ -2028,15 +2002,15 @@ void CalibrationPanel::refreshSpots()
     waveSwingSlider.setValue (player.getSymmetryWaveSwing() * 100.0, juce::dontSendNotification);
     symmetryLineStepSlider.updateText();
     symmetryLineAcrossButton.setToggleState (player.isSymmetryLineAcross(), juce::dontSendNotification);
-    symmetryLineStepSlider.setVisible (symmetry && player.isSymmetryLineOn() && ! wave && ! zigzag); // the wave and the zigzag go corner to corner
-    symmetryShapeDbSlider.setVisible (symmetry && player.isSymmetryLineOn() && player.getSymmetryCentre() != 2 && ! zigzag); // when there's a shape and a line to set it against
+    symmetryLineStepSlider.setVisible (symmetry && player.isSymmetryLineOn() && ! wave); // the wave goes corner to corner
+    symmetryShapeDbSlider.setVisible (symmetry && player.isSymmetryLineOn() && player.getSymmetryCentre() != 2); // when there's a shape and a line to set it against
     symmetryShapeDbSlider.setValue (player.getSymmetryShapeDb(), juce::dontSendNotification);
     symmetryShapeDbSlider.updateText();
     boxBackButton.setVisible (box);
     boxBackButton.setToggleState (player.isSymmetryBoxBackOn(), juce::dontSendNotification);
     backBoxDbSlider.setVisible (box && player.isSymmetryBoxBackOn() && player.getSymmetryCentre() != 2);
     backBoxDbSlider.setValue (player.getSymmetryBackBoxDb(), juce::dontSendNotification);
-    symmetryLineDbSlider.setVisible (symmetry && player.isSymmetryLineOn() && ! zigzag); // the zigzag has no dot of the line's
+    symmetryLineDbSlider.setVisible (symmetry && player.isSymmetryLineOn());
     symmetryLineDbSlider.setValue (player.getSymmetryLineDb(), juce::dontSendNotification);
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
     layoutSymmetrySliders();
@@ -2458,6 +2432,21 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
         return;
     }
 
+    if (isSymmetryMode() && event.mods.isAltDown() && player.isSymmetryLineOn() && player.hasSymmetryLineZigzag() && player.getSymmetryGroups() < 4)
+    {
+        // Alt on a zigzag's corner sets its row's level: 13 the first row, 14 the second
+        for (int corner = 0; corner < player.getSymmetryZigzagCornerCount(); ++corner)
+            if (event.position.getDistanceFrom (toPanel (player.symmetryZigzagCorner (corner))) <= 10.0f)
+            {
+                symmetryLineDrag = corner % 2 == 0 ? 13 : 14;
+                grabbedRowDb = corner % 2 == 0 ? player.getSymmetryZigzagFirstDb() : player.getSymmetryZigzagSecondDb();
+                grabKeyboardFocus();
+                startPlaying();
+                repaint();
+                return;
+            }
+    }
+
     if (isSymmetryMode() && (symmetryLineDrag = symmetryLineEndAt (event.position)) != 0)
     {
         if (event.mods.isAltDown() && player.isSymmetryLineCircle())
@@ -2781,6 +2770,15 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             const float db = -(float) event.getDistanceFromDragStartY() / 8.0f;
             CalibrationSettings::setSymmetryLineLevels (processor.parameters.state, player, symmetryLineDrag != 8 ? grabbedStartDb + db : grabbedStartDb,
                                                         symmetryLineDrag != 7 ? grabbedEndDb + db : grabbedEndDb);
+            repaint();
+            return;
+        }
+        if (symmetryLineDrag == 13 || symmetryLineDrag == 14)
+        {
+            // Up makes that row louder: 1 dB every 8 pixels
+            const float db = grabbedRowDb - (float) event.getDistanceFromDragStartY() / 8.0f;
+            CalibrationSettings::setSymmetryZigzagLevels (processor.parameters.state, player, symmetryLineDrag == 13 ? db : player.getSymmetryZigzagFirstDb(),
+                                                          symmetryLineDrag == 14 ? db : player.getSymmetryZigzagSecondDb());
             repaint();
             return;
         }
@@ -3675,18 +3673,16 @@ void CalibrationPanel::resized()
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
         squareSizeButtons[i].setBounds (rowsStrip.getX(), gridArea.getY() - 4 + (int) i * 30, rowsStrip.getWidth() - 2, 26);
     for (size_t i = 0; i < symmetryGroupButtons.size(); ++i)
-        symmetryGroupButtons[i].setBounds (squareSizeButtons[0].getBounds().withHeight (22).translated (0, 25 * ((int) i + 3))); // under Square, Line only and Zigzag
-    // Seven of them, a little shorter than the others' to fit
-    symmetrySquareButton.setBounds (squareSizeButtons[0].getBounds().withHeight (22));
-    symmetryLineOnlyButton.setBounds (squareSizeButtons[0].getBounds().withHeight (22).translated (0, 25));
-    symmetryZigzagButton.setBounds (squareSizeButtons[0].getBounds().withHeight (22).translated (0, 50));
+        symmetryGroupButtons[i].setBounds (squareSizeButtons[0].getBounds().translated (0, 27 * ((int) i + 2))); // under Square and Line only
+    symmetrySquareButton.setBounds (squareSizeButtons[0].getBounds());
+    symmetryLineOnlyButton.setBounds (squareSizeButtons[0].getBounds().translated (0, 27));
     columnsSlider.setBounds (juce::Rectangle<int> (gridArea.getX() - 6, columnsStrip.getY(), gridArea.getWidth() + 12, 28));
     lineSweepSlider.setBounds (columnsSlider.getBounds()); // Line mode's, where the columns are
     lineStepsSlider.setBounds (columnsSlider.getBounds());
     squarePathSpeedSlider.setBounds (columnsSlider.getBounds());
     symmetryBottom = columnsSlider.getBounds();
-    symmetryCentreButton.setBounds (symmetryGroupButtons[3].getBounds().translated (0, 28)); // under Square, Line only, 1 group, 2 groups, Radial and Box
-    symmetryLineButton.setBounds (symmetryCentreButton.getBounds().translated (0, 30));
+    symmetryCentreButton.setBounds (symmetryGroupButtons[3].getBounds().translated (0, 30)); // under Square, Line only, 1 group, 2 groups, Radial and Box
+    symmetryLineButton.setBounds (symmetryCentreButton.getBounds().translated (0, 34));
     symmetryLineCircleButton.setBounds (symmetryLineButton.getBounds().translated (0, 30));
     symmetryLineAcrossButton.setBounds (symmetryLineButton.getBounds().translated (0, 60));
     symmetryMirrorButton.setBounds (symmetryLineButton.getBounds().translated (0, 90));

@@ -63,7 +63,8 @@ namespace CalibrationSettings
                                   idWaveSwing { "calibrationSymmetryWaveSwing" }, idSymmetryLineRect { "calibrationSymmetryLineRect" },
                                   idRectX { "calibrationSymmetryRectX" }, idRectY { "calibrationSymmetryRectY" },
                                   idRectWidth { "calibrationSymmetryRectWidth" }, idRectHeight { "calibrationSymmetryRectHeight" },
-                                  idZigzagFirstDb { "calibrationSymmetryZigzagFirstDb" }, idZigzagSecondDb { "calibrationSymmetryZigzagSecondDb" };
+                                  idZigzagFirstDb { "calibrationSymmetryZigzagFirstDb" }, idZigzagSecondDb { "calibrationSymmetryZigzagSecondDb" },
+                                  idSymmetryLineZigzag { "calibrationSymmetryLineZigzag" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -415,6 +416,11 @@ namespace CalibrationSettings
         state.setProperty (idRectHeight, rect.height, nullptr);
     }
 
+    inline void setSymmetryLineZigzag (juce::ValueTree state, CalibrationPlayer& player, bool zigzag)
+    {
+        player.setSymmetryLineZigzag (zigzag);
+        state.setProperty (idSymmetryLineZigzag, zigzag, nullptr);
+    }
     inline void setSymmetryZigzagLevels (juce::ValueTree state, CalibrationPlayer& player, float firstDb, float secondDb)
     {
         player.setSymmetryZigzagLevels (firstDb, secondDb);
@@ -468,6 +474,7 @@ namespace CalibrationSettings
         player.setSymmetryLineWave (state.getProperty (idSymmetryLineWave, false));
         player.setSymmetryLineRect (state.getProperty (idSymmetryLineRect, false));
         player.setSymmetryZigzagLevels (state.getProperty (idZigzagFirstDb, 0.0f), state.getProperty (idZigzagSecondDb, 0.0f));
+        player.setSymmetryLineZigzag (state.getProperty (idSymmetryLineZigzag, false));
         player.setSymmetryRect (state.getProperty (idRectX, 0.5f), state.getProperty (idRectY, 0.5f), state.getProperty (idRectWidth, 0.3f), state.getProperty (idRectHeight, 0.3f));
         player.setSymmetryWaveTeeth (state.getProperty (idWaveTeeth, CalibrationPlayer::defaultWaveTeeth));
         player.setSymmetryWaveSwing (state.getProperty (idWaveSwing, CalibrationPlayer::defaultWaveSwing));

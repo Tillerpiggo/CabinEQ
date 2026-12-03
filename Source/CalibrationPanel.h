@@ -176,8 +176,6 @@ private:
     std::array<juce::TextButton, 4> symmetryGroupButtons; // one group, two mirrored across the middle, radial, or a box with a line
     juce::TextButton symmetrySquareButton { "Square" };   // or just a rectangle, its corners and a dot round its edge (group 5)
     juce::TextButton symmetryLineOnlyButton { "Line only" }; // or just a line, its ends and a dot along it (group 6)
-    juce::TextButton symmetryZigzagButton { "Zigzag" };    // or a zigzag, its corners in turn, there and back (group 7)
-    juce::Slider zigzagFirstDbSlider, zigzagSecondDbSlider; // each side's corners' level
     juce::Slider boxPaddingSlider;     // how far inside the box its line stops
     juce::Slider symmetryShapeDbSlider; // the shape's dots, louder or quieter than the line
     juce::Slider symmetryLineDbSlider;  // the box's line's dot, louder or quieter
@@ -197,6 +195,7 @@ private:
     juce::TextButton symmetryCentreButton { "Outside" };    // the shape's dots, with its centre too, or just its centre
     juce::TextButton symmetryMirrorButton { "Mirror" };     // a second line (or circle), mirrored across the middle
     juce::Point<float> circleGrab;                          // from the circle's centre to the mouse, moving it
+    float grabbedRowDb = 0.0f;                              // Alt-dragging a zigzag's corner: its row's level when pressed
     juce::Point<float> rectFixed;                           // the line's rectangle's corner that stays, resizing it from the opposite one
     juce::Point<float> symmetryLineGrab;                    // where the line was grabbed, on the field, moving it
     float grabbedLineLow = 0.0f, grabbedLineHigh = 1.0f, grabbedLineOffset = 0.5f; // and where it was then

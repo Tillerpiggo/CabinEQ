@@ -86,10 +86,7 @@ loads the VST3 to EQ everything the Mac plays.
   play, then its dot a step further round its edge, as Square under Line does; drag inside it to move it, a corner to
   resize it. **Line only** (under it) is just the line: its two ends play, then its dot a step further along it,
   back and forth, as Line's does. Drag an end to move it, the line to move all of it (Shift to tilt it), and Alt-drag
-  an end up or down to set how loud it is; both the end and the dot passing it play at that level. **Zigzag** (under Line only) is just a zigzag between the line's ends, its corners out to one side and the other
-  in turn: they play one after another, from end to end and back. **Teeth** and **Swing** shape it as they do the
-  wave, and each side's corners have their own level (**dB left** and **dB right**, or top and bottom across, -30 to
-  +12 dB). Drag its ends and the line as Line only's; Alt-dragging an end pushes that end back, its corners with it. **Box** is four corners anywhere, with a level
+  an end up or down to set how loud it is; both the end and the dot passing it play at that level. **Box** is four corners anywhere, with a level
   line through its middle that stops inside its sides by **Padding** (under the field, 20% of its width each side to
   start): drag a corner to resize it from the opposite one, drag inside it to move it, or use the arrow keys. The
   corners play, then the line's dot steps across as Line's does (Step, depth and the rest as there); the line follows
@@ -103,7 +100,11 @@ loads the VST3 to EQ everything the Mac plays.
   back and forth between the line's two ends, which you drag along the centre line. **Step** (under the field) is
   how far it moves each cycle: 1% to 25% of the field's height, 5% to start. Beside it, **dB dots** sets how loud the shape's dots (the rectangle's, the pairs', the ring's) play next to
   the line's dot and the centre, the same way. **dB line**, beside it, sets the line's dot's own level, -30 to +12 dB (double-click
-  for 0 dB), on top of any depth from Alt-dragging; in Box it's under the corners' level. **Straight / Circle / Wave / Square** (under Line) picks the line's shape,
+  for 0 dB), on top of any depth from Alt-dragging; in Box it's under the corners' level. **Zigzag**, after Square on the line's shape button, is a zigzag between the line's ends, its corners in two rows,
+  one either side of it (Teeth and Swing shape it, as the wave's). Its dot goes along its edges, Step further each
+  cycle (a distance along the edges, so a wide zigzag takes longer), back and forth from end to end. Each row has its
+  own level, shown by its first corner: Alt-drag any corner up or down to set its row's; along an edge the dot fades
+  from the one to the other. **Straight / Circle / Wave / Square / Zigzag** (under Line) picks the line's shape,
   going round each in turn. **Square** is a rectangle anywhere, any shape: drag inside it to move it, a corner to resize
   it from the opposite one. Each cycle its four corners play in reading order, then its dot, which goes clockwise round
   its edge from the top's middle, Step a share of the way round each time; + Centre is its middle, and Mirror plays a
