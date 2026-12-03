@@ -174,6 +174,7 @@ private:
     bool isSymmetryMode() const { return isSquareMode() && player.isSymmetryOn(); }
     bool symmetryDragging = false;
     std::array<juce::TextButton, 4> symmetryGroupButtons; // one group, two mirrored across the middle, radial, or a box with a line
+    juce::TextButton symmetrySquareButton { "Square" };   // or just a rectangle, its corners and a dot round its edge (group 5)
     juce::Slider boxPaddingSlider;     // how far inside the box its line stops
     juce::Slider symmetryShapeDbSlider; // the shape's dots, louder or quieter than the line
     juce::Slider symmetryLineDbSlider;  // the box's line's dot, louder or quieter

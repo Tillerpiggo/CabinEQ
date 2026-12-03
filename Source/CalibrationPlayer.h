@@ -541,7 +541,7 @@ public:
 
     /// Or two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played in
     /// mirrored pairs (a dot, then its twin). Its centre stays on the left half; it can be as wide as the field.
-    void setSymmetryGroups (int groups) { symmetryGroups = juce::jlimit (1, 4, groups); } // 3: radial, 4: a box
+    void setSymmetryGroups (int groups) { symmetryGroups = juce::jlimit (1, 5, groups); } // 3: radial, 4: a box, 5: just the line's rectangle
 
     /// The box: four corners anywhere, as wide and tall as you like, with a level line through its middle, inside it by its padding
     static constexpr float defaultBoxPadding = 0.2f, maxBoxPadding = 0.45f;
@@ -860,6 +860,8 @@ public:
         }
         if (symmetryGroups.load() == 4)
             return position >= 4 ? getSymmetryBackBox().dot (position - 4) : getSymmetryBox().dot (position); // the front's four, then the back's
+        if (symmetryGroups.load() == 5)
+            return getSymmetryRect().dot (position); // just the rectangle: its corners are the shape
         if (symmetryGroups.load() != 2)
             return getSymmetrySquare().dot (position);
         const auto left = getSymmetryPairSquare().dot (position / 2);
@@ -1677,7 +1679,7 @@ private:
                 const bool mirror = symmetryLineMirror.load();
                 const int lineDot = burst.position;
                 const float lineLevel = burst.levelDb;
-                if (rect)
+                if (rect && symmetryGroups.load() != 5) // on its own, its corners are the shape's dots, played already
                 {
                     const auto corners = getSymmetryRect();
                     burst = {};
