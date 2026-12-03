@@ -86,7 +86,10 @@ loads the VST3 to EQ everything the Mac plays.
   play, then its dot a step further round its edge, as Square under Line does; drag inside it to move it, a corner to
   resize it. **Line only** (under it) is just the line: its two ends play, then its dot a step further along it,
   back and forth, as Line's does. Drag an end to move it, the line to move all of it (Shift to tilt it), and Alt-drag
-  an end up or down to set how loud it is; both the end and the dot passing it play at that level. **Box** is four corners anywhere, with a level
+  an end up or down to set how loud it is; both the end and the dot passing it play at that level. **Zigzag** (under Line only) is just a zigzag between the line's ends, its corners out to one side and the other
+  in turn: they play one after another, from end to end and back. **Teeth** and **Swing** shape it as they do the
+  wave, and each side's corners have their own level (**dB left** and **dB right**, or top and bottom across, -30 to
+  +12 dB). Drag its ends and the line as Line only's; Alt-dragging an end pushes that end back, its corners with it. **Box** is four corners anywhere, with a level
   line through its middle that stops inside its sides by **Padding** (under the field, 20% of its width each side to
   start): drag a corner to resize it from the opposite one, drag inside it to move it, or use the arrow keys. The
   corners play, then the line's dot steps across as Line's does (Step, depth and the rest as there); the line follows

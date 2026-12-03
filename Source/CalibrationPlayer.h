@@ -541,7 +541,7 @@ public:
 
     /// Or two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played in
     /// mirrored pairs (a dot, then its twin). Its centre stays on the left half; it can be as wide as the field.
-    void setSymmetryGroups (int groups) { symmetryGroups = juce::jlimit (1, 6, groups); } // 3: radial, 4: a box, 5: just the line's rectangle, 6: just the line
+    void setSymmetryGroups (int groups) { symmetryGroups = juce::jlimit (1, 7, groups); } // 3: radial, 4: a box, 5: just the line's rectangle, 6: just the line, 7: a zigzag
 
     /// The box: four corners anywhere, as wide and tall as you like, with a level line through its middle, inside it by its padding
     static constexpr float defaultBoxPadding = 0.2f, maxBoxPadding = 0.45f;
@@ -603,6 +603,8 @@ public:
     {
         if (symmetryGroups.load() == 6)
             return 2; // just the line: its two ends
+        if (symmetryGroups.load() == 7)
+            return 2 * getSymmetryZigzagCornerCount() - 2; // a zigzag: its corners along it, then back
         return symmetryGroups.load() == 3 ? radialCount.load() : symmetryGroups.load() == 2 || hasSymmetryBackBox() ? 8 : 4;
     }
     /// Its centre dots, played as well (1) or instead (2): one in the middle, or with two groups, each group's middle
@@ -613,7 +615,7 @@ public:
     {
         if (symmetryGroups.load() == 4)
             return { boxX.load(), boxY.load() }; // the box's middle
-        if (symmetryGroups.load() == 6)
+        if (symmetryGroups.load() >= 6)
             return symmetryLinePoint (0.5f * (symmetryLineLow.load() + symmetryLineHigh.load())); // the line's middle
         if (symmetryGroups.load() != 2) // the middle, or with the circle on, the circle's
         {
@@ -794,6 +796,32 @@ public:
     /// The dot's place round it now, where it'll play next
     float getSymmetryRectRoundNow() const noexcept { return symmetryRectShownRound.load(); }
 
+    /// A zigzag along the line, its corners out to one side and the other in turn, from end to end, as many teeth
+    /// and as wide as the wave's; each side's corners at a level of their own. It plays them in turn, there and back.
+    int getSymmetryZigzagCornerCount() const noexcept { return 2 * waveTeeth.load() + 1; }
+    /// Which corner a played position is: along it, then back
+    int getSymmetryZigzagCornerAt (int position) const noexcept
+    {
+        const int count = getSymmetryZigzagCornerCount();
+        return position < count ? position : juce::jmax (0, 2 * count - 2 - position);
+    }
+    juce::Point<float> symmetryZigzagCorner (int corner) const noexcept
+    {
+        const float low = symmetryLineLow.load(), high = symmetryLineHigh.load();
+        const auto onLine = symmetryLinePoint (low + (high - low) * (float) corner / (float) (2 * waveTeeth.load()));
+        const auto direction = symmetryLineDirection();
+        const float side = (corner % 2 == 0 ? 1.0f : -1.0f) * waveSwing.load(); // the first side (left, or across, the top), then the other
+        return { juce::jlimit (0.0f, 1.0f, onLine.x - direction.y * side), juce::jlimit (0.0f, 1.0f, onLine.y + direction.x * side) };
+    }
+    static constexpr float minZigzagDb = -30.0f, maxZigzagDb = 12.0f;
+    void setSymmetryZigzagLevels (float firstDb, float secondDb)
+    {
+        zigzagFirstDb = juce::jlimit (minZigzagDb, maxZigzagDb, firstDb);
+        zigzagSecondDb = juce::jlimit (minZigzagDb, maxZigzagDb, secondDb);
+    }
+    float getSymmetryZigzagFirstDb() const noexcept  { return zigzagFirstDb.load(); }
+    float getSymmetryZigzagSecondDb() const noexcept { return zigzagSecondDb.load(); }
+
     /// The corner its dot will play at next
     int getSymmetryWaveCornerNow() const noexcept { return std::min (symmetryWaveShownCorner.load(), getSymmetryWaveCornerCount() - 1); }
     void setSymmetryCircle (float x, float y, float radius)
@@ -871,6 +899,8 @@ public:
             return getSymmetryRect().dot (position); // just the rectangle: its corners are the shape
         if (symmetryGroups.load() == 6)
             return symmetryLinePoint (position == 0 ? symmetryLineLow.load() : symmetryLineHigh.load()); // just the line: its ends
+        if (symmetryGroups.load() == 7)
+            return symmetryZigzagCorner (getSymmetryZigzagCornerAt (position));
         if (symmetryGroups.load() != 2)
             return getSymmetrySquare().dot (position);
         const auto left = getSymmetryPairSquare().dot (position / 2);
@@ -1642,7 +1672,7 @@ private:
         }
 
         // Symmetry's line: when a new cycle starts, its dot plays first, then takes a step
-        if (modeNow == Mode::square && symmetryOn.load() && symmetryLineOn.load())
+        if (modeNow == Mode::square && symmetryOn.load() && symmetryLineOn.load() && symmetryGroups.load() != 7) // the zigzag's line is just where it goes
         {
             const float low = symmetryLineLow.load(), high = symmetryLineHigh.load();
             if (symmetryLineRestart.exchange (false))
@@ -1776,8 +1806,8 @@ private:
             return { 1, 1 }; // just the point, wherever it is
         if (modeNow == Mode::grid && holding && gridCellsOn.load())
             return { 2 * numRows.load() * getGridLayers(), 2 * numColumns.load() }; // the field's real rows of dots, as each needs its own band
-        if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 6 && symmetryCentre.load() == 0)
-            return holding ? std::pair { 2, 1 } : std::pair { 1, 2 }; // the line's two ends
+        if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() >= 6 && symmetryCentre.load() == 0)
+            return holding ? std::pair { getSymmetryShapeCount(), 1 } : std::pair { 1, getSymmetryShapeCount() }; // the line's two ends, or the zigzag's corners
         if (modeNow == Mode::square && symmetryOn.load() && symmetryCentre.load() != 0)
             return holding ? std::pair { getSymmetryCount(), 1 } : std::pair { 1, getSymmetryCount() }; // round in one go; held, each its own band
         if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 2)
@@ -1854,7 +1884,18 @@ private:
             // The shape's dots, louder or quieter than the line and the centre
             if (symmetryOn.load() && (symmetryCentre.load() == 0 || position < getSymmetryCentreStart()))
             {
-                burst.levelDb += hasSymmetryBackBox() && position >= 4 ? backBoxDb.load() : symmetryShapeDb.load();
+                if (symmetryGroups.load() == 7)
+                {
+                    // The zigzag: each side's level, and as far forward or back as the line is there
+                    const int corner = getSymmetryZigzagCornerAt (position);
+                    const float share = (float) corner / (float) (2 * waveTeeth.load());
+                    burst.levelDb += (corner % 2 == 0 ? zigzagFirstDb.load() : zigzagSecondDb.load())
+                                   + symmetryLineLowDb.load() + (symmetryLineHighDb.load() - symmetryLineLowDb.load()) * share;
+                }
+                else
+                {
+                    burst.levelDb += hasSymmetryBackBox() && position >= 4 ? backBoxDb.load() : symmetryShapeDb.load();
+                }
                 if (symmetryGroups.load() == 6) // just the line: each end as far forward or back as it's set
                     burst.levelDb += position == 0 ? symmetryLineLowDb.load() : symmetryLineHighDb.load();
             }
@@ -2208,7 +2249,7 @@ private:
     bool symmetryWaveRising = true;    // audio thread
     std::atomic<bool> symmetryLineWave { false };
     std::atomic<int> waveTeeth { defaultWaveTeeth }, symmetryWaveShownCorner { 0 };
-    std::atomic<float> waveSwing { defaultWaveSwing };
+    std::atomic<float> waveSwing { defaultWaveSwing }, zigzagFirstDb { 0.0f }, zigzagSecondDb { 0.0f };
     std::atomic<float> symmetryLineShownDb { 0.0f };
     bool symmetryLineRising = true;    // audio thread
     int lastSymmetryPosition = -1;     // audio thread
