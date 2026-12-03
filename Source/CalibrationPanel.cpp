@@ -2704,7 +2704,7 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             repaint();
             return;
         }
-        if (symmetryLineDrag >= 7)
+        if (symmetryLineDrag >= 7 && symmetryLineDrag <= 9) // Alt on the line's ends or itself, not the rectangle
         {
             // Up pushes it toward you, louder: 1 dB every 8 pixels
             const float db = -(float) event.getDistanceFromDragStartY() / 8.0f;
