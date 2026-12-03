@@ -54,7 +54,8 @@ namespace CalibrationSettings
                                   idSymmetryLineHighDb { "calibrationSymmetryLineHighDb" }, idCircleTiltX { "calibrationSymmetryCircleTiltX" },
                                   idCircleTiltY { "calibrationSymmetryCircleTiltY" }, idSymmetryLineMirror { "calibrationSymmetryLineMirror" },
                                   idBoxX { "calibrationSymmetryBoxX" }, idBoxY { "calibrationSymmetryBoxY" }, idBoxWidth { "calibrationSymmetryBoxWidth" },
-                                  idBoxHeight { "calibrationSymmetryBoxHeight" }, idBoxPadding { "calibrationSymmetryBoxPadding" };
+                                  idBoxHeight { "calibrationSymmetryBoxHeight" }, idBoxPadding { "calibrationSymmetryBoxPadding" },
+                                  idSymmetryShapeDb { "calibrationSymmetryShapeDb" };
 
     constexpr float minFrequency = 20.0f, maxFrequency = 16000.0f;
 
@@ -347,6 +348,12 @@ namespace CalibrationSettings
         state.setProperty (idBoxPadding, player.getSymmetryBoxPadding(), nullptr);
     }
 
+    inline void setSymmetryShapeDb (juce::ValueTree state, CalibrationPlayer& player, float db)
+    {
+        player.setSymmetryShapeDb (db);
+        state.setProperty (idSymmetryShapeDb, player.getSymmetryShapeDb(), nullptr);
+    }
+
     /// Hands everything in the state to the player
     inline void apply (const juce::ValueTree& state, CalibrationPlayer& player)
     {
@@ -375,6 +382,7 @@ namespace CalibrationSettings
         player.setSymmetryCentre (state.getProperty (idSymmetryCentre, 0));
         player.setSymmetryBox (state.getProperty (idBoxX, 0.5f), state.getProperty (idBoxY, 0.5f), state.getProperty (idBoxWidth, 0.6f), state.getProperty (idBoxHeight, 0.4f));
         player.setSymmetryBoxPadding (state.getProperty (idBoxPadding, CalibrationPlayer::defaultBoxPadding));
+        player.setSymmetryShapeDb (state.getProperty (idSymmetryShapeDb, 0.0f));
         player.setSymmetryLineLevels (state.getProperty (idSymmetryLineLowDb, 0.0f), state.getProperty (idSymmetryLineHighDb, 0.0f));
         player.setSymmetryCircleTilt (state.getProperty (idCircleTiltX, 0.0f), state.getProperty (idCircleTiltY, 0.0f));
         player.setSymmetryLineMirror (state.getProperty (idSymmetryLineMirror, false));

@@ -86,10 +86,12 @@ loads the VST3 to EQ everything the Mac plays.
   line through its middle that stops inside its sides by **Padding** (under the field, 20% of its width each side to
   start): drag a corner to resize it from the opposite one, drag inside it to move it, or use the arrow keys. The
   corners play, then the line's dot steps across as Line's does (Step, depth and the rest as there); the line follows
-  the box, so its own Line, Circle, Across and Mirror buttons are hidden. **Line** (under those, with any of the three)
+  the box, so its own Line, Circle, Across and Mirror buttons are hidden; in their place, a slider sets how loud the
+  corners play next to the line's dot (-30 to +12 dB, double-click for the same level). **Line** (under those, with any of the three)
   adds one more dot on the centre line: it plays once a cycle, after the others, then moves a step up or down,
   back and forth between the line's two ends, which you drag along the centre line. **Step** (under the field) is
-  how far it moves each cycle: 1% to 25% of the field's height, 5% to start. **Across** (under Line) puts the line on
+  how far it moves each cycle: 1% to 25% of the field's height, 5% to start. Beside it, **dB dots** sets how loud the shape's dots (the rectangle's, the pairs', the ring's) play next to
+  the line's dot and the centre, the same way. **Across** (under Line) puts the line on
   the horizontal centre line instead, its dot going left and right, by the same share of the width. Drag the line
   itself to move it anywhere, its length kept. Drag an end to put it anywhere, the other end staying put, so the line
   lengthens, shortens or turns about it (snapping gently to upright or level); the dot goes between the two.

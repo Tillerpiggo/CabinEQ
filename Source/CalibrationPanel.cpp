@@ -458,6 +458,23 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         fitBoxLine();
     };
     addChildComponent (boxPaddingSlider);
+    symmetryShapeDbSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    symmetryShapeDbSlider.setRange (CalibrationPlayer::minShapeDb, CalibrationPlayer::maxShapeDb, 0.5);
+    symmetryShapeDbSlider.setValue (player.getSymmetryShapeDb(), juce::dontSendNotification);
+    symmetryShapeDbSlider.setDoubleClickReturnValue (true, 0.0);
+    symmetryShapeDbSlider.textFromValueFunction = [this] (double v)
+    {
+        const bool whole = std::abs (v - std::round (v)) < 0.01;
+        return (v > 0.0 ? "+" : "") + juce::String (v, whole ? 0 : 1) + (player.getSymmetryGroups() == 4 ? " dB corners" : " dB dots");
+    };
+    symmetryShapeDbSlider.valueFromTextFunction = [] (const juce::String& text) { return text.retainCharacters ("-+.0123456789").getDoubleValue(); };
+    symmetryShapeDbSlider.updateText();
+    symmetryShapeDbSlider.setTooltip ("How loud the shape's dots play next to the line's dot (and the centre). Double-click for the same level.");
+    symmetryShapeDbSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setSymmetryShapeDb (processor.parameters.state, player, (float) symmetryShapeDbSlider.getValue());
+    };
+    addChildComponent (symmetryShapeDbSlider);
     radialCountSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     radialCountSlider.setRange (CalibrationPlayer::minRadialCount, CalibrationPlayer::maxRadialCount, 1.0);
     radialCountSlider.setValue (player.getRadialCount(), juce::dontSendNotification);
@@ -1061,14 +1078,33 @@ void CalibrationPanel::paintSquarePath (juce::Graphics& g)
 void CalibrationPanel::layoutSymmetrySliders()
 {
     // The radial count (or the box's padding) and the line's step share the row under the field when both are there
-    auto strip = symmetryBottom;
-    juce::Slider* first = radialCountSlider.isVisible() ? &radialCountSlider : boxPaddingSlider.isVisible() ? &boxPaddingSlider : nullptr;
-    for (auto* slider : { &radialCountSlider, &boxPaddingSlider, &symmetryLineStepSlider })
-        slider->setBounds (strip);
-    if (first != nullptr && symmetryLineStepSlider.isVisible())
+    // The shape's level: the box's under + Centre, where the line's buttons would be, its value underneath;
+    // otherwise sharing the row under the field
+    const bool box = player.getSymmetryGroups() == 4;
+    if (box)
     {
-        first->setBounds (strip.removeFromLeft (strip.getWidth() / 2).withTrimmedRight (8));
-        symmetryLineStepSlider.setBounds (strip);
+        symmetryShapeDbSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, symmetryLineButton.getWidth() + 16, 18);
+        symmetryShapeDbSlider.setBounds (symmetryLineButton.getBounds().withHeight (44).expanded (8, 0));
+    }
+    else
+    {
+        symmetryShapeDbSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 80, 20);
+    }
+    auto strip = symmetryBottom;
+    juce::Array<juce::Slider*> shown;
+    for (auto* slider : { &radialCountSlider, &boxPaddingSlider, &symmetryLineStepSlider, &symmetryShapeDbSlider })
+    {
+        if (slider == &symmetryShapeDbSlider && box)
+            continue;
+        slider->setBounds (strip);
+        if (slider->isVisible())
+            shown.add (slider);
+    }
+    const int width = strip.getWidth();
+    for (int i = 0; i < shown.size(); ++i)
+    {
+        const int left = strip.getX() + width * i / shown.size(), right = strip.getX() + width * (i + 1) / shown.size();
+        shown[i]->setBounds (juce::Rectangle<int> (left, strip.getY(), right - left, strip.getHeight()).withTrimmedRight (i + 1 < shown.size() ? 8 : 0));
     }
 }
 
@@ -1661,6 +1697,9 @@ void CalibrationPanel::refreshSpots()
     symmetryLineStepSlider.updateText();
     symmetryLineAcrossButton.setToggleState (player.isSymmetryLineAcross(), juce::dontSendNotification);
     symmetryLineStepSlider.setVisible (symmetry && player.isSymmetryLineOn());
+    symmetryShapeDbSlider.setVisible (symmetry && player.isSymmetryLineOn() && player.getSymmetryCentre() != 2); // when there's a shape and a line to set it against
+    symmetryShapeDbSlider.setValue (player.getSymmetryShapeDb(), juce::dontSendNotification);
+    symmetryShapeDbSlider.updateText();
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
     layoutSymmetrySliders();
     radialCountSlider.setValue (player.getRadialCount(), juce::dontSendNotification);

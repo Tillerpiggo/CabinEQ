@@ -556,6 +556,11 @@ public:
     }
     Square getSymmetryBox() const noexcept { return { 2, boxX.load(), boxY.load(), boxWidth.load(), boxHeight.load() }; }
     void setSymmetryBoxPadding (float share) { boxPadding = juce::jlimit (0.0f, maxBoxPadding, share); }
+
+    /// How loud the shape's dots (the box's corners, the rectangle's, the ring's) play next to the line's dot and the centre
+    static constexpr float minShapeDb = -30.0f, maxShapeDb = 12.0f;
+    void setSymmetryShapeDb (float db) { symmetryShapeDb = juce::jlimit (minShapeDb, maxShapeDb, db); }
+    float getSymmetryShapeDb() const noexcept { return symmetryShapeDb.load(); }
     float getSymmetryBoxPadding() const noexcept { return boxPadding.load(); }
     int getSymmetryGroups() const noexcept { return symmetryGroups.load(); }
     static constexpr float defaultPairX = 0.25f, defaultPairY = 0.5f, defaultPairWidth = 0.3f, defaultPairHeight = 0.4f;
@@ -1682,6 +1687,9 @@ private:
             {
                 playSquareDot (burst, squareAlong (along), position, squareLevelAt (along));
             }
+            // The shape's dots, louder or quieter than the line and the centre
+            if (symmetryOn.load() && (symmetryCentre.load() == 0 || position < getSymmetryCentreStart()))
+                burst.levelDb += symmetryShapeDb.load();
         }
         else
         {
@@ -2011,6 +2019,7 @@ private:
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<int> symmetryGroups { 1 };
     std::atomic<float> boxX { 0.5f }, boxY { 0.5f }, boxWidth { 0.6f }, boxHeight { 0.4f }, boxPadding { defaultBoxPadding };
+    std::atomic<float> symmetryShapeDb { 0.0f };
     std::atomic<int> radialCount { defaultRadialCount };
     std::atomic<int> symmetryCentre { 0 };
     std::atomic<bool> symmetryLineOn { false }, symmetryLineRestart { true }, symmetryLineAcross { false };

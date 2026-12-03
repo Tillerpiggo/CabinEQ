@@ -3484,6 +3484,37 @@ public:
                 }
             }
             mirrored.setSymmetryLineLevels (0.0f, 0.0f);
+
+            // The shape's dots quieter than the line: the box's first corner at -20 dB is a tenth as loud, the line's dot as it was
+            {
+                mirrored.setSymmetryGroups (4);
+                mirrored.setSymmetryLineRange (0.3f, 0.7f);
+                const auto loudness = [&mirrored] (float shapeDb, int position)
+                {
+                    mirrored.setSymmetryShapeDb (shapeDb);
+                    double sum = 0.0;
+                    int found = 0;
+                    for (int burst = 0; burst < 40 && found < 3; ++burst)
+                    {
+                        juce::AudioBuffer<float> buffer (2, (int) (0.2 * 48000.0));
+                        buffer.clear();
+                        mirrored.process (buffer);
+                        if (mirrored.getCurrentPosition() == position)
+                        {
+                            sum += buffer.getRMSLevel (0, 0, buffer.getNumSamples()) + buffer.getRMSLevel (1, 0, buffer.getNumSamples());
+                            ++found;
+                        }
+                    }
+                    return found > 0 ? sum / found : 0.0;
+                };
+                const double cornerLoud = loudness (0.0f, 0), cornerQuiet = loudness (-20.0f, 0);
+                expect (cornerLoud > 0.0 && cornerQuiet > 0.0);
+                expect (cornerQuiet < cornerLoud * 0.2 && cornerQuiet > cornerLoud * 0.04, "the corners a tenth as loud");
+                const double lineQuiet = loudness (-20.0f, mirrored.getSymmetryCount());
+                expect (lineQuiet > cornerQuiet * 4.0, "the line's dot as loud as ever");
+                mirrored.setSymmetryShapeDb (0.0f);
+                mirrored.setSymmetryGroups (1);
+            }
             mirrored.setSymmetryLineOn (false);
 
             // The centre as well, or instead: one in the middle, or with two groups, each group's, mirrored
