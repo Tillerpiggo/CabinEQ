@@ -180,6 +180,7 @@ private:
     juce::Slider backBoxDbSlider;       // the back box's corners
     juce::TextButton boxBackButton { "3D" }; // a second box, behind the first
     int boxDrag = 0;                   // the box: 1 resizing from a corner, 2 moving; the back box: 3 resizing, 4 moving
+    bool symmetryRowCrowded = false;   // three or more sliders in the row under the field: their text short
     bool boxBackKeys = false;          // the arrows move the back box, the last one dragged
     juce::Point<float> boxFixed, boxGrab;
     void fitBoxLine();                 // its line, level through its middle, inside it by its padding

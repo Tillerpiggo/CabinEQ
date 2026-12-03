@@ -3870,6 +3870,24 @@ public:
                             expect (! player.hasSymmetryBackBox());
                             CalibrationSettings::setSymmetryShapeDb (processor.parameters.state, player, 0.0f);
                         }
+                        // The line's own level, in Box and every other mode with the line on
+                        const auto lineDbShown = [&panel]
+                        {
+                            for (auto* child : panel.getChildren())
+                                if (auto* slider = dynamic_cast<juce::Slider*> (child); slider != nullptr && slider->isVisible()
+                                                                                        && slider->getTextFromValue (0.0).endsWith ("dB line"))
+                                    return true;
+                            return false;
+                        };
+                        expect (lineDbShown(), "the line's level in Box");
+                        for (auto name : { "1 group", "2 groups", "Radial" })
+                            for (auto* child : panel.getChildren())
+                                if (auto* button = dynamic_cast<juce::TextButton*> (child); button != nullptr && button->getButtonText() == name)
+                                {
+                                    player.setSymmetryLineOn (true);
+                                    button->onClick();
+                                    expect (lineDbShown(), juce::String ("the line's level with ") + name);
+                                }
                         CalibrationSettings::setSymmetryGroups (processor.parameters.state, player, 1);
                     }
                 }

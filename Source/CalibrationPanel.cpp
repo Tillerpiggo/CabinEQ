@@ -612,6 +612,8 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     symmetryLineStepSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 96, 20);
     symmetryLineStepSlider.textFromValueFunction = [this] (double v)
     {
+        if (symmetryRowCrowded) // sharing the row with the levels: as short as it'll go
+            return juce::String (v, v < 10.0 ? 1 : 0) + (player.isSymmetryLineCircle() ? "% turn" : "% step");
         return juce::String (v, v < 10.0 ? 1 : 0) + (player.isSymmetryLineCircle() ? "% of a turn" : "% a cycle");
     };
     symmetryLineStepSlider.updateText();
@@ -1138,9 +1140,9 @@ void CalibrationPanel::paintSquarePath (juce::Graphics& g)
 
 void CalibrationPanel::layoutSymmetrySliders()
 {
-    // The radial count (or the box's padding) and the line's step share the row under the field when both are there
-    // The shape's level: the box's under + Centre, where the line's buttons would be, its value underneath;
-    // otherwise sharing the row under the field
+    // The radial count (or the box's padding) and the line's step share the row under the field when both are there.
+    // The shape's level and the line's: the box's under + Centre, where the line's buttons would be, their values
+    // underneath; otherwise in that row too, everything in it as short as it'll go
     const bool box = player.getSymmetryGroups() == 4;
     if (box)
     {
@@ -1155,15 +1157,11 @@ void CalibrationPanel::layoutSymmetrySliders()
                 column.translate (0, 38);
         }
     }
-    else
-    {
-        symmetryShapeDbSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 80, 20);
-    }
     auto strip = symmetryBottom;
     juce::Array<juce::Slider*> shown;
-    for (auto* slider : { &radialCountSlider, &boxPaddingSlider, &symmetryLineStepSlider, &symmetryShapeDbSlider })
+    for (auto* slider : { &radialCountSlider, &boxPaddingSlider, &symmetryLineStepSlider, &symmetryShapeDbSlider, &symmetryLineDbSlider })
     {
-        if (slider == &symmetryShapeDbSlider && box)
+        if ((slider == &symmetryShapeDbSlider || slider == &symmetryLineDbSlider) && box)
             continue;
         slider->setBounds (strip);
         if (slider->isVisible())
@@ -1174,6 +1172,17 @@ void CalibrationPanel::layoutSymmetrySliders()
     {
         const int left = strip.getX() + width * i / shown.size(), right = strip.getX() + width * (i + 1) / shown.size();
         shown[i]->setBounds (juce::Rectangle<int> (left, strip.getY(), right - left, strip.getHeight()).withTrimmedRight (i + 1 < shown.size() ? 8 : 0));
+    }
+    const bool crowded = shown.size() >= 3;
+    if (! box)
+        for (auto* slider : { &symmetryShapeDbSlider, &symmetryLineDbSlider })
+            slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, crowded ? 62 : 80, 20);
+    if (crowded != symmetryRowCrowded)
+    {
+        symmetryRowCrowded = crowded;
+        symmetryLineStepSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, crowded ? 62 : 96, 20);
+        radialCountSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, crowded ? 48 : 70, 20);
+        symmetryLineStepSlider.updateText();
     }
 }
 
@@ -1790,7 +1799,7 @@ void CalibrationPanel::refreshSpots()
     boxBackButton.setToggleState (player.isSymmetryBoxBackOn(), juce::dontSendNotification);
     backBoxDbSlider.setVisible (box && player.isSymmetryBoxBackOn() && player.getSymmetryCentre() != 2);
     backBoxDbSlider.setValue (player.getSymmetryBackBoxDb(), juce::dontSendNotification);
-    symmetryLineDbSlider.setVisible (box); // elsewhere, Alt-drag the line to push it back
+    symmetryLineDbSlider.setVisible (symmetry && player.isSymmetryLineOn());
     symmetryLineDbSlider.setValue (player.getSymmetryLineDb(), juce::dontSendNotification);
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
     layoutSymmetrySliders();
