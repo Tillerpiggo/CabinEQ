@@ -578,7 +578,7 @@ public:
         const int across = symmetryAcrossDots.load();
         const float width = symmetryWidth.load();
         const float t = juce::jlimit (0.0f, 1.0f, (edgeNearestX.load() - (0.5f - 0.5f * width)) / width) * (float) (across - 1);
-        const int first = juce::jlimit (0, across - 2, (int) std::floor (t));
+        const int first = juce::jlimit (0, across - 2, (int) std::floor (t + 1.0e-3f)); // on a column, steadily the pair to its right
         return column == first || column == first + 1;
     }
     /// Where one of one group's dots is
@@ -1790,11 +1790,11 @@ private:
                 // Nearest: this cycle's columns are the ones either side of where the line's dot plays now. Its first
                 // dot was picked by the last cycle's, so picked again: the first that plays, from the top left
                 edgeNearestX = point.x;
-                if (isSymmetryEdgeNearestActive() && ! symmetryPositionPlays (pendingAfterLine->position))
+                int first = 0;
+                while (first < getSymmetryCount() - 1 && ! symmetryPositionPlays (first))
+                    ++first;
+                if (isSymmetryEdgeNearestActive() && pendingAfterLine->position != first)
                 {
-                    int first = 0;
-                    while (first < getSymmetryCount() - 1 && ! symmetryPositionPlays (first))
-                        ++first;
                     const int rowLength = std::max (1, layout (modeNow).second), row = first / rowLength, column = first % rowLength;
                     const float depthDb = pendingAfterLine->levelDb - burstAt (modeNow, pendingAfterLine->position, seqByColumn ? seqRow : seqColumn).levelDb;
                     pendingAfterLine = burstAt (modeNow, first, column);
