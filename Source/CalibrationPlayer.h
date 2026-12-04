@@ -2085,11 +2085,13 @@ private:
                 const float flat = zigzag ? symmetryZigzagLength() : high - low;
                 const float depth = (highDb - lowDb) / depthDbPerField, length = std::sqrt (flat * flat + depth * depth);
                 juce::ignoreUnused (length);
-                const float stepT = step;
-                float next = symmetryLineT + (symmetryLineRising ? stepT : -stepT);
-                if (next > 1.0f) { next = std::max (0.0f, 2.0f - next); symmetryLineRising = false; }
-                if (next < 0.0f) { next = std::min (1.0f, -next); symmetryLineRising = true; }
-                symmetryLineT = next;
+                // The line split into a whole number of equal steps, so the dot always lands on both ends
+                const int steps = juce::jmax (1, juce::roundToInt (1.0f / juce::jmax (1.0e-4f, step)));
+                int at = juce::jlimit (0, steps, juce::roundToInt (symmetryLineT * (float) steps));
+                at += symmetryLineRising ? 1 : -1;
+                if (at > steps) { at = juce::jmax (0, steps - 1); symmetryLineRising = false; }
+                if (at < 0) { at = juce::jmin (steps, 1); symmetryLineRising = true; }
+                symmetryLineT = (float) at / (float) steps;
                 symmetryLineY = low + (high - low) * symmetryLineT;
 
                 // The wave's next corner, turning back at either end
