@@ -56,13 +56,34 @@ public:
             repaint();
         };
         addAndMakeVisible (pointsSlider);
+        bunch = juce::jlimit (minBunch, maxBunch, (float) state.getProperty (idBunch, defaultBunch));
+        bunchSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+        bunchSlider.setRange (minBunch, maxBunch, 0.1);
+        bunchSlider.setValue (bunch, juce::dontSendNotification);
+        bunchSlider.setDoubleClickReturnValue (true, defaultBunch);
+        bunchSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 96, 20);
+        bunchSlider.textFromValueFunction = [] (double v) { return v < 1.05 ? juce::String ("even") : juce::String (v, 1) + "x at corner"; };
+        bunchSlider.updateText();
+        bunchSlider.setTooltip ("How much the points bunch toward the corner: at 1 they're evenly spaced; higher, they're closer together near the corner "
+                                "and further apart toward the legs' ends. Double-click for 2.");
+        bunchSlider.onValueChange = [this]
+        {
+            bunch = (float) bunchSlider.getValue();
+            state.setProperty (idBunch, bunch, nullptr);
+            apply (false);
+            repaint();
+        };
+        addAndMakeVisible (bunchSlider);
         addAndMakeVisible (streamControls);
     }
 
     void resized() override
     {
         auto bottom = getLocalBounds().reduced (10, 0).removeFromBottom (72);
-        pointsSlider.setBounds (bottom.removeFromTop (24).removeFromLeft (std::min (300, bottom.getWidth())));
+        auto row = bottom.removeFromTop (24);
+        pointsSlider.setBounds (row.removeFromLeft (std::min (260, row.getWidth() / 2)));
+        row.removeFromLeft (10);
+        bunchSlider.setBounds (row.removeFromLeft (std::min (280, row.getWidth())));
         bottom.removeFromTop (4);
         streamControls.setBounds (bottom.removeFromTop (24));
     }
@@ -73,14 +94,17 @@ public:
     juce::Point<float> place (int index) const
     {
         const int leg = index < points ? 0 : 1;
-        const float out = leg == 0 ? (float) (points - 1 - index) / (float) (points - 1) : (float) (index - (points - 1)) / (float) (points - 1);
+        const float out = outAlong (leg == 0 ? points - 1 - index : index - (points - 1));
         return fromSquare (toSquare (corner) + tilted (direction (leg) * (lengths[leg] * out)));
     }
+    /// How far out along its leg a point is, 0 at the corner and 1 at the leg's end: the points bunched toward the
+    /// corner, each gap out from it bigger than the last
+    float outAlong (int fromCorner) const { return std::pow ((float) fromCorner / (float) (points - 1), bunch); }
     /// How far toward you a place is, in field heights: tilted, what's above the corner (and what's right of it) comes forward
     float depth (int index) const
     {
         const int leg = index < points ? 0 : 1;
-        const float out = leg == 0 ? (float) (points - 1 - index) / (float) (points - 1) : (float) (index - (points - 1)) / (float) (points - 1);
+        const float out = outAlong (leg == 0 ? points - 1 - index : index - (points - 1));
         const auto flat = direction (leg) * (lengths[leg] * out);
         return flat.y * std::sin (tiltX) + flat.x * std::sin (tiltY);
     }
@@ -285,7 +309,7 @@ private:
     CalibrationPlayer& player;
     juce::ValueTree state;
     const juce::Identifier idX { "calibrationAngleX" }, idY { "calibrationAngleY" }, idLengthA { "calibrationAngleLengthA" }, idLengthB { "calibrationAngleLengthB" },
-                           idAngle { "calibrationAngleTurn" }, idPoints { "calibrationAnglePoints" },
+                           idAngle { "calibrationAngleTurn" }, idPoints { "calibrationAnglePoints" }, idBunch { "calibrationAngleBunch" },
                            idTiltX { "calibrationAngleTiltX" }, idTiltY { "calibrationAngleTiltY" };
     juce::Point<float> corner { 0.3f, 0.25f }, grab;
     float lengths[2] { defaultLength, defaultLength }; // each leg's, in field heights
@@ -295,6 +319,8 @@ private:
     float tiltX = 0.0f, tiltY = 0.0f, tiltFromX = 0.0f, tiltFromY = 0.0f; // how far what's above the corner's turned toward you, and what's right of it
     int dragging = 0; // 1: the whole of it; 2, 3: a leg's end; 5: tilting
     int shown = -1;
-    juce::Slider pointsSlider;
+    static constexpr float minBunch = 1.0f, maxBunch = 4.0f, defaultBunch = 2.0f;
+    float bunch = defaultBunch; // the power the points' spacing along a leg is raised to: 1 is even
+    juce::Slider pointsSlider, bunchSlider;
     StreamControls streamControls { player, state };
 };
