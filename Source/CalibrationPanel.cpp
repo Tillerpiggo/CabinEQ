@@ -517,6 +517,8 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     {
         if (player.getSymmetryGroups() == 8)
             CalibrationSettings::setCircleTravelOn (processor.parameters.state, player, ! player.isCircleTravelOn()); // Circle only has its own
+        else if (player.getSymmetryGroups() == 5)
+            CalibrationSettings::setSquareTravelOn (processor.parameters.state, player, ! player.isSquareTravelOn()); // and Square
         else
             CalibrationSettings::setLineTravel (processor.parameters.state, player, ! player.isLineTravelOn(), player.getLineTravelPath(), player.getLineTravelStep());
         refreshSpots();
@@ -2330,10 +2332,11 @@ void CalibrationPanel::refreshSpots()
     const bool circleOnly = symmetry && player.getSymmetryGroups() == 8;
     symmetryCircleOnlyButton.setVisible (symmetry);
     symmetryCircleOnlyButton.setToggleState (circleOnly, juce::dontSendNotification);
-    const bool travels = circleOnly ? player.isCircleTravelOn() : player.isLineTravelOn();
-    lineTravelButton.setVisible (symmetry && (player.getSymmetryGroups() == 6 || circleOnly));
+    const bool squareAlone = symmetry && player.getSymmetryGroups() == 5;
+    const bool travels = circleOnly ? player.isCircleTravelOn() : squareAlone ? player.isSquareTravelOn() : player.isLineTravelOn();
+    lineTravelButton.setVisible (symmetry && (player.getSymmetryGroups() == 6 || circleOnly || squareAlone));
     lineTravelButton.setToggleState (travels, juce::dontSendNotification);
-    lineTravelStepSlider.setVisible (symmetry && (player.getSymmetryGroups() == 6 || circleOnly) && travels);
+    lineTravelStepSlider.setVisible (symmetry && (player.getSymmetryGroups() == 6 || circleOnly || squareAlone) && travels);
     if (circleOnly)
     {
         symmetryCentreButton.setVisible (false); // nothing but its dot
