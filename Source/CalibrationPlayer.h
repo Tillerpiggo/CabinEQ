@@ -61,7 +61,7 @@ public:
     static constexpr int maxSpots = 4;
     static constexpr int maxPanSteps = 5;
 
-    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5, points = 6 }; // points: a sequence too, 3 points' own
+    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5, points = 6, triangle = 7 }; // points: a sequence too, 3 points' own
 
     /// Range mode: a range you choose, split into a bottom, a middle and a top, each a sharp band (48 dB an
     /// octave at both edges), played top to bottom, round and round, so everything it plays is inside the range.
@@ -100,9 +100,20 @@ public:
     static constexpr int maxSequenceLength = 128;
 
     /// Message thread. It starts from the first burst, and the count of bursts played starts again.
-    void setSequence (const std::vector<SequenceBurst>& bursts)
+    /// Not restarting, with as many bursts as before, it goes on from where it was, the bursts moved
+    void setSequence (const std::vector<SequenceBurst>& bursts, bool restart = true)
     {
         const int length = std::min ((int) bursts.size(), maxSequenceLength);
+        if (! restart && length == sequenceLength.load())
+        {
+            for (int i = 0; i < length; ++i)
+            {
+                sequencePan[(size_t) i] = bursts[(size_t) i].pan;
+                sequenceCutoff[(size_t) i] = bursts[(size_t) i].cutoff;
+                sequenceLevelDb[(size_t) i] = bursts[(size_t) i].levelDb;
+            }
+            return;
+        }
         sequenceLength = 0; // nothing plays from a half-written list
         for (int i = 0; i < length; ++i)
         {
@@ -1280,7 +1291,7 @@ public:
     /// together are about as loud as one. Not in guided mode, which plays its arrangements in turn.
     void setConstant (bool shouldHold)   { constant = shouldHold; }
     bool isConstant() const              { return constant.load(); }
-    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence && getMode() != Mode::points; }
+    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence && getMode() != Mode::points && getMode() != Mode::triangle; }
     /// While holding, whether this position (as getCurrentPosition() would give it) is one of those playing
     bool isHeld (int position) const noexcept
     {
@@ -1773,7 +1784,7 @@ private:
                 burst = *pendingAfterLine; // still held, till the line's had its hits
             pendingAfterLine.reset();
         }
-        else if (modeNow == Mode::sequence || modeNow == Mode::points)
+        else if (modeNow == Mode::sequence || modeNow == Mode::points || modeNow == Mode::triangle)
         {
             // The bursts it's been given, in order, round and round
             const int length = sequenceLength.load();

@@ -25,6 +25,7 @@
 #include "ValueField.h"
 #include "GuidedCalibrationView.h"
 #include "ThreePointView.h"
+#include "TriangleView.h"
 
 class CalibrationPanel : public juce::Component,
                          private juce::Timer
@@ -96,7 +97,7 @@ private:
     void setTopEdge (CalibrationPlayer::TopEdge edge);
     juce::Rectangle<int> rowsCaption, columnsCaption;
 
-    juce::TextButton gridModeButton { "Grid" }, spotsModeButton { "On graph" }, squareModeButton { "Drag" }, guidedModeButton { "Guided" }, pointsModeButton { "3 points" }, rangeModeButton { "Range" }, lineModeButton { "Line" };
+    juce::TextButton gridModeButton { "Grid" }, spotsModeButton { "On graph" }, squareModeButton { "Drag" }, guidedModeButton { "Guided" }, pointsModeButton { "3 points" }, triangleModeButton { "Triangle" }, rangeModeButton { "Range" }, lineModeButton { "Line" };
 
     // Line mode: a line you draw on the field, with a point going back and forth along it
     juce::Slider lineSweepSlider; // how long the point takes from one end to the other
@@ -141,7 +142,10 @@ private:
     bool isGuidedMode() const { return mode() == CalibrationPlayer::Mode::sequence; }
     // 3 points: a line's ends and its halfway point, heard and not shown, one line after another
     ThreePointView pointsView { player };
-    bool isPointsMode() const { return mode() == CalibrationPlayer::Mode::points; }
+    bool isPointsMode() const { return mode() == CalibrationPlayer::Mode::points || isTriangleMode(); } // or the triangle: a view of its own too
+    // Triangle: its corners and its edges' middles, clockwise; moved, resized and turned by dragging
+    TriangleView triangleView { player, processor.parameters.state };
+    bool isTriangleMode() const { return mode() == CalibrationPlayer::Mode::triangle; }
 
     // Drag mode: a square of dots you put anywhere on the field (the grid's area). Across is pan; up is the low cut.
     // Or a line of three dots that turns about in three dimensions: dragging the field away from it turns it

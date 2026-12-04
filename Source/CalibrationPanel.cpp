@@ -323,7 +323,10 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     };
     addChildComponent (guidedView);
     addChildComponent (pointsView);
-    if (isPointsMode())
+    addChildComponent (triangleView);
+    if (isTriangleMode())
+        triangleView.apply();
+    else if (isPointsMode())
         pointsView.apply();
     allButton.onClick = [this]
     {
@@ -1032,6 +1035,11 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
                                  "Next goes on to the next line, across, up and in depth.");
     pointsModeButton.setClickingTogglesState (false);
     addAndMakeVisible (pointsModeButton);
+    triangleModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::triangle); };
+    triangleModeButton.setTooltip ("A triangle on the field, played as six points clockwise: its corners and the middles of its edges. "
+                                   "Drag inside it to move it, a corner to resize and turn it.");
+    triangleModeButton.setClickingTogglesState (false);
+    addAndMakeVisible (triangleModeButton);
     lineModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::line); };
     lineModeButton.setTooltip ("Draw a line on the field: a point goes back and forth along it, and the bursts play wherever it's got to. "
                                "Across is from your left ear to your right, and up is higher.");
@@ -2256,6 +2264,8 @@ void CalibrationPanel::setMode (CalibrationPlayer::Mode mode)
     CalibrationSettings::setMode (processor.parameters.state, player, mode);
     if (mode == CalibrationPlayer::Mode::points)
         pointsView.apply(); // its line's sounds, from the first
+    if (mode == CalibrationPlayer::Mode::triangle)
+        triangleView.apply();
     refreshSpots();
     resized();
     repaint();
@@ -2267,8 +2277,10 @@ void CalibrationPanel::refreshSpots()
 {
     const bool spots = isShowingSpots(), square = isSquareMode(), guided = isGuidedMode(), range = isRangeMode(), line = isLineMode(),
                points = isPointsMode(), grid = ! spots && ! square && ! guided && ! range && ! line && ! points;
-    pointsModeButton.setToggleState (points, juce::dontSendNotification);
-    pointsView.setVisible (points);
+    pointsModeButton.setToggleState (points && ! isTriangleMode(), juce::dontSendNotification);
+    pointsView.setVisible (points && ! isTriangleMode());
+    triangleModeButton.setToggleState (isTriangleMode(), juce::dontSendNotification);
+    triangleView.setVisible (isTriangleMode());
     lineModeButton.setToggleState (line, juce::dontSendNotification);
     const bool stepped = player.isLineStepped();
     lineSweepSlider.setVisible (line && ! stepped);
@@ -3974,7 +3986,7 @@ void CalibrationPanel::resized()
     {
         // The modes, a little narrower when it's tight, so the spacing and Pan still fit after them
         const std::pair<juce::TextButton*, int> modes[] { { &spotsModeButton, 70 }, { &gridModeButton, 46 }, { &squareModeButton, 48 }, { &symmetryModeButton, 72 },
-                                                          { &lineModeButton, 44 }, { &rangeModeButton, 54 }, { &guidedModeButton, 58 }, { &pointsModeButton, 62 } };
+                                                          { &lineModeButton, 44 }, { &rangeModeButton, 54 }, { &guidedModeButton, 58 }, { &pointsModeButton, 62 }, { &triangleModeButton, 62 } };
         int wanted = 0;
         for (auto [button, width] : modes)
             wanted += width + 3;
@@ -4043,6 +4055,7 @@ void CalibrationPanel::resized()
     spotsArea = area;
     guidedView.setBounds (area.withTrimmedRight (10).withTrimmedBottom (2));
     pointsView.setBounds (guidedView.getBounds());
+    triangleView.setBounds (guidedView.getBounds());
     {
         auto spots = area.withTrimmedRight (10);
         auto countRow = spots.removeFromTop (30);

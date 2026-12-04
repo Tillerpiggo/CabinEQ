@@ -256,6 +256,11 @@ loads the VST3 to EQ everything the Mac plays.
   not a measurement). The stage is from 10% to 90% across and up, and 12 dB deep (nearer is louder). After the last
   line it's the first again, another round, since putting one right can bend the ones before it; a round that needs
   nothing put right is the proof. It's `ThreePointView.h`.
+- **Calibration, Triangle mode** (after 3 points): a triangle on the field (across is pan, up is height), played as
+  six points clockwise, round and round: a corner, the middle of the edge after it, the next corner, and so on. Its
+  sides are equal on the field. Drag inside it to move it; drag a corner to resize and turn it, the corner following
+  the mouse about the triangle's middle. The point that's playing lights up. Where it is, its size and its turn are
+  kept. It's `TriangleView.h`.
 - **Calibration heights** (the Heights buttons beside the modes): how the low cuts are spaced between 20 Hz and
   20 kHz, wherever they come from a height: the grid's rows, up Drag mode's field, and the guided arrangements.
   **Log**, the default, is even in octaves (three rows: about 112 Hz, 632 Hz and 3.6 kHz). **Hz** is even in Hz
