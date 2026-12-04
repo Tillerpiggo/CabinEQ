@@ -2025,6 +2025,9 @@ private:
             }
             if (together)
                 linePlays = true; // the line on every turn
+            const bool beforeEach = hasLineCorners() && ! together; // the line's dot before each corner, in turns
+            if (beforeEach && ! lineAgain)
+                linePlays = true;
             int togetherDot = -2;
             if (linePlays)
             {
@@ -2083,7 +2086,7 @@ private:
                 // Step is the share of the line it crosses in a cycle (once round the dots), however long the line is and
                 // however many times it hits in that cycle: each hit goes its share of that
                 int hitsACycle = getSymmetryLineHitsNow();
-                if (together)
+                if (together || beforeEach)
                 {
                     int dots = 0;
                     for (int position = 0; position < getSymmetryCount(); ++position)
