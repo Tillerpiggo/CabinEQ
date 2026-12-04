@@ -42,7 +42,7 @@ namespace CalibrationSettings
                                   idSymmetryOn { "calibrationSymmetryOn" }, idSymmetryWidth { "calibrationSymmetryWidth" },
                                   idSymmetryHeight { "calibrationSymmetryHeight" }, idSymmetryGroups { "calibrationSymmetryGroups" },
                                   idSymmetryAcrossDots { "calibrationSymmetryAcrossDots" }, idSymmetryUpDots { "calibrationSymmetryUpDots" },
-                                  idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" },
+                                  idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" }, idFiveSpreadDb { "calibrationSymmetryFiveSpreadDb" },
                                   idSymmetryParallel { "calibrationSymmetryParallel" }, idSymmetryParallelGap { "calibrationSymmetryParallelGap" },
                                   idPairX { "calibrationSymmetryPairX" }, idPairY { "calibrationSymmetryPairY" },
                                   idPairWidth { "calibrationSymmetryPairWidth" }, idPairHeight { "calibrationSymmetryPairHeight" },
@@ -259,6 +259,11 @@ namespace CalibrationSettings
         player.setSymmetryParallelGap (gap);
         state.setProperty (idSymmetryParallel, parallel, nullptr);
         state.setProperty (idSymmetryParallelGap, player.getSymmetryParallelGap(), nullptr);
+    }
+    inline void setFiveSpreadDb (juce::ValueTree state, CalibrationPlayer& player, float db)
+    {
+        player.setFiveSpreadDb (db);
+        state.setProperty (idFiveSpreadDb, player.getFiveSpreadDb(), nullptr);
     }
     inline void setSymmetryEdgeNearest (juce::ValueTree state, CalibrationPlayer& player, bool nearest)
     {
@@ -510,6 +515,7 @@ namespace CalibrationSettings
                                     state.getProperty (idSymmetryUpDots, CalibrationPlayer::defaultEdgeDots));
         player.setSymmetryEdgeNearest (state.getProperty (idSymmetryEdgeNearest, false));
         player.setSymmetryParallel (state.getProperty (idSymmetryParallel, false));
+        player.setFiveSpreadDb (state.getProperty (idFiveSpreadDb, CalibrationPlayer::defaultFiveSpreadDb));
         player.setSymmetryParallelGap (state.getProperty (idSymmetryParallelGap, CalibrationPlayer::defaultParallelGap));
         player.setGridBackDb (state.getProperty (idGridBackDb, CalibrationPlayer::defaultGridBackDb));
         player.setGridCellSize (state.getProperty (idGridCellSize, CalibrationPlayer::defaultGridCellSize));

@@ -183,6 +183,7 @@ private:
     juce::Slider backBoxDbSlider;       // the back box's corners
     juce::Slider edgeAcrossSlider, edgeUpSlider; // one group's dots along its top and bottom, and along its sides, corners counted
     juce::TextButton edgeParallelButton { "Parallel" }; // its dots along two lines either side of the line, not round the rectangle
+    juce::Slider fiveSpreadSlider;                       // 5 dots: how far its centre's triple goes quieter and louder
     juce::Slider edgeParallelGapSlider;                  // how far from the line they are
     juce::TextButton edgeNearestButton { "Nearest" }; // only the top and bottom's three columns nearest the line
     juce::TextButton boxBackButton { "3D" }; // a second box, behind the first

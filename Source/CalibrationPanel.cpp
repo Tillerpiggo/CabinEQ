@@ -461,7 +461,8 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetrySquareButton);
-    symmetryFiveButton.setTooltip ("A rectangle, anywhere and any shape, with a dot at its centre: top left, top right, the centre twice, bottom left, bottom right. "
+    symmetryFiveButton.setTooltip ("A rectangle, anywhere and any shape, with a dot at its centre: top left, top right, the centre, bottom left, bottom right. "
+                                   "The centre plays once and rests one cycle, then three in a row the next: quieter, as it is, louder. "
                                    "Drag inside it to move it, a corner to resize it.");
     symmetryFiveButton.setClickingTogglesState (false);
     symmetryFiveButton.onClick = [this]
@@ -480,6 +481,17 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryFiveButton);
+    fiveSpreadSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    fiveSpreadSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 80, 20);
+    fiveSpreadSlider.setRange (0.0, CalibrationPlayer::maxFiveSpreadDb, 0.5);
+    fiveSpreadSlider.setValue (player.getFiveSpreadDb(), juce::dontSendNotification);
+    fiveSpreadSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultFiveSpreadDb);
+    fiveSpreadSlider.textFromValueFunction = [] (double v) { return juce::String (v, std::abs (v - std::round (v)) < 0.01 ? 0 : 1) + " dB spread"; };
+    fiveSpreadSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
+    fiveSpreadSlider.updateText();
+    fiveSpreadSlider.setTooltip ("The centre's three in a row: how much quieter the first is, and how much louder the last. Double-click for 6 dB.");
+    fiveSpreadSlider.onValueChange = [this] { CalibrationSettings::setFiveSpreadDb (processor.parameters.state, player, (float) fiveSpreadSlider.getValue()); };
+    addChildComponent (fiveSpreadSlider);
     symmetryLineOnlyButton.setTooltip ("Just a line: its two ends play, then a dot a step further along it each cycle, back and forth. "
                                        "Drag an end to move it, the line to move it all; Alt-drag an end to set how loud it is.");
     symmetryLineOnlyButton.setClickingTogglesState (false);
@@ -1363,7 +1375,7 @@ void CalibrationPanel::layoutSymmetrySliders()
     }
     auto strip = symmetryBottom;
     juce::Array<juce::Slider*> shown;
-    for (auto* slider : { &radialCountSlider, &boxPaddingSlider, &symmetryLineStepSlider, &waveTeethSlider, &waveSwingSlider, &symmetryShapeDbSlider, &symmetryLineDbSlider })
+    for (auto* slider : { &radialCountSlider, &boxPaddingSlider, &symmetryLineStepSlider, &waveTeethSlider, &waveSwingSlider, &symmetryShapeDbSlider, &symmetryLineDbSlider, &fiveSpreadSlider })
     {
         if ((slider == &symmetryShapeDbSlider || slider == &symmetryLineDbSlider) && box)
             continue;
@@ -2154,6 +2166,8 @@ void CalibrationPanel::refreshSpots()
     backBoxDbSlider.setValue (player.getSymmetryBackBoxDb(), juce::dontSendNotification);
     symmetryLineDbSlider.setVisible (symmetry && player.isSymmetryLineOn());
     symmetryLineDbSlider.updateText(); // 5 dots: its centre's
+    fiveSpreadSlider.setVisible (five);
+    fiveSpreadSlider.setValue (player.getFiveSpreadDb(), juce::dontSendNotification);
     symmetryLineDbSlider.setValue (player.getSymmetryLineDb(), juce::dontSendNotification);
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
     edgeAcrossSlider.setVisible (symmetry && player.getSymmetryGroups() == 1);
