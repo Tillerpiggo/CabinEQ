@@ -125,6 +125,26 @@ public:
         sequenceLength = length;
     }
 
+    /// Streams (3 points and Triangle): each point has a noise and a filter of its own that never stop, so the filter's
+    /// always settled, and the sequence only opens a smooth window on each in turn. Off, each hit is a new burst.
+    static constexpr int maxStreams = 16;
+    static constexpr float minStreamOverlap = 1.0f, maxStreamOverlap = 4.0f, defaultStreamOverlap = 2.0f;
+    void setStreamsOn (bool on) { streamsOn = on; }
+    bool isStreamsOn() const noexcept { return streamsOn.load(); }
+    /// How long a point's window is, in turns: 1 ends as the next begins, 2 has each fading out as the next fades in
+    void setStreamOverlap (float turns) { streamOverlap = juce::jlimit (minStreamOverlap, maxStreamOverlap, turns); }
+    float getStreamOverlap() const noexcept { return streamOverlap.load(); }
+    /// Flutter: every point sounds at once, each swelling and fading at a rate of its own, so they're heard apart
+    void setStreamFlutter (bool on) { streamFlutter = on; }
+    bool isStreamFlutter() const noexcept { return streamFlutter.load(); }
+    /// Frozen: a point's noise is the same stretch of noise every time its window opens
+    void setStreamFrozen (bool on) { streamFrozen = on; }
+    bool isStreamFrozen() const noexcept { return streamFrozen.load(); }
+    bool streamsPlay (Mode modeNow) const noexcept
+    {
+        return (modeNow == Mode::points || modeNow == Mode::triangle) && streamsOn.load() && sequenceLength.load() > 0 && sequenceLength.load() <= maxStreams;
+    }
+
     /// How many bursts of the sequence set last have started
     int getSequenceBurstsPlayed() const
     {
@@ -1226,6 +1246,14 @@ public:
             voices[i].active = false;
             voices[i].pink = PinkNoise { juce::Random ((juce::int64) (1000 + i)) }; // each its own, and the same each time
         }
+        for (size_t i = 0; i < streams.size(); ++i)
+        {
+            streams[i] = {};
+            streams[i].pink = PinkNoise { juce::Random ((juce::int64) (9000 + i)) };
+            streams[i].noiseIndex = i * 7919 + 101; // each its own place in the tilted noise
+            streams[i].flutterPhase = (float) i / (float) streams.size();
+        }
+        wasStreaming = false;
         for (size_t i = 0; i < held.size(); ++i)
         {
             held[i].active = false;
@@ -1477,6 +1505,53 @@ public:
 
         const int attackSamples = std::max (1, (int) (attackMs.load() * 0.001 * sampleRate));
 
+        // Streams: each point's own noise, through its own filter, kept going
+        const bool streaming = isPlaying && streamsPlay ((Mode) mode.load());
+        const bool fluttering = streaming && streamFlutter.load();
+        const int streamCount = streaming ? sequenceLength.load() : 0;
+        if (streaming)
+        {
+            streamWindowSamples = std::max (2, (int) ((float) interval * std::min (streamOverlap.load(), (float) streamCount)));
+            const bool refresh = (streamRefreshIn -= buffer.getNumSamples()) <= 0 || ! wasStreaming;
+            if (refresh)
+                streamRefreshIn = (int) (0.05 * sampleRate);
+            for (int k = 0; k < streamCount; ++k)
+            {
+                auto& stream = streams[(size_t) k];
+                const float pan = sequencePan[(size_t) k].load(), levelDb = sequenceLevelDb[(size_t) k].load();
+                const double cutoff = sequenceCutoff[(size_t) k].load();
+                if (refresh || pan != stream.pan || levelDb != stream.levelDb || cutoff != stream.cutoff)
+                {
+                    stream.pan = pan;
+                    stream.levelDb = levelDb;
+                    stream.cutoff = cutoff;
+                    Burst burst;
+                    burst.pan = juce::jlimit (0.0f, 1.0f, pan);
+                    burst.cutoff = cutoff <= 20.5 ? 0.0 : cutoff;
+                    burst.levelDb = levelDb;
+                    const auto sound = soundOf ((Mode) mode.load(), burst);
+                    stream.filter.design (sound, sampleRate); // its state carries on
+                    stream.targetLeft = sound.leftGain * sound.peak;
+                    stream.targetRight = sound.rightGain * sound.peak;
+                }
+                if (! wasStreaming)
+                {
+                    stream.leftGain = stream.targetLeft;
+                    stream.rightGain = stream.targetRight;
+                    stream.windowAge = -1;
+                    stream.window = 0.0f;
+                }
+                // Flutter: a place played twice in the round (a line's middle) sounds once
+                stream.twin = false;
+                for (int earlier = 0; earlier < k && fluttering; ++earlier)
+                    stream.twin |= streams[(size_t) earlier].pan == pan && streams[(size_t) earlier].cutoff == cutoff && streams[(size_t) earlier].levelDb == levelDb;
+            }
+        }
+        wasStreaming = streaming;
+        // As loud, on average, however long the windows are: a raised cosine's mean square is 3/8
+        const float streamGain = fluttering ? 1.0f / std::sqrt (0.375f * (float) std::max (1, streamCount))
+                                            : 1.0f / std::sqrt (0.375f * (float) streamWindowSamples / (float) interval);
+
         // Line mode's point: there and back is 2, an end in each sweep
         const bool onLine = isPlaying && (Mode) mode.load() == Mode::line;
         const double lineStep = 1.0 / ((double) lineSweep.load() * sampleRate);
@@ -1552,6 +1627,49 @@ public:
                 const float sample = voice.filter.process (noise);
                 l += sample * envelope * voice.leftGain;
                 r += sample * envelope * voice.rightGain;
+            }
+
+            // Streams: every point's noise through its filter, always; its window's what's heard
+            for (int k = 0; k < streamCount; ++k)
+            {
+                auto& stream = streams[(size_t) k];
+                float noise;
+                if (tilted != nullptr)
+                {
+                    if (stream.noiseIndex >= tilted->size())
+                        stream.noiseIndex = 0;
+                    noise = (*tilted)[stream.noiseIndex++];
+                }
+                else
+                {
+                    noise = stream.pink.next();
+                }
+                const float sample = stream.filter.process (noise);
+                float window = 0.0f;
+                if (fluttering)
+                {
+                    // Swelling and fading at its own rate, none a simple multiple of another
+                    static constexpr float rates[] { 3.1f, 4.3f, 5.9f, 7.3f, 9.1f, 11.3f, 13.7f, 16.1f, 3.7f, 5.1f, 6.7f, 8.3f, 10.1f, 12.5f, 14.9f, 17.3f };
+                    stream.flutterPhase += rates[k] / (float) sampleRate;
+                    if (stream.flutterPhase >= 1.0f)
+                        stream.flutterPhase -= 1.0f;
+                    window = stream.twin ? 0.0f : 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * stream.flutterPhase);
+                }
+                else if (stream.windowAge >= 0)
+                {
+                    // Open: a raised cosine, up and down again, from wherever it was if it's opened again before it shut
+                    const float along = (float) stream.windowAge / (float) stream.windowLength;
+                    window = std::max (0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * along), along < 0.5f ? stream.windowFloor * (1.0f - 2.0f * along) : 0.0f);
+                    if (++stream.windowAge >= stream.windowLength)
+                        stream.windowAge = -1;
+                }
+                stream.window = window;
+                if (window <= 0.0f)
+                    continue;
+                stream.leftGain += (stream.targetLeft - stream.leftGain) * heldSmoothing;
+                stream.rightGain += (stream.targetRight - stream.rightGain) * heldSmoothing;
+                l += sample * window * streamGain * stream.leftGain;
+                r += sample * window * streamGain * stream.rightGain;
             }
 
             // Constant: each held noise into its row's band, then each band through its filter, once an ear
@@ -2203,6 +2321,20 @@ private:
             else if (togetherDot >= 0)
                 lastSymmetryPosition = togetherDot; // the dot that hit with the line
         }
+        if (streamsPlay (modeNow) && currentPosition >= 0 && currentPosition < maxStreams)
+        {
+            // Its window opens; Frozen, on the same stretch of noise as every time
+            auto& stream = streams[(size_t) currentPosition];
+            stream.windowFloor = stream.windowAge >= 0 ? stream.window : 0.0f;
+            stream.windowAge = 0;
+            stream.windowLength = std::max (2, streamWindowSamples);
+            if (streamFrozen.load())
+            {
+                stream.pink = PinkNoise { juce::Random ((juce::int64) (9000 + currentPosition)) };
+                stream.noiseIndex = (size_t) (currentPosition * 7919 + 101);
+            }
+            return;
+        }
         startVoice (modeNow, burst);
     }
 
@@ -2724,6 +2856,25 @@ private:
     double linePhase = 0.0; // audio thread: 0 to 1 is there, 1 to 2 back
 
     // Audio thread
+    /// A point's stream: its noise and its filter never stop; its window's what's heard
+    struct Stream
+    {
+        PinkNoise pink;
+        size_t noiseIndex = 0;
+        Filter filter;
+        float pan = -1.0f, levelDb = 0.0f;
+        double cutoff = -1.0;
+        float leftGain = 0, rightGain = 0, targetLeft = 0, targetRight = 0;
+        int windowAge = -1, windowLength = 2; // -1: shut
+        float window = 0.0f, windowFloor = 0.0f; // how open it is now; and how open it was when it opened again
+        float flutterPhase = 0.0f;
+        bool twin = false; // the same place as an earlier one in the round
+    };
+    std::array<Stream, maxStreams> streams {};
+    std::atomic<bool> streamsOn { true }, streamFlutter { false }, streamFrozen { false };
+    std::atomic<float> streamOverlap { defaultStreamOverlap };
+    int streamWindowSamples = 2, streamRefreshIn = 0;
+    bool wasStreaming = false;
     std::array<Voice, 64> voices {}; // enough for the fastest bursts to ring for a second each before the quietest is reused
     int samplesUntilNext = 0;
     int seqRow = -1, seqColumn = -1; // where it's playing: the row, and the place along it (by columns, the column, and how far down)

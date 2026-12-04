@@ -43,7 +43,8 @@ namespace CalibrationSettings
                                   idSymmetryHeight { "calibrationSymmetryHeight" }, idSymmetryGroups { "calibrationSymmetryGroups" },
                                   idSymmetryAcrossDots { "calibrationSymmetryAcrossDots" }, idSymmetryUpDots { "calibrationSymmetryUpDots" },
                                   idSymmetryX { "calibrationSymmetryX" }, idSymmetryY { "calibrationSymmetryY" },
-                                  idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" }, idFiveSpreadDb { "calibrationSymmetryFiveSpreadDb" }, idSymmetryLineHits { "calibrationSymmetryLineHits2" }, idLineTravelOn { "calibrationLineTravelOn" }, idLineCornersOn { "calibrationLineCornersOn" }, idLineCornersGap { "calibrationLineCornersGap" }, idCircleTravelOn { "calibrationCircleTravelOn" }, idSquareTravelOn { "calibrationSquareTravelOn" },
+                                  idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" }, idFiveSpreadDb { "calibrationSymmetryFiveSpreadDb" }, idSymmetryLineHits { "calibrationSymmetryLineHits2" }, idLineTravelOn { "calibrationLineTravelOn" }, idLineCornersOn { "calibrationLineCornersOn" }, idStreamsOn { "calibrationStreamsOn" }, idStreamOverlap { "calibrationStreamOverlap" },
+                                  idStreamFlutter { "calibrationStreamFlutter" }, idStreamFrozen { "calibrationStreamFrozen" }, idLineCornersGap { "calibrationLineCornersGap" }, idCircleTravelOn { "calibrationCircleTravelOn" }, idSquareTravelOn { "calibrationSquareTravelOn" },
                                   idLineTravelX1 { "calibrationLineTravelX1" }, idLineTravelY1 { "calibrationLineTravelY1" },
                                   idLineTravelX2 { "calibrationLineTravelX2" }, idLineTravelY2 { "calibrationLineTravelY2" },
                                   idLineTravelStep { "calibrationLineTravelStep" }, idSymmetryLinePerDot { "calibrationSymmetryLinePerDot2" },
@@ -289,6 +290,17 @@ namespace CalibrationSettings
     {
         player.setSymmetryLinePerDot (perDot);
         state.setProperty (idSymmetryLinePerDot, perDot, nullptr);
+    }
+    inline void setStreams (juce::ValueTree state, CalibrationPlayer& player, bool on, float overlap, bool flutter, bool frozen)
+    {
+        player.setStreamsOn (on);
+        player.setStreamOverlap (overlap);
+        player.setStreamFlutter (flutter);
+        player.setStreamFrozen (frozen);
+        state.setProperty (idStreamsOn, on, nullptr);
+        state.setProperty (idStreamOverlap, player.getStreamOverlap(), nullptr);
+        state.setProperty (idStreamFlutter, flutter, nullptr);
+        state.setProperty (idStreamFrozen, frozen, nullptr);
     }
     inline void setLineCorners (juce::ValueTree state, CalibrationPlayer& player, bool on, float gap)
     {
@@ -590,6 +602,10 @@ namespace CalibrationSettings
         player.setSymmetryLineHits (state.getProperty (idSymmetryLineHits, 1));
         player.setSymmetryLinePerDot (state.getProperty (idSymmetryLinePerDot, false));
         player.setLineTravelOn (state.getProperty (idLineTravelOn, false));
+        player.setStreamsOn (state.getProperty (idStreamsOn, true));
+        player.setStreamOverlap (state.getProperty (idStreamOverlap, CalibrationPlayer::defaultStreamOverlap));
+        player.setStreamFlutter (state.getProperty (idStreamFlutter, false));
+        player.setStreamFrozen (state.getProperty (idStreamFrozen, false));
         player.setLineCorners (state.getProperty (idLineCornersOn, false), state.getProperty (idLineCornersGap, CalibrationPlayer::defaultLineCornersGap));
         player.setCircleTravelOn (state.getProperty (idCircleTravelOn, true));
         player.setSquareTravelOn (state.getProperty (idSquareTravelOn, true));

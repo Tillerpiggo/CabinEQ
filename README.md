@@ -268,6 +268,16 @@ loads the VST3 to EQ everything the Mac plays.
   sides are equal on the field. Drag inside it to move it; drag a corner to resize and turn it, the corner following
   the mouse about the triangle's middle. The point that's playing lights up. Where it is, its size and its turn are
   kept. It's `TriangleView.h`.
+- **Calibration, how 3 points and Triangle sound** (a row of controls in both): **Streams** (on to start) gives each
+  point a noise and a filter of its own that never stop, so the filter's always settled, and the sequence only opens
+  a smooth window (a raised cosine) on each in turn. Inside its band a point measures the same at 4 a second as at
+  128; very fast, the short windows spread some sound just outside the band (less with more overlap), which the
+  bursts, with their longer release, do less. The windows' length is the **overlap**, in
+  turns (1 to 4, 2 to start): at 1 a point ends as the next begins, at 2 each fades out as the next fades in. It's as
+  loud on average at any overlap. Attack and Release don't apply. **Frozen** has a point play the same stretch of
+  noise every time its window opens. **Flutter** plays every point at once, each swelling and fading at a rate of its
+  own (3.1 to 17.3 times a second, none a simple multiple of another), so they're heard apart without taking turns;
+  Speed does nothing to it. With Streams off, each hit is a burst as in the other modes.
 - **Calibration heights** (the Heights buttons beside the modes): how the low cuts are spaced between 20 Hz and
   20 kHz, wherever they come from a height: the grid's rows, up Drag mode's field, and the guided arrangements.
   **Log**, the default, is even in octaves (three rows: about 112 Hz, 632 Hz and 3.6 kHz). **Hz** is even in Hz

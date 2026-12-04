@@ -29,6 +29,7 @@
 #include "CalibrationPlayer.h"
 #include "FreeLineTests.h"
 #include "Theme.h"
+#include "StreamControls.h"
 
 class ThreePointView : public juce::Component
 {
@@ -118,8 +119,9 @@ public:
         return made;
     }
 
-    explicit ThreePointView (CalibrationPlayer& p) : player (p)
+    ThreePointView (CalibrationPlayer& p, juce::ValueTree state) : player (p), streamControls (p, state)
     {
+        addAndMakeVisible (streamControls);
         backButton.onClick = [this] { goTo (index - 1); };
         nextButton.onClick = [this] { goTo (index + 1); };
         showButton.setClickingTogglesState (true);
@@ -208,7 +210,10 @@ public:
 
     void resized() override
     {
-        auto row = getLocalBounds().reduced (16, 12).removeFromBottom (28);
+        auto bottom = getLocalBounds().reduced (16, 12);
+        auto row = bottom.removeFromBottom (28);
+        bottom.removeFromBottom (8);
+        streamControls.setBounds (bottom.removeFromBottom (24));
         backButton.setBounds (row.removeFromLeft (70));
         row.removeFromLeft (6);
         nextButton.setBounds (row.removeFromLeft (90));
@@ -224,4 +229,5 @@ private:
     CalibrationPlayer& player;
     int index = 0, round = 1;
     juce::TextButton backButton { "Back" }, nextButton { "Next" }, showButton { "Show" }, mirrorButton { "Mirror" }, trianglesButton { "Triangles" };
+    StreamControls streamControls;
 };

@@ -141,7 +141,7 @@ private:
     GuidedCalibrationView guidedView;
     bool isGuidedMode() const { return mode() == CalibrationPlayer::Mode::sequence; }
     // 3 points: a line's ends and its halfway point, heard and not shown, one line after another
-    ThreePointView pointsView { player };
+    ThreePointView pointsView { player, processor.parameters.state };
     bool isPointsMode() const { return mode() == CalibrationPlayer::Mode::points || isTriangleMode(); } // or the triangle: a view of its own too
     // Triangle: its corners and its edges' middles, clockwise; moved, resized and turned by dragging
     TriangleView triangleView { player, processor.parameters.state };

@@ -18,6 +18,7 @@
 #include <JuceHeader.h>
 #include "CalibrationPlayer.h"
 #include "Theme.h"
+#include "StreamControls.h"
 
 class TriangleView : public juce::Component,
                      private juce::Timer
@@ -30,7 +31,10 @@ public:
         centre = { juce::jlimit (0.0f, 1.0f, (float) state.getProperty (idX, 0.5f)), juce::jlimit (0.0f, 1.0f, (float) state.getProperty (idY, 0.5f)) };
         radius = juce::jlimit (minRadius, maxRadius, (float) state.getProperty (idRadius, defaultRadius));
         angle = (float) state.getProperty (idAngle, 0.0f);
+        addAndMakeVisible (streamControls);
     }
+
+    void resized() override { streamControls.setBounds (getLocalBounds().reduced (10, 0).removeFromBottom (44).removeFromTop (24)); }
 
     /// One of its six points, on the field (y up): the even ones its corners, clockwise from the first; the odd ones the
     /// middles of the edges between
@@ -169,7 +173,7 @@ private:
         }
     }
 
-    juce::Rectangle<float> fieldArea() const { return getLocalBounds().toFloat().reduced (10.0f, 6.0f).withTrimmedBottom (18.0f); }
+    juce::Rectangle<float> fieldArea() const { return getLocalBounds().toFloat().reduced (10.0f, 6.0f).withTrimmedBottom (46.0f); }
     juce::Point<float> toView (juce::Point<float> onField) const
     {
         const auto field = fieldArea();
@@ -188,4 +192,5 @@ private:
     float radius = defaultRadius, angle = 0.0f; // its corners' distance from its middle; how far its first corner's turned from straight up, clockwise
     int dragging = 0; // 1: the whole of it; 2 to 4: a corner
     int shown = -1;
+    StreamControls streamControls { player, state };
 };
