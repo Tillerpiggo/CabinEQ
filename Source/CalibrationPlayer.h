@@ -537,7 +537,19 @@ public:
         symmetryWidth = juce::jlimit (minSymmetrySide, 1.0f, width);
         symmetryHeight = juce::jlimit (minSymmetrySide, 1.0f, height);
     }
-    Square getSymmetrySquare() const noexcept { return { 2, 0.5f, 0.5f, symmetryWidth.load(), symmetryHeight.load() }; }
+    Square getSymmetrySquare() const noexcept
+    {
+        // Where it's been put, kept on the field at its size now
+        const float width = symmetryWidth.load(), height = symmetryHeight.load();
+        return { 2, juce::jlimit (0.5f * width, std::max (0.5f * width, 1.0f - 0.5f * width), symmetryX.load()),
+                 juce::jlimit (0.5f * height, std::max (0.5f * height, 1.0f - 0.5f * height), symmetryY.load()), width, height };
+    }
+    /// Its middle: the field's to start, or anywhere you drag it
+    void setSymmetryPosition (float x, float y)
+    {
+        symmetryX = juce::jlimit (0.0f, 1.0f, x);
+        symmetryY = juce::jlimit (0.0f, 1.0f, y);
+    }
     /// One group's dots along its top and bottom edges, and along its sides, each counting the corners: 2 and 2 is just them
     static constexpr int minEdgeDots = 2, maxEdgeDots = 8, defaultEdgeDots = 2;
     void setSymmetryEdgeDots (int across, int up)
@@ -619,7 +631,7 @@ public:
         const float width = symmetryWidth.load();
         // How far along the row the line's dot is: along the two lines, how far along its own line
         const float t = (isSymmetryParallelActive() ? juce::jlimit (0.0f, 1.0f, edgeNearestX.load())
-                                                    : juce::jlimit (0.0f, 1.0f, (edgeNearestX.load() - (0.5f - 0.5f * width)) / width)) * (float) (across - 1);
+                                                    : juce::jlimit (0.0f, 1.0f, (edgeNearestX.load() - (getSymmetrySquare().x - 0.5f * width)) / width)) * (float) (across - 1);
         // The nearest three: the nearest column and one either side, kept on the row at its ends; halfway between two, steadily the right one
         const int first = juce::jlimit (0, across - 3, (int) std::floor (t + 0.5f + 1.0e-3f) - 1);
         return column >= first && column <= first + 2;
@@ -633,7 +645,8 @@ public:
         int row, column;
         symmetryEdgeRowColumn (position, row, column);
         const float sideways = (float) column / (float) (across - 1) - 0.5f, down = (float) row / (float) (up - 1) - 0.5f;
-        return { 0.5f + sideways * symmetryWidth.load(), 0.5f - down * symmetryHeight.load() };
+        const auto square = getSymmetrySquare();
+        return { square.x + sideways * square.width, square.y - down * square.height };
     }
 
     /// Or two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played in
@@ -722,7 +735,9 @@ public:
         {
             if (symmetryLineOn.load() && hasSymmetryLineRect())
                 return { rectX.load(), rectY.load() }; // the rectangle's
-            return symmetryLineOn.load() && symmetryLineCircle.load() ? juce::Point<float> (circleX.load(), circleY.load()) : juce::Point<float> (0.5f, 0.5f);
+            if (symmetryLineOn.load() && symmetryLineCircle.load())
+                return { circleX.load(), circleY.load() };
+            return symmetryGroups.load() == 1 ? juce::Point<float> (getSymmetrySquare().x, getSymmetrySquare().y) : juce::Point<float> (0.5f, 0.5f); // one group's, wherever it is
         }
         const juce::Point<float> left (pairX.load(), pairY.load());
         return index % 2 != 0 ? juce::Point<float> (1.0f - left.x, left.y) : left;
@@ -2401,6 +2416,7 @@ private:
     std::atomic<bool> symmetryOn { false };
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<int> symmetryAcrossDots { defaultEdgeDots }, symmetryUpDots { defaultEdgeDots };
+    std::atomic<float> symmetryX { 0.5f }, symmetryY { 0.5f };
     std::atomic<bool> symmetryEdgeNearest { false }, symmetryParallel { false };
     std::atomic<float> symmetryParallelGap { defaultParallelGap }, fiveSpreadDb { defaultFiveSpreadDb };
     std::atomic<float> edgeNearestX { 0.5f }; // across, where the line's dot played at this cycle's start

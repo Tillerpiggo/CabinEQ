@@ -173,6 +173,7 @@ private:
     juce::TextButton symmetryModeButton { "Symmetry" };
     bool isSymmetryMode() const { return isSquareMode() && player.isSymmetryOn(); }
     bool symmetryDragging = false;
+    bool symmetryMoving = false;       // one group's rectangle, dragged by its inside to move it
     std::array<juce::TextButton, 4> symmetryGroupButtons; // one group, two mirrored across the middle, radial, or a box with a line
     juce::TextButton symmetrySquareButton { "Square" };   // or just a rectangle, its corners and a dot round its edge (group 5)
     juce::TextButton symmetryFiveButton { "5 dots" };       // or a rectangle anywhere with a dot at its centre (group 7)

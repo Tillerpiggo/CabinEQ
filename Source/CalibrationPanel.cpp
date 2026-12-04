@@ -1513,6 +1513,7 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
     paintField (g, player.getSymmetryGroups() == 2 ? "Drag inside a group to move it, or a corner to resize it: the other follows, mirrored. Arrows move it."
                    : player.getSymmetryGroups() == 5 || player.getSymmetryGroups() == 7 ? "" // the rectangle says how, itself
                    : player.getSymmetryGroups() == 6 ? "Drag an end to move it, the line to move it all, with Shift to tilt it; Alt-drag an end up or down for its level." 
+                   : player.getSymmetryGroups() == 1 ? "Drag inside the rectangle to move it, a corner (or outside it) to resize it. Arrows widen it or make it taller."
                                                    : "Drag any dot: the others follow, mirrored about the middle. Arrows widen it or make it taller.");
     const auto field = gridArea.toFloat();
     juce::Graphics::ScopedSaveState clip (g);
@@ -2756,9 +2757,13 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
         if (gridArea.toFloat().expanded (6.0f).contains (event.position) && ! player.isSymmetryParallelActive()) // the two lines go where the line does
         {
             // Held by the corner on its side, whichever dot's nearest, so a dot partway along an edge doesn't flatten it
+            // Inside it, away from its corners, moves it; a corner, or outside it, resizes it about its middle
             const auto at = toField (event.position);
             const auto square = player.getSymmetrySquare();
-            symmetryGrab = at - juce::Point<float> (0.5f + (at.x < 0.5f ? -0.5f : 0.5f) * square.width, 0.5f + (at.y < 0.5f ? -0.5f : 0.5f) * square.height);
+            const juce::Point<float> corner (square.x + (at.x < square.x ? -0.5f : 0.5f) * square.width, square.y + (at.y < square.y ? -0.5f : 0.5f) * square.height);
+            const auto outline = juce::Rectangle<float> (toPanel (square.dot (0)), toPanel (square.dot (3)));
+            symmetryMoving = player.getSymmetryGroups() == 1 && outline.contains (event.position) && toPanel (corner).getDistanceFrom (event.position) > 14.0f;
+            symmetryGrab = at - (symmetryMoving ? juce::Point<float> (square.x, square.y) : corner);
             symmetryDragging = true;
             grabKeyboardFocus();
             startPlaying();
@@ -3097,7 +3102,11 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
         if (symmetryDragging)
         {
             const auto corner = toField (event.position) - symmetryGrab;
-            CalibrationSettings::setSymmetry (processor.parameters.state, player, 2.0f * std::abs (corner.x - 0.5f), 2.0f * std::abs (corner.y - 0.5f));
+            const auto square = player.getSymmetrySquare();
+            if (symmetryMoving)
+                CalibrationSettings::setSymmetryPosition (processor.parameters.state, player, corner.x, corner.y); // its middle, there
+            else
+                CalibrationSettings::setSymmetry (processor.parameters.state, player, 2.0f * std::abs (corner.x - square.x), 2.0f * std::abs (corner.y - square.y));
             repaint();
         }
         return;

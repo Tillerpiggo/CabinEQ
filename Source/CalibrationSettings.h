@@ -42,6 +42,7 @@ namespace CalibrationSettings
                                   idSymmetryOn { "calibrationSymmetryOn" }, idSymmetryWidth { "calibrationSymmetryWidth" },
                                   idSymmetryHeight { "calibrationSymmetryHeight" }, idSymmetryGroups { "calibrationSymmetryGroups" },
                                   idSymmetryAcrossDots { "calibrationSymmetryAcrossDots" }, idSymmetryUpDots { "calibrationSymmetryUpDots" },
+                                  idSymmetryX { "calibrationSymmetryX" }, idSymmetryY { "calibrationSymmetryY" },
                                   idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" }, idFiveSpreadDb { "calibrationSymmetryFiveSpreadDb" },
                                   idSymmetryParallel { "calibrationSymmetryParallel" }, idSymmetryParallelGap { "calibrationSymmetryParallelGap" },
                                   idPairX { "calibrationSymmetryPairX" }, idPairY { "calibrationSymmetryPairY" },
@@ -269,6 +270,14 @@ namespace CalibrationSettings
     {
         player.setSymmetryEdgeNearest (nearest);
         state.setProperty (idSymmetryEdgeNearest, nearest, nullptr);
+    }
+    inline void setSymmetryPosition (juce::ValueTree state, CalibrationPlayer& player, float x, float y)
+    {
+        player.setSymmetryPosition (x, y);
+        const auto square = player.getSymmetrySquare();
+        player.setSymmetryPosition (square.x, square.y); // where it's kept to
+        state.setProperty (idSymmetryX, square.x, nullptr);
+        state.setProperty (idSymmetryY, square.y, nullptr);
     }
     inline void setSymmetryEdgeDots (juce::ValueTree state, CalibrationPlayer& player, int across, int up)
     {
@@ -514,6 +523,7 @@ namespace CalibrationSettings
         player.setSymmetryEdgeDots (state.getProperty (idSymmetryAcrossDots, CalibrationPlayer::defaultEdgeDots),
                                     state.getProperty (idSymmetryUpDots, CalibrationPlayer::defaultEdgeDots));
         player.setSymmetryEdgeNearest (state.getProperty (idSymmetryEdgeNearest, false));
+        player.setSymmetryPosition (state.getProperty (idSymmetryX, 0.5f), state.getProperty (idSymmetryY, 0.5f));
         player.setSymmetryParallel (state.getProperty (idSymmetryParallel, false));
         player.setFiveSpreadDb (state.getProperty (idFiveSpreadDb, CalibrationPlayer::defaultFiveSpreadDb));
         player.setSymmetryParallelGap (state.getProperty (idSymmetryParallelGap, CalibrationPlayer::defaultParallelGap));
