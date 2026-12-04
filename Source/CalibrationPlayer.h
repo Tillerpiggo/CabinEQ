@@ -127,7 +127,7 @@ public:
 
     /// Streams (3 points and Triangle): each point has a noise and a filter of its own that never stop, so the filter's
     /// always settled, and the sequence only opens a smooth window on each in turn. Off, each hit is a new burst.
-    static constexpr int maxStreams = 16;
+    static constexpr int maxStreams = 24;
     static constexpr float minStreamOverlap = 1.0f, maxStreamOverlap = 4.0f, defaultStreamOverlap = 2.0f;
     void setStreamsOn (bool on) { streamsOn = on; }
     bool isStreamsOn() const noexcept { return streamsOn.load(); }
@@ -1649,7 +1649,8 @@ public:
                 if (fluttering)
                 {
                     // Swelling and fading at its own rate, none a simple multiple of another
-                    static constexpr float rates[] { 3.1f, 4.3f, 5.9f, 7.3f, 9.1f, 11.3f, 13.7f, 16.1f, 3.7f, 5.1f, 6.7f, 8.3f, 10.1f, 12.5f, 14.9f, 17.3f };
+                    static constexpr float rates[maxStreams] { 3.1f, 4.3f, 5.9f, 7.3f, 9.1f, 11.3f, 13.7f, 16.1f, 3.7f, 5.1f, 6.7f, 8.3f, 10.1f, 12.5f, 14.9f, 17.3f,
+                                                               3.4f, 4.7f, 6.3f, 7.9f, 9.7f, 11.9f, 14.3f, 16.7f };
                     stream.flutterPhase += rates[k] / (float) sampleRate;
                     if (stream.flutterPhase >= 1.0f)
                         stream.flutterPhase -= 1.0f;

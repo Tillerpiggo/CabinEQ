@@ -39,8 +39,8 @@ public:
         prismLength = juce::jlimit (minPrismLength, maxPrismLength, (float) state.getProperty (idPrismLength, defaultPrismLength));
         prismButton.setClickingTogglesState (false);
         prismButton.setToggleState (prism, juce::dontSendNotification);
-        prismButton.setTooltip ("A second triangle behind the first, the two the ends of a prism: the front one's six points play, then the back one's. "
-                                "Tilted, the back one's off to the side as well as behind.");
+        prismButton.setTooltip ("A tetrahedron: a fourth corner behind the triangle's middle, and so three more faces. Each face plays as the triangle does, "
+                                "its three corners and the middles of its edges: the triangle, then the three behind it. Tilted, the fourth corner's off to the side as well.");
         prismButton.onClick = [this]
         {
             prism = ! prism;
@@ -58,7 +58,7 @@ public:
         prismLengthSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 96, 20);
         prismLengthSlider.textFromValueFunction = [] (double v) { return juce::String (v * (double) CalibrationPlayer::depthDbPerField, 1) + " dB deep"; };
         prismLengthSlider.updateText();
-        prismLengthSlider.setTooltip ("How far behind the front triangle the back one is: flat, that many dB quieter. Double-click for 6 dB.");
+        prismLengthSlider.setTooltip ("How far behind the triangle the fourth corner is: flat, that many dB quieter. Double-click for 6 dB.");
         prismLengthSlider.onValueChange = [this]
         {
             prismLength = (float) prismLengthSlider.getValue();
@@ -74,44 +74,49 @@ public:
     {
         auto bottom = getLocalBounds().reduced (10, 0).removeFromBottom (72);
         auto row = bottom.removeFromTop (24);
-        prismButton.setBounds (row.removeFromLeft (70));
+        prismButton.setBounds (row.removeFromLeft (96));
         row.removeFromLeft (6);
         prismLengthSlider.setBounds (row.removeFromLeft (std::min (260, row.getWidth())));
         bottom.removeFromTop (4);
         streamControls.setBounds (bottom.removeFromTop (24));
     }
 
-    /// How many points play: the triangle's six, or with the prism, the back one's six after them
-    int count() const { return prism ? 12 : 6; }
+    /// How many points play: the triangle's six, or as a tetrahedron, six for each of its four faces
+    int count() const { return prism ? 24 : 6; }
 
-    /// One of its six points, flat: where it is from the triangle's middle, in the triangle's own plane (y up). The
-    /// even ones are its corners, clockwise from the first; the odd ones the middles of the edges between
-    juce::Point<float> flat (int index) const
+    /// A place on the field (y up), and how far toward you it is, in fields
+    struct Place
     {
-        const auto corner = [this] (int which)
-        {
-            const float at = angle + juce::MathConstants<float>::twoPi * (float) which / 3.0f; // from straight up, clockwise
-            return juce::Point<float> (std::sin (at), std::cos (at)) * radius;
-        };
-        const auto first = corner (index / 2);
-        return index % 2 == 0 ? first : (first + corner (index / 2 + 1)) * 0.5f;
-    }
-    /// Where it is on the field, tilted: narrower the further the triangle's turned about its upright, shorter about its level
-    juce::Point<float> point (int index) const
+        juce::Point<float> field;
+        float depth;
+    };
+    /// One of its corners (0 to 2, clockwise from the first), or the tetrahedron's fourth, behind the triangle's middle.
+    /// Tilted, the triangle's narrower the further it's turned about its upright and shorter about its level, its top
+    /// (and its right) come forward, and the fourth corner's off to the side as well as behind.
+    Place vertex (int which) const
     {
-        const auto at = flat (index % 6);
-        // The prism's back triangle (6 to 11): straight behind the front one, which tilted is off to the side too
-        const auto back = index >= 6 ? juce::Point<float> (std::sin (tiltY), std::sin (tiltX)) * prismLength : juce::Point<float>();
-        return centre + back + juce::Point<float> (at.x * std::cos (tiltY), at.y * std::cos (tiltX));
-    }
-    /// How far toward you it is, in fields: tilted, its top (and its right) come forward
-    float depth (int index) const
-    {
-        const auto at = flat (index % 6);
         const float sx = std::sin (tiltX), sy = std::sin (tiltY);
-        const float behind = index >= 6 ? prismLength * std::sqrt (std::max (0.0f, 1.0f - sx * sx - sy * sy)) : 0.0f;
-        return at.y * sx + at.x * sy - behind;
+        if (which >= 3)
+            return { centre + juce::Point<float> (sy, sx) * prismLength, -prismLength * std::sqrt (std::max (0.0f, 1.0f - sx * sx - sy * sy)) };
+        const float at = angle + juce::MathConstants<float>::twoPi * (float) which / 3.0f; // from straight up, clockwise
+        const auto flat = juce::Point<float> (std::sin (at), std::cos (at)) * radius;
+        return { centre + juce::Point<float> (flat.x * std::cos (tiltY), flat.y * std::cos (tiltX)), flat.y * sx + flat.x * sy };
     }
+    /// One of the points it plays, six to a face: a corner, the middle of the edge after it, the next corner, and so
+    /// on. The first face is the triangle; the tetrahedron's other three each have one of its edges and the fourth corner.
+    Place place (int index) const
+    {
+        static constexpr int faces[4][3] { { 0, 1, 2 }, { 0, 1, 3 }, { 1, 2, 3 }, { 2, 0, 3 } };
+        const auto& face = faces[juce::jlimit (0, 3, index / 6)];
+        const int along = index % 6;
+        const auto first = vertex (face[along / 2]);
+        if (along % 2 == 0)
+            return first;
+        const auto next = vertex (face[(along / 2 + 1) % 3]);
+        return { (first.field + next.field) * 0.5f, 0.5f * (first.depth + next.depth) };
+    }
+    juce::Point<float> point (int index) const { return place (index).field; }
+    float depth (int index) const { return place (index).depth; }
 
     /// Gives the player its six points; restarting plays from the first corner
     void apply (bool restart = true)
@@ -158,21 +163,23 @@ public:
 
         if (prism)
         {
-            // The back triangle, and the edges joining it to the front one
-            juce::Path back;
-            back.addTriangle (toView (point (6)), toView (point (8)), toView (point (10)));
-            for (int corner = 0; corner < 6; corner += 2)
+            // The edges to its fourth corner
+            juce::Path edges;
+            for (int corner = 0; corner < 3; ++corner)
             {
-                back.startNewSubPath (toView (point (corner)));
-                back.lineTo (toView (point (corner + 6)));
+                edges.startNewSubPath (toView (vertex (corner).field));
+                edges.lineTo (toView (vertex (3).field));
             }
-            g.setColour (Theme::accent.withAlpha (0.3f));
-            g.strokePath (back, juce::PathStrokeType (1.0f));
+            g.setColour (Theme::accent.withAlpha (0.35f));
+            g.strokePath (edges, juce::PathStrokeType (1.0f));
         }
 
         const int sounding = player.isPlaying() ? player.getCurrentPosition() : -1;
-        for (int i = count() - 1; i >= 0; --i) // the front ones drawn last, on top
+        for (int pass = 0; pass < 2; ++pass) // the one that's playing last, on top of any at the same place
+        for (int i = count() - 1; i >= 0; --i)
         {
+            if ((i == sounding) != (pass == 1))
+                continue;
             const bool corner = i % 2 == 0, isCurrent = i == sounding;
             const float size = (corner ? 14.0f : 11.0f) * juce::jlimit (0.6f, 1.6f, 1.0f + 1.2f * depth (i)); // nearer is bigger
             const auto dot = juce::Rectangle<float> (size, size).withCentre (toView (point (i)));
@@ -181,7 +188,7 @@ public:
                 g.setColour (Theme::accent.withAlpha (0.3f));
                 g.fillEllipse (dot.expanded (size * 0.45f));
             }
-            g.setColour ((isCurrent ? Theme::accentBright : corner ? Theme::raisedHover.brighter (0.3f) : Theme::raisedHover.brighter (0.1f)).withAlpha (i >= 6 && ! isCurrent ? 0.6f : 1.0f));
+            g.setColour ((isCurrent ? Theme::accentBright : corner ? Theme::raisedHover.brighter (0.3f) : Theme::raisedHover.brighter (0.1f)));
             g.fillEllipse (dot);
         }
 
@@ -307,7 +314,7 @@ private:
     static constexpr float minPrismLength = 0.05f, maxPrismLength = 1.0f, defaultPrismLength = 1.0f / 3.0f; // in fields: 18 dB each
     bool prism = false;
     float prismLength = defaultPrismLength;
-    juce::TextButton prismButton { "Prism" };
+    juce::TextButton prismButton { "Tetrahedron" };
     juce::Slider prismLengthSlider;
     StreamControls streamControls { player, state };
 };
