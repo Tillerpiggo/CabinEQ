@@ -269,7 +269,9 @@ loads the VST3 to EQ everything the Mac plays.
   the mouse about the triangle's middle. **Alt-drag** tilts it in depth: up brings its top toward
   you, right its right (to about 80 degrees, snapping to flat; double-click lays it flat). Tilted, it's narrower or
   shorter on the field, and what's nearer is louder (18 dB a field) and drawn bigger. The point that's playing lights up. Where it is, its size and its turn are
-  kept. It's `TriangleView.h`.
+  kept. **Prism** adds a second triangle behind the first (its slider says how far: 1 to 18 dB quieter, 6 to start),
+  the two the ends of a prism: the front one's six points play, then the back one's. Flat, the back one's straight
+  behind, in the same places and quieter; tilted, it's off to the side as well. It's `TriangleView.h`.
 - **Calibration, how 3 points and Triangle sound** (a row of controls in both): **Streams** (on to start) gives each
   point a noise and a filter of its own that never stop, so the filter's always settled, and the sequence only opens
   a smooth window on each in turn: up in the Attack's time (half the window at most) and smoothly down over the rest of it. Inside its band a point measures the same at 4 a second as at

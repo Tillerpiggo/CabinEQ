@@ -35,9 +35,54 @@ public:
         tiltX = juce::jlimit (-maxTilt, maxTilt, (float) state.getProperty (idTiltX, 0.0f));
         tiltY = juce::jlimit (-maxTilt, maxTilt, (float) state.getProperty (idTiltY, 0.0f));
         addAndMakeVisible (streamControls);
+        prism = (bool) state.getProperty (idPrism, false);
+        prismLength = juce::jlimit (minPrismLength, maxPrismLength, (float) state.getProperty (idPrismLength, defaultPrismLength));
+        prismButton.setClickingTogglesState (false);
+        prismButton.setToggleState (prism, juce::dontSendNotification);
+        prismButton.setTooltip ("A second triangle behind the first, the two the ends of a prism: the front one's six points play, then the back one's. "
+                                "Tilted, the back one's off to the side as well as behind.");
+        prismButton.onClick = [this]
+        {
+            prism = ! prism;
+            state.setProperty (idPrism, prism, nullptr);
+            prismButton.setToggleState (prism, juce::dontSendNotification);
+            prismLengthSlider.setVisible (prism);
+            apply();
+            repaint();
+        };
+        addAndMakeVisible (prismButton);
+        prismLengthSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+        prismLengthSlider.setRange (minPrismLength, maxPrismLength, 0.01);
+        prismLengthSlider.setValue (prismLength, juce::dontSendNotification);
+        prismLengthSlider.setDoubleClickReturnValue (true, defaultPrismLength);
+        prismLengthSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 96, 20);
+        prismLengthSlider.textFromValueFunction = [] (double v) { return juce::String (v * (double) CalibrationPlayer::depthDbPerField, 1) + " dB deep"; };
+        prismLengthSlider.updateText();
+        prismLengthSlider.setTooltip ("How far behind the front triangle the back one is: flat, that many dB quieter. Double-click for 6 dB.");
+        prismLengthSlider.onValueChange = [this]
+        {
+            prismLength = (float) prismLengthSlider.getValue();
+            state.setProperty (idPrismLength, prismLength, nullptr);
+            apply (false);
+            repaint();
+        };
+        addChildComponent (prismLengthSlider);
+        prismLengthSlider.setVisible (prism);
     }
 
-    void resized() override { streamControls.setBounds (getLocalBounds().reduced (10, 0).removeFromBottom (44).removeFromTop (24)); }
+    void resized() override
+    {
+        auto bottom = getLocalBounds().reduced (10, 0).removeFromBottom (72);
+        auto row = bottom.removeFromTop (24);
+        prismButton.setBounds (row.removeFromLeft (70));
+        row.removeFromLeft (6);
+        prismLengthSlider.setBounds (row.removeFromLeft (std::min (260, row.getWidth())));
+        bottom.removeFromTop (4);
+        streamControls.setBounds (bottom.removeFromTop (24));
+    }
+
+    /// How many points play: the triangle's six, or with the prism, the back one's six after them
+    int count() const { return prism ? 12 : 6; }
 
     /// One of its six points, flat: where it is from the triangle's middle, in the triangle's own plane (y up). The
     /// even ones are its corners, clockwise from the first; the odd ones the middles of the edges between
@@ -54,21 +99,25 @@ public:
     /// Where it is on the field, tilted: narrower the further the triangle's turned about its upright, shorter about its level
     juce::Point<float> point (int index) const
     {
-        const auto at = flat (index);
-        return centre + juce::Point<float> (at.x * std::cos (tiltY), at.y * std::cos (tiltX));
+        const auto at = flat (index % 6);
+        // The prism's back triangle (6 to 11): straight behind the front one, which tilted is off to the side too
+        const auto back = index >= 6 ? juce::Point<float> (std::sin (tiltY), std::sin (tiltX)) * prismLength : juce::Point<float>();
+        return centre + back + juce::Point<float> (at.x * std::cos (tiltY), at.y * std::cos (tiltX));
     }
     /// How far toward you it is, in fields: tilted, its top (and its right) come forward
     float depth (int index) const
     {
-        const auto at = flat (index);
-        return at.y * std::sin (tiltX) + at.x * std::sin (tiltY);
+        const auto at = flat (index % 6);
+        const float sx = std::sin (tiltX), sy = std::sin (tiltY);
+        const float behind = index >= 6 ? prismLength * std::sqrt (std::max (0.0f, 1.0f - sx * sx - sy * sy)) : 0.0f;
+        return at.y * sx + at.x * sy - behind;
     }
 
     /// Gives the player its six points; restarting plays from the first corner
     void apply (bool restart = true)
     {
         std::vector<CalibrationPlayer::SequenceBurst> bursts;
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < count(); ++i)
         {
             const auto at = point (i);
             CalibrationPlayer::SequenceBurst burst;
@@ -107,8 +156,22 @@ public:
         g.setColour (Theme::accent.withAlpha (0.6f));
         g.strokePath (shape, juce::PathStrokeType (1.4f));
 
+        if (prism)
+        {
+            // The back triangle, and the edges joining it to the front one
+            juce::Path back;
+            back.addTriangle (toView (point (6)), toView (point (8)), toView (point (10)));
+            for (int corner = 0; corner < 6; corner += 2)
+            {
+                back.startNewSubPath (toView (point (corner)));
+                back.lineTo (toView (point (corner + 6)));
+            }
+            g.setColour (Theme::accent.withAlpha (0.3f));
+            g.strokePath (back, juce::PathStrokeType (1.0f));
+        }
+
         const int sounding = player.isPlaying() ? player.getCurrentPosition() : -1;
-        for (int i = 0; i < 6; ++i)
+        for (int i = count() - 1; i >= 0; --i) // the front ones drawn last, on top
         {
             const bool corner = i % 2 == 0, isCurrent = i == sounding;
             const float size = (corner ? 14.0f : 11.0f) * juce::jlimit (0.6f, 1.6f, 1.0f + 1.2f * depth (i)); // nearer is bigger
@@ -118,7 +181,7 @@ public:
                 g.setColour (Theme::accent.withAlpha (0.3f));
                 g.fillEllipse (dot.expanded (size * 0.45f));
             }
-            g.setColour (isCurrent ? Theme::accentBright : corner ? Theme::raisedHover.brighter (0.3f) : Theme::raisedHover.brighter (0.1f));
+            g.setColour ((isCurrent ? Theme::accentBright : corner ? Theme::raisedHover.brighter (0.3f) : Theme::raisedHover.brighter (0.1f)).withAlpha (i >= 6 && ! isCurrent ? 0.6f : 1.0f));
             g.fillEllipse (dot);
         }
 
@@ -218,7 +281,7 @@ private:
         }
     }
 
-    juce::Rectangle<float> fieldArea() const { return getLocalBounds().toFloat().reduced (10.0f, 6.0f).withTrimmedBottom (46.0f); }
+    juce::Rectangle<float> fieldArea() const { return getLocalBounds().toFloat().reduced (10.0f, 6.0f).withTrimmedBottom (74.0f); }
     juce::Point<float> toView (juce::Point<float> onField) const
     {
         const auto field = fieldArea();
@@ -233,12 +296,18 @@ private:
     CalibrationPlayer& player;
     juce::ValueTree state;
     const juce::Identifier idX { "calibrationTriangleX" }, idY { "calibrationTriangleY" }, idRadius { "calibrationTriangleRadius" }, idAngle { "calibrationTriangleAngle" },
-                           idTiltX { "calibrationTriangleTiltX" }, idTiltY { "calibrationTriangleTiltY" };
+                           idTiltX { "calibrationTriangleTiltX" }, idTiltY { "calibrationTriangleTiltY" },
+                           idPrism { "calibrationTrianglePrism" }, idPrismLength { "calibrationTrianglePrismLength" };
     juce::Point<float> centre { 0.5f, 0.5f }, grab;
     float radius = defaultRadius, angle = 0.0f; // its corners' distance from its middle; how far its first corner's turned from straight up, clockwise
     static constexpr float maxTilt = 1.4f; // about 80 degrees
     float tiltX = 0.0f, tiltY = 0.0f, tiltFromX = 0.0f, tiltFromY = 0.0f; // how far its top's turned toward you, and its right
     int dragging = 0; // 1: the whole of it; 2 to 4: a corner; 5: tilting
     int shown = -1;
+    static constexpr float minPrismLength = 0.05f, maxPrismLength = 1.0f, defaultPrismLength = 1.0f / 3.0f; // in fields: 18 dB each
+    bool prism = false;
+    float prismLength = defaultPrismLength;
+    juce::TextButton prismButton { "Prism" };
+    juce::Slider prismLengthSlider;
     StreamControls streamControls { player, state };
 };
