@@ -41,6 +41,7 @@ namespace CalibrationSettings
                                   idGridBackOn { "calibrationGridBackOn" }, idGridBackDb { "calibrationGridBackDb" },
                                   idSymmetryOn { "calibrationSymmetryOn" }, idSymmetryWidth { "calibrationSymmetryWidth" },
                                   idSymmetryHeight { "calibrationSymmetryHeight" }, idSymmetryGroups { "calibrationSymmetryGroups" },
+                                  idSymmetryAcrossDots { "calibrationSymmetryAcrossDots" }, idSymmetryUpDots { "calibrationSymmetryUpDots" },
                                   idPairX { "calibrationSymmetryPairX" }, idPairY { "calibrationSymmetryPairY" },
                                   idPairWidth { "calibrationSymmetryPairWidth" }, idPairHeight { "calibrationSymmetryPairHeight" },
                                   idRadialCount { "calibrationRadialCount" }, idRadialRadius { "calibrationRadialRadius" },
@@ -249,6 +250,12 @@ namespace CalibrationSettings
         const auto square = player.getSymmetrySquare();
         state.setProperty (idSymmetryWidth, square.width, nullptr);
         state.setProperty (idSymmetryHeight, square.height, nullptr);
+    }
+    inline void setSymmetryEdgeDots (juce::ValueTree state, CalibrationPlayer& player, int across, int up)
+    {
+        player.setSymmetryEdgeDots (across, up);
+        state.setProperty (idSymmetryAcrossDots, player.getSymmetryAcrossDots(), nullptr);
+        state.setProperty (idSymmetryUpDots, player.getSymmetryUpDots(), nullptr);
     }
 
     inline void setSymmetryGroups (juce::ValueTree state, CalibrationPlayer& player, int groups)
@@ -485,6 +492,8 @@ namespace CalibrationSettings
                                 state.getProperty (idPairWidth, CalibrationPlayer::defaultPairWidth), state.getProperty (idPairHeight, CalibrationPlayer::defaultPairHeight));
         player.setSymmetry (state.getProperty (idSymmetryWidth, CalibrationPlayer::defaultSymmetrySide),
                             state.getProperty (idSymmetryHeight, CalibrationPlayer::defaultSymmetrySide));
+        player.setSymmetryEdgeDots (state.getProperty (idSymmetryAcrossDots, CalibrationPlayer::defaultEdgeDots),
+                                    state.getProperty (idSymmetryUpDots, CalibrationPlayer::defaultEdgeDots));
         player.setGridBackDb (state.getProperty (idGridBackDb, CalibrationPlayer::defaultGridBackDb));
         player.setGridCellSize (state.getProperty (idGridCellSize, CalibrationPlayer::defaultGridCellSize));
         player.setSquarePathLevels (state.getProperty (idSquarePathStartDb, 0.0f), state.getProperty (idSquarePathEndDb, 0.0f));

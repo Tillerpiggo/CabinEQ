@@ -538,6 +538,29 @@ public:
         symmetryHeight = juce::jlimit (minSymmetrySide, 1.0f, height);
     }
     Square getSymmetrySquare() const noexcept { return { 2, 0.5f, 0.5f, symmetryWidth.load(), symmetryHeight.load() }; }
+    /// One group's dots along its top and bottom edges, and along its sides, each counting the corners: 2 and 2 is just them
+    static constexpr int minEdgeDots = 2, maxEdgeDots = 8, defaultEdgeDots = 2;
+    void setSymmetryEdgeDots (int across, int up)
+    {
+        symmetryAcrossDots = juce::jlimit (minEdgeDots, maxEdgeDots, across);
+        symmetryUpDots = juce::jlimit (minEdgeDots, maxEdgeDots, up);
+    }
+    int getSymmetryAcrossDots() const noexcept { return symmetryAcrossDots.load(); }
+    int getSymmetryUpDots() const noexcept     { return symmetryUpDots.load(); }
+    /// Where one of one group's dots is, in reading order: the top row, each row between with its two sides, then the bottom row
+    juce::Point<float> symmetryEdgeDot (int position) const noexcept
+    {
+        const int across = symmetryAcrossDots.load(), up = symmetryUpDots.load();
+        int row, column;
+        if (position < across)
+            row = 0, column = position;
+        else if (position < across + 2 * (up - 2))
+            row = 1 + (position - across) / 2, column = (position - across) % 2 != 0 ? across - 1 : 0;
+        else
+            row = up - 1, column = juce::jlimit (0, across - 1, position - across - 2 * (up - 2));
+        const float sideways = (float) column / (float) (across - 1) - 0.5f, down = (float) row / (float) (up - 1) - 0.5f;
+        return { 0.5f + sideways * symmetryWidth.load(), 0.5f - down * symmetryHeight.load() };
+    }
 
     /// Or two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played in
     /// mirrored pairs (a dot, then its twin). Its centre stays on the left half; it can be as wide as the field.
@@ -603,6 +626,8 @@ public:
     {
         if (symmetryGroups.load() == 6)
             return 2; // just the line: its two ends
+        if (symmetryGroups.load() == 1)
+            return 2 * symmetryAcrossDots.load() + 2 * (symmetryUpDots.load() - 2); // round its edges
         return symmetryGroups.load() == 3 ? radialCount.load() : symmetryGroups.load() == 2 || hasSymmetryBackBox() ? 8 : 4;
     }
     /// Its centre dots, played as well (1) or instead (2): one in the middle, or with two groups, each group's middle
@@ -928,7 +953,7 @@ public:
         if (symmetryGroups.load() == 6)
             return symmetryLinePoint (position == 0 ? symmetryLineLow.load() : symmetryLineHigh.load()); // just the line: its ends
         if (symmetryGroups.load() != 2)
-            return getSymmetrySquare().dot (position);
+            return symmetryEdgeDot (position);
         const auto left = getSymmetryPairSquare().dot (position / 2);
         return (position % 2) != 0 ? juce::Point<float> (1.0f - left.x, left.y) : left;
     }
@@ -1844,6 +1869,8 @@ private:
             return { 4, 2 }; // a row for each mirrored pair, which share a height
         if (modeNow == Mode::square && symmetryOn.load() && hasSymmetryBackBox())
             return { 4, 2 }; // the front box's two rows, then the back's
+        if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 1 && getSymmetryShapeCount() != 4)
+            return holding ? std::pair { getSymmetryShapeCount(), 1 } : std::pair { 1, getSymmetryShapeCount() }; // its rows aren't all as long
         if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 3)
             return holding ? std::pair { radialCount.load(), 1 } : std::pair { 1, radialCount.load() }; // round in one go; held, each its own band
         if (modeNow == Mode::square && squareLine.load() && ! symmetryOn.load())
@@ -2245,6 +2272,7 @@ private:
     std::atomic<bool> gridBackOn { false };
     std::atomic<bool> symmetryOn { false };
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
+    std::atomic<int> symmetryAcrossDots { defaultEdgeDots }, symmetryUpDots { defaultEdgeDots };
     std::atomic<int> symmetryGroups { 1 };
     std::atomic<float> boxX { 0.5f }, boxY { 0.5f }, boxWidth { 0.6f }, boxHeight { 0.4f }, boxPadding { defaultBoxPadding };
     std::atomic<float> symmetryShapeDb { 0.0f }, symmetryLineDb { 0.0f };

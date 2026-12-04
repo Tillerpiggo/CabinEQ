@@ -635,6 +635,28 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryLineWaveButton);
+    for (auto* slider : { &edgeAcrossSlider, &edgeUpSlider })
+    {
+        slider->setSliderStyle (juce::Slider::LinearHorizontal);
+        slider->setRange (CalibrationPlayer::minEdgeDots, CalibrationPlayer::maxEdgeDots, 1.0);
+        slider->setDoubleClickReturnValue (true, CalibrationPlayer::defaultEdgeDots);
+        slider->valueFromTextFunction = [] (const juce::String& text) { return text.getIntValue(); };
+        slider->onValueChange = [this]
+        {
+            CalibrationSettings::setSymmetryEdgeDots (processor.parameters.state, player, (int) edgeAcrossSlider.getValue(), (int) edgeUpSlider.getValue());
+            refreshSpots();
+            repaint();
+        };
+        addChildComponent (*slider);
+    }
+    edgeAcrossSlider.setValue (player.getSymmetryAcrossDots(), juce::dontSendNotification);
+    edgeAcrossSlider.textFromValueFunction = [] (double v) { return juce::String ((int) v) + " top"; };
+    edgeAcrossSlider.updateText();
+    edgeAcrossSlider.setTooltip ("How many dots along the top and along the bottom, the corners counted. Double-click for 2, just the corners.");
+    edgeUpSlider.setValue (player.getSymmetryUpDots(), juce::dontSendNotification);
+    edgeUpSlider.textFromValueFunction = [] (double v) { return juce::String ((int) v) + " side"; };
+    edgeUpSlider.updateText();
+    edgeUpSlider.setTooltip ("How many dots up each side, the corners counted. Double-click for 2, just the corners.");
     for (auto* slider : { &waveTeethSlider, &waveSwingSlider })
     {
         slider->setSliderStyle (juce::Slider::LinearHorizontal);
@@ -1250,6 +1272,20 @@ void CalibrationPanel::layoutSymmetrySliders()
             slider->setBounds (column);
             if (slider->isVisible())
                 column.translate (0, 30);
+        }
+    }
+    {
+        // One group's dots along its edges: in the column, under its lowest button
+        auto under = symmetryLineButton.getBounds();
+        for (auto* button : { (juce::Component*) &symmetryLineCircleButton, (juce::Component*) &symmetryLineAcrossButton, (juce::Component*) &symmetryMirrorButton })
+            if (button->isVisible())
+                under = button->getBounds();
+        auto column = under.withY (under.getBottom() + 6).withHeight (28).expanded (8, 0);
+        for (auto* slider : { &edgeAcrossSlider, &edgeUpSlider })
+        {
+            slider->setTextBoxStyle (juce::Slider::TextBoxBelow, false, column.getWidth(), 14);
+            slider->setBounds (column);
+            column.translate (0, 30);
         }
     }
     auto strip = symmetryBottom;
@@ -2013,6 +2049,10 @@ void CalibrationPanel::refreshSpots()
     symmetryLineDbSlider.setVisible (symmetry && player.isSymmetryLineOn());
     symmetryLineDbSlider.setValue (player.getSymmetryLineDb(), juce::dontSendNotification);
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
+    edgeAcrossSlider.setVisible (symmetry && player.getSymmetryGroups() == 1);
+    edgeAcrossSlider.setValue (player.getSymmetryAcrossDots(), juce::dontSendNotification);
+    edgeUpSlider.setVisible (symmetry && player.getSymmetryGroups() == 1);
+    edgeUpSlider.setValue (player.getSymmetryUpDots(), juce::dontSendNotification);
     layoutSymmetrySliders();
     radialCountSlider.setValue (player.getRadialCount(), juce::dontSendNotification);
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
@@ -2587,8 +2627,10 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
         // The nearest dot, wherever you press, without it jumping to the mouse
         if (gridArea.toFloat().expanded (6.0f).contains (event.position))
         {
-            const int dot = symmetryDotAt (event.position, 1.0e6f);
-            symmetryGrab = toField (event.position) - player.getSymmetrySquare().dot (dot);
+            // Held by the corner on its side, whichever dot's nearest, so a dot partway along an edge doesn't flatten it
+            const auto at = toField (event.position);
+            const auto square = player.getSymmetrySquare();
+            symmetryGrab = at - juce::Point<float> (0.5f + (at.x < 0.5f ? -0.5f : 0.5f) * square.width, 0.5f + (at.y < 0.5f ? -0.5f : 0.5f) * square.height);
             symmetryDragging = true;
             grabKeyboardFocus();
             startPlaying();
