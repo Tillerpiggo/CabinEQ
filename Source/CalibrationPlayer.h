@@ -1988,7 +1988,7 @@ private:
         else if (modeNow == Mode::square)
         {
             const auto along = (float) squareAlongNow();
-            if (symmetryOn.load() && (symmetryGroups.load() >= 2 || symmetryCentre.load() != 0))
+            if (symmetryOn.load()) // wherever that dot is: one group's can be along its edges, not just its corners
             {
                 const auto point = symmetryDot (position);
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, 0.0f); // just that one place
