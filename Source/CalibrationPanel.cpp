@@ -508,6 +508,19 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         refreshSpots();
         repaint();
     };
+    lineCornersButton.setTooltip ("Four dots round the line, one above and one below each end: its upright edges stay upright, the other two lean "
+                                  "as the line does. Drag a corner up or down for how far they are from the line; each plays as loud as its end.");
+    lineCornersButton.setClickingTogglesState (false);
+    lineCornersButton.onClick = [this]
+    {
+        auto& state = processor.parameters.state;
+        const bool on = ! player.isLineCornersOn();
+        CalibrationSettings::setLineCorners (state, player, on, player.getLineCornersGap());
+        if (on && ! player.isSymmetryLineAcross())
+            CalibrationSettings::setSymmetryLineAcross (state, player, true); // a line lying across, so its corners make a shape
+        refreshSpots();
+        repaint();
+    };
     lineTravelButton.setTooltip ("The whole line moves along a path, keeping its length and tilt: a step further each cycle, back and forth. "
                                  "Drag the path's two ends to put it anywhere.");
     lineTravelButton.setClickingTogglesState (false);
@@ -1149,7 +1162,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
                                                                  &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider, &edgeNearestButton,
                                                                  &edgeParallelButton, &edgeParallelGapSlider, &symmetryRoundsButton, &symmetryRoundsDbSlider,
                                                                  &symmetrySlowButton, &symmetrySlowReleaseSlider, &symmetryLineHitsSlider, &symmetryLinePerDotButton,
-                                                                 &lineTravelButton, &lineTravelStepSlider, &symmetryCircleOnlyButton })
+                                                                 &lineTravelButton, &lineTravelStepSlider, &symmetryCircleOnlyButton, &lineCornersButton })
         symmetryColumnContent.addChildComponent (child);
     for (auto& button : symmetryGroupButtons)
         symmetryColumnContent.addChildComponent (button);
@@ -1483,6 +1496,7 @@ void CalibrationPanel::layoutSymmetrySliders()
         place (edgeParallelGapSlider, true);
         place (symmetryRoundsButton, false);
         place (symmetryRoundsDbSlider, true);
+        place (lineCornersButton, false);
         place (lineTravelButton, false);
         place (lineTravelStepSlider, true);
 
@@ -1619,6 +1633,10 @@ int CalibrationPanel::symmetryLineEndAt (juce::Point<float> onPanel) const
                 return 12;
         return juce::Rectangle<float> (toPanel (rect.dot (0)), toPanel (rect.dot (3))).expanded (6.0f).contains (onPanel) ? 11 : 0;
     }
+    if (player.hasLineCorners())
+        for (int corner = 0; corner < 4; ++corner)
+            if (onPanel.getDistanceFrom (toPanel (player.lineCorner (corner))) <= 10.0f)
+                return 17; // a corner round the line: how far they are from it
     if (onPanel.getDistanceFrom (toPanel (player.symmetryLinePoint (player.getSymmetryLineHigh()))) <= 10.0f)
         return 2;
     if (onPanel.getDistanceFrom (toPanel (player.symmetryLinePoint (player.getSymmetryLineLow()))) <= 10.0f)
@@ -1647,6 +1665,7 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
     paintField (g, player.getSymmetryGroups() == 2 ? "Drag inside a group to move it, or a corner to resize it: the other follows, mirrored. Arrows move it."
                    : player.getSymmetryGroups() == 5 || player.getSymmetryGroups() == 7 ? "" // the rectangle says how, itself
                    : player.getSymmetryGroups() == 8 ? "Drag the circle's edge to resize it, the dashed path's ends to say where it travels." 
+                   : player.hasLineCorners() ? "Drag an end to move it, the line to move it all, a corner for how far they are from it; Alt-drag an end for its level and its corners'."
                    : player.getSymmetryGroups() == 6 ? "Drag an end to move it, the line to move it all, with Shift to tilt it; Alt-drag an end up or down for its level." 
                    : player.getSymmetryGroups() == 1 ? "Drag inside the rectangle to move it, a corner (or outside it) to resize it. Arrows widen it or make it taller."
                                                    : "Drag any dot: the others follow, mirrored about the middle. Arrows widen it or make it taller.");
@@ -1908,6 +1927,17 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         }
     }
 
+    if (player.hasLineCorners())
+    {
+        // The shape its corners make round the line
+        juce::Path shape;
+        shape.startNewSubPath (toPanel (player.lineCorner (0)));
+        for (int corner : { 1, 3, 2 })
+            shape.lineTo (toPanel (player.lineCorner (corner)));
+        shape.closeSubPath();
+        g.setColour (Theme::accent.withAlpha (0.35f));
+        g.strokePath (shape, juce::PathStrokeType (1.2f));
+    }
     const bool centreOnly = player.getSymmetryCentre() == 2;
     for (int dot = 0; dot < player.getSymmetryShapeCount(); ++dot)
     {
@@ -2333,6 +2363,8 @@ void CalibrationPanel::refreshSpots()
     const bool squareAlone = symmetry && player.getSymmetryGroups() == 5;
     const bool travels = circleOnly ? player.isCircleTravelOn() : squareAlone ? player.isSquareTravelOn() : player.isLineTravelOn();
     lineTravelButton.setVisible (symmetry && (player.getSymmetryGroups() == 6 || circleOnly || squareAlone));
+    lineCornersButton.setVisible (symmetry && player.getSymmetryGroups() == 6);
+    lineCornersButton.setToggleState (player.isLineCornersOn(), juce::dontSendNotification);
     lineTravelButton.setToggleState (travels, juce::dontSendNotification);
     lineTravelStepSlider.setVisible (symmetry && (player.getSymmetryGroups() == 6 || circleOnly || squareAlone) && travels);
     if (circleOnly)
@@ -2803,6 +2835,7 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
             circleTiltFromX = player.getSymmetryCircleTiltX();
             circleTiltFromY = player.getSymmetryCircleTiltY();
         }
+        else if (symmetryLineDrag == 17) {}
         else if (event.mods.isAltDown() && ! player.isSymmetryLineCircle() && symmetryLineDrag <= 3)
         {
             // Alt pushes an end (or the line, both) forward or back
@@ -3132,6 +3165,15 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             const float db = grabbedRowDb - (float) event.getDistanceFromDragStartY() / 8.0f;
             CalibrationSettings::setSymmetryZigzagLevels (processor.parameters.state, player, symmetryLineDrag == 13 ? db : player.getSymmetryZigzagFirstDb(),
                                                           symmetryLineDrag == 14 ? db : player.getSymmetryZigzagSecondDb());
+            repaint();
+            return;
+        }
+        if (symmetryLineDrag == 17)
+        {
+            // A corner round the line: as far above or below the nearer end as the mouse is
+            const auto first = player.symmetryLinePoint (player.getSymmetryLineLow()), second = player.symmetryLinePoint (player.getSymmetryLineHigh());
+            const auto end = std::abs (at.x - first.x) <= std::abs (at.x - second.x) ? first : second;
+            CalibrationSettings::setLineCorners (processor.parameters.state, player, true, std::abs (at.y - end.y));
             repaint();
             return;
         }

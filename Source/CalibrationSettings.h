@@ -43,7 +43,7 @@ namespace CalibrationSettings
                                   idSymmetryHeight { "calibrationSymmetryHeight" }, idSymmetryGroups { "calibrationSymmetryGroups" },
                                   idSymmetryAcrossDots { "calibrationSymmetryAcrossDots" }, idSymmetryUpDots { "calibrationSymmetryUpDots" },
                                   idSymmetryX { "calibrationSymmetryX" }, idSymmetryY { "calibrationSymmetryY" },
-                                  idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" }, idFiveSpreadDb { "calibrationSymmetryFiveSpreadDb" }, idSymmetryLineHits { "calibrationSymmetryLineHits2" }, idLineTravelOn { "calibrationLineTravelOn" }, idCircleTravelOn { "calibrationCircleTravelOn" }, idSquareTravelOn { "calibrationSquareTravelOn" },
+                                  idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" }, idFiveSpreadDb { "calibrationSymmetryFiveSpreadDb" }, idSymmetryLineHits { "calibrationSymmetryLineHits2" }, idLineTravelOn { "calibrationLineTravelOn" }, idLineCornersOn { "calibrationLineCornersOn" }, idLineCornersGap { "calibrationLineCornersGap" }, idCircleTravelOn { "calibrationCircleTravelOn" }, idSquareTravelOn { "calibrationSquareTravelOn" },
                                   idLineTravelX1 { "calibrationLineTravelX1" }, idLineTravelY1 { "calibrationLineTravelY1" },
                                   idLineTravelX2 { "calibrationLineTravelX2" }, idLineTravelY2 { "calibrationLineTravelY2" },
                                   idLineTravelStep { "calibrationLineTravelStep" }, idSymmetryLinePerDot { "calibrationSymmetryLinePerDot2" },
@@ -289,6 +289,12 @@ namespace CalibrationSettings
     {
         player.setSymmetryLinePerDot (perDot);
         state.setProperty (idSymmetryLinePerDot, perDot, nullptr);
+    }
+    inline void setLineCorners (juce::ValueTree state, CalibrationPlayer& player, bool on, float gap)
+    {
+        player.setLineCorners (on, gap);
+        state.setProperty (idLineCornersOn, on, nullptr);
+        state.setProperty (idLineCornersGap, player.getLineCornersGap(), nullptr);
     }
     inline void setLineTravel (juce::ValueTree state, CalibrationPlayer& player, bool on, CalibrationPlayer::Line path, float step)
     {
@@ -584,6 +590,7 @@ namespace CalibrationSettings
         player.setSymmetryLineHits (state.getProperty (idSymmetryLineHits, 1));
         player.setSymmetryLinePerDot (state.getProperty (idSymmetryLinePerDot, false));
         player.setLineTravelOn (state.getProperty (idLineTravelOn, false));
+        player.setLineCorners (state.getProperty (idLineCornersOn, false), state.getProperty (idLineCornersGap, CalibrationPlayer::defaultLineCornersGap));
         player.setCircleTravelOn (state.getProperty (idCircleTravelOn, true));
         player.setSquareTravelOn (state.getProperty (idSquareTravelOn, true));
         player.setLineTravelPath ({ state.getProperty (idLineTravelX1, 0.3f), state.getProperty (idLineTravelY1, 0.5f),

@@ -191,6 +191,7 @@ private:
     juce::Slider symmetrySlowReleaseSlider;              // how many times as long their release is
     juce::TextButton symmetryLinePerDotButton { "Per dot" }; // the line's hits after every dot, not once a cycle
     juce::Slider symmetryLineHitsSlider;                 // how many times the line's dot hits each cycle
+    juce::TextButton lineCornersButton { "Corners" };     // Line only: four dots round the line, above and below its ends
     juce::TextButton lineTravelButton { "Travel" };       // Line only: the whole line moving along a path
     juce::Slider lineTravelStepSlider;                   // how much of the path each cycle
     juce::Slider fiveSpreadSlider;                       // 5 dots: how much louder and quieter the two dots either side of its centre are

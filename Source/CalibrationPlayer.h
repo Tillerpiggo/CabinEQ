@@ -594,6 +594,19 @@ public:
         return symmetryOn.load() && symmetryLineOn.load()
             && ((groups == 6 && lineTravelOn.load()) || (groups == 8 && circleTravelOn.load()) || (groups == 5 && squareTravelOn.load()));
     }
+    /// Line only's corners: four dots round the line, one above and one below each end, so its upright edges stay
+    /// upright and the other two lean as the line does; each plays at its end's level
+    static constexpr float minLineCornersGap = 0.02f, maxLineCornersGap = 0.5f, defaultLineCornersGap = 0.15f;
+    void setLineCorners (bool on, float gap) { lineCornersOn = on; lineCornersGap = juce::jlimit (minLineCornersGap, maxLineCornersGap, gap); }
+    bool isLineCornersOn() const noexcept { return lineCornersOn.load(); }
+    float getLineCornersGap() const noexcept { return lineCornersGap.load(); }
+    bool hasLineCorners() const noexcept { return symmetryGroups.load() == 6 && lineCornersOn.load(); }
+    /// One of them: above the first end, above the second, below the first, below the second
+    juce::Point<float> lineCorner (int corner) const noexcept
+    {
+        const auto end = symmetryLinePoint (corner % 2 == 0 ? symmetryLineLow.load() : symmetryLineHigh.load());
+        return { end.x, juce::jlimit (0.0f, 1.0f, end.y + (corner < 2 ? -1.0f : 1.0f) * lineCornersGap.load()) };
+    }
     /// Circle only's own switch for it, on to start
     void setSquareTravelOn (bool on) { squareTravelOn = on; } // and Square's, the same
     bool isSquareTravelOn() const noexcept { return squareTravelOn.load(); }
@@ -764,7 +777,7 @@ public:
     int getSymmetryShapeCount() const noexcept
     {
         if (symmetryGroups.load() == 6)
-            return 2; // just the line: its two ends
+            return hasLineCorners() ? 4 : 2; // just the line: its two ends, or the four corners round it
         if (symmetryGroups.load() == 8)
             return 1; // just the circle: one silent place, so there's a cycle for its dot to go round in
         if (symmetryGroups.load() == 7)
@@ -1113,6 +1126,8 @@ public:
             return position >= 4 ? getSymmetryBackBox().dot (position - 4) : getSymmetryBox().dot (position); // the front's four, then the back's
         if (symmetryGroups.load() == 5)
             return getSymmetryRect().dot (position); // just the rectangle: its corners are the shape
+        if (hasLineCorners())
+            return lineCorner (position);
         if (symmetryGroups.load() == 6)
             return symmetryLinePoint (position == 0 ? symmetryLineLow.load() : symmetryLineHigh.load()); // just the line: its ends
         if (symmetryGroups.load() == 8)
@@ -2240,7 +2255,7 @@ private:
                                 : symmetryGroups.load() == 7 && position >= 2 && position <= 4 ? symmetryLineDb.load() // 5 dots' centre, at the line's level
                                 : symmetryShapeDb.load();
                 if (symmetryGroups.load() == 6) // just the line: each end as far forward or back as it's set
-                    burst.levelDb += position == 0 ? symmetryLineLowDb.load() : symmetryLineHighDb.load();
+                    burst.levelDb += position % 2 == 0 ? symmetryLineLowDb.load() : symmetryLineHighDb.load(); // its corners, as their end
             }
         }
         else
@@ -2612,6 +2627,8 @@ private:
     std::atomic<float> lineTravelShown { 0.0f }, lineTravelStep { defaultLineTravelStep };
     std::atomic<float> lineTravelX1 { 0.3f }, lineTravelY1 { 0.5f }, lineTravelX2 { 0.7f }, lineTravelY2 { 0.5f };
     std::atomic<bool> lineTravelOn { false }, circleTravelOn { true }, squareTravelOn { true };
+    std::atomic<bool> lineCornersOn { false };
+    std::atomic<float> lineCornersGap { defaultLineCornersGap };
     int lineHitsLeft = 0;      // audio thread: how many more times the line's dot hits before the cycle goes on
     std::atomic<int> symmetryLineHits { 1 };
     std::atomic<bool> symmetryLinePerDot { false };
