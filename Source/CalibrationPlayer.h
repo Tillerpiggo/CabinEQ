@@ -1802,6 +1802,16 @@ private:
         }
 
         // Symmetry's line: when a new cycle starts, its dot plays first, then takes a step
+        // 5 dots: its centre once and a rest one cycle, twice in a row the next
+        if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 7)
+        {
+            if (burst.position == 0 && fiveLastPosition != 0)
+                fiveCentreOnce = ! fiveCentreOnce;
+            fiveLastPosition = burst.position;
+            if (fiveCentreOnce && burst.position == 3)
+                burst.levelDb = -200.0f; // the rest
+        }
+
         if (modeNow == Mode::square && symmetryOn.load() && symmetryLineOn.load() && symmetryGroups.load() != 7) // 5 dots has no line's dot
         {
             const float low = symmetryLineLow.load(), high = symmetryLineHigh.load();
@@ -2415,6 +2425,8 @@ private:
     bool symmetryLineRising = true;    // audio thread
     int lastSymmetryPosition = -1;     // audio thread
     std::optional<Burst> pendingAfterLine; // audio thread
+    bool fiveCentreOnce = false;           // audio thread: 5 dots' centre plays once this cycle, then rests
+    int fiveLastPosition = -1;
     std::atomic<bool> symmetryLineMirror { false };
     std::array<Burst, 10> extraQueue;  // audio thread: what the line plays after its first burst, in turn
     int extraCount = 0, extraNext = 0; // audio thread
