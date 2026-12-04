@@ -558,7 +558,8 @@ public:
         else
             row = up - 1, column = juce::jlimit (0, across - 1, position - across - 2 * (up - 2));
     }
-    /// Nearest: in the top and bottom rows, only the two columns either side of where the line's dot is across
+    /// Nearest: in the top and bottom rows, only the two columns either side of where the line's dot is across: where it
+    /// played at the start of this cycle, so the top and bottom rows take the same two all through it
     void setSymmetryEdgeNearest (bool nearest) { symmetryEdgeNearest = nearest; }
     bool isSymmetryEdgeNearest() const noexcept { return symmetryEdgeNearest.load(); }
     bool isSymmetryEdgeNearestActive() const noexcept
@@ -576,7 +577,7 @@ public:
             return true; // the sides between: both are its nearest two
         const int across = symmetryAcrossDots.load();
         const float width = symmetryWidth.load();
-        const float t = juce::jlimit (0.0f, 1.0f, (getSymmetryExtraDot().x - (0.5f - 0.5f * width)) / width) * (float) (across - 1);
+        const float t = juce::jlimit (0.0f, 1.0f, (edgeNearestX.load() - (0.5f - 0.5f * width)) / width) * (float) (across - 1);
         const int first = juce::jlimit (0, across - 2, (int) std::floor (t));
         return column == first || column == first + 1;
     }
@@ -1785,6 +1786,22 @@ private:
                                  : wave ? symmetryWaveCorner (symmetryWaveCornerAt)
                                  : zigzag ? symmetryZigzagPoint (symmetryLineT) : symmetryLinePoint (symmetryLineY);
                 const float waveShare = symmetryWaveCornerShare (symmetryWaveCornerAt);
+
+                // Nearest: this cycle's columns are the ones either side of where the line's dot plays now. Its first
+                // dot was picked by the last cycle's, so picked again: the first that plays, from the top left
+                edgeNearestX = point.x;
+                if (isSymmetryEdgeNearestActive() && ! symmetryPositionPlays (pendingAfterLine->position))
+                {
+                    int first = 0;
+                    while (first < getSymmetryCount() - 1 && ! symmetryPositionPlays (first))
+                        ++first;
+                    const int rowLength = std::max (1, layout (modeNow).second), row = first / rowLength, column = first % rowLength;
+                    const float depthDb = pendingAfterLine->levelDb - burstAt (modeNow, pendingAfterLine->position, seqByColumn ? seqRow : seqColumn).levelDb;
+                    pendingAfterLine = burstAt (modeNow, first, column);
+                    pendingAfterLine->levelDb += depthDb; // as far up from the floor as the one it replaces
+                    seqRow = seqByColumn ? column : row;
+                    seqColumn = seqByColumn ? row : column;
+                }
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0,
                                (circle ? depthDbPerField * symmetryCircleDepth (symmetryCircleAngle)
                                        : lowDb + (highDb - lowDb) * (wave ? waveShare : symmetryLineT)) // nearer is louder
@@ -2305,6 +2322,7 @@ private:
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<int> symmetryAcrossDots { defaultEdgeDots }, symmetryUpDots { defaultEdgeDots };
     std::atomic<bool> symmetryEdgeNearest { false };
+    std::atomic<float> edgeNearestX { 0.5f }; // across, where the line's dot played at this cycle's start
     std::atomic<int> symmetryGroups { 1 };
     std::atomic<float> boxX { 0.5f }, boxY { 0.5f }, boxWidth { 0.6f }, boxHeight { 0.4f }, boxPadding { defaultBoxPadding };
     std::atomic<float> symmetryShapeDb { 0.0f }, symmetryLineDb { 0.0f };
