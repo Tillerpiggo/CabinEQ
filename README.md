@@ -244,7 +244,8 @@ loads the VST3 to EQ everything the Mac plays.
   it to the curve and the player.
 - **Calibration, the grid turned** (the bar under the rows slider, in degrees): turns the grid's dots about the middle
   of the field, clockwise, and each plays where it's turned to, its pan and its height both, the grid shrunk just
-  enough to stay on the field (at 45 degrees, to 71%). The grid's still drawn square, to pick dots on; marks over it
+  enough, if at all, to stay on the field. It's turned as it's seen, with the field as wide for its height as it's drawn, so its
+  right angles stay right angles and its rows and columns keep their spacing. The grid's still drawn square, to pick dots on; marks over it
   show where each plays, the one that's playing lit. Turned, every dot has a low cut of its own, not its row's band.
   Not with 2 x 2 or Constant. Double-click for 0.
 - **Calibration, 3 points mode** (the panel's last mode): three sounds at a time, a line's two ends and the point

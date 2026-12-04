@@ -4136,6 +4136,9 @@ void CalibrationPanel::resized()
             gridLayerButtons[i].setBounds (rowsStrip.getX(), top + 30 * ((int) i + 1), rowsStrip.getWidth() - 2, 26);
         const int sliderTop = top + (player.isGridBackOn() ? 92 : 32);
         rowsSlider.setBounds (juce::Rectangle<int> (rowsStrip.getCentreX() - 14, sliderTop, 28, gridArea.getBottom() + 6 - sliderTop));
+        if (gridArea.getHeight() > 0 && gridArea.getWidth() > 0)
+            if (const float aspect = (float) gridArea.getWidth() / (float) gridArea.getHeight(); std::abs (aspect - player.getGridAspect()) > 0.01f)
+                CalibrationSettings::setGridAspect (processor.parameters.state, player, aspect); // so the grid turns as it's seen
         if (mode() == CalibrationPlayer::Mode::grid && ! isShowingSpots())
         {
             // The grid's turn, under its rows

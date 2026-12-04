@@ -1394,10 +1394,20 @@ public:
         const float angle = juce::degreesToRadians (gridRotation.load());
         if (std::abs (angle) < 1.0e-3f)
             return flat;
-        const float c = std::cos (angle), s = std::sin (angle), fit = 1.0f / (std::abs (c) + std::abs (s));
-        const float dx = (flat.x - 0.5f) * fit, dy = (flat.y - 0.5f) * fit;
-        return { 0.5f + dx * c + dy * s, 0.5f - dx * s + dy * c };
+        // Turned as it's seen, the field as wide for its height as it's drawn, so its right angles stay right angles;
+        // and shrunk, if it must be, so its corners stay on the field
+        const float aspect = gridAspect.load();
+        const float top = (float) heightOfFrequency (std::max (20.0, cutoffForRow (0, rows, heightsNow)), heightsNow),
+                    bottom = (float) heightOfFrequency (std::max (20.0, cutoffForRow (rows - 1, rows, heightsNow)), heightsNow);
+        const float c = std::cos (angle), s = std::sin (angle);
+        const float halfWide = 0.5f * aspect, halfTall = std::max (1.0e-3f, std::max (std::abs (top - 0.5f), std::abs (bottom - 0.5f)));
+        const float fit = std::min ({ 1.0f, halfWide / (halfWide * std::abs (c) + halfTall * std::abs (s)), 0.5f / (halfWide * std::abs (s) + halfTall * std::abs (c)) });
+        const float dx = (flat.x - 0.5f) * aspect * fit, dy = (flat.y - 0.5f) * fit;
+        return { 0.5f + (dx * c + dy * s) / aspect, 0.5f - dx * s + dy * c };
     }
+    /// How wide the field's drawn for its height: turning keeps the grid's shape as it's seen
+    void setGridAspect (float widthOverHeight) { gridAspect = juce::jlimit (0.25f, 8.0f, widthOverHeight); }
+    float getGridAspect() const noexcept { return gridAspect.load(); }
     float getGridBackDb() const          { return gridBackDb.load(); }
 
     /// Its 2 x 2: the very same square Drag mode plays
@@ -2872,7 +2882,7 @@ private:
     std::atomic<float> lineTravelX1 { 0.3f }, lineTravelY1 { 0.5f }, lineTravelX2 { 0.7f }, lineTravelY2 { 0.5f };
     std::atomic<bool> lineTravelOn { false }, circleTravelOn { true }, squareTravelOn { true };
     std::atomic<bool> lineCornersOn { false };
-    std::atomic<float> gridRotation { 0.0f };
+    std::atomic<float> gridRotation { 0.0f }, gridAspect { 1.0f };
     std::atomic<float> lineCornersGap { defaultLineCornersGap };
     int lineHitsLeft = 0;      // audio thread: how many more times the line's dot hits before the cycle goes on
     std::atomic<int> symmetryLineHits { 1 };
