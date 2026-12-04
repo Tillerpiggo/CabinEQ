@@ -1378,6 +1378,26 @@ public:
     bool isGridBackOn() const noexcept   { return gridBackOn.load(); }
     int getGridLayers() const noexcept   { return gridBackOn.load() ? 2 : 1; }
     void setGridBackDb (float db)        { gridBackDb = juce::jlimit (minGridBackDb, 0.0f, db); }
+    /// The grid's dots turned about the field's middle, clockwise, in degrees: each plays where it's turned to (its
+    /// pan and its height both), the grid shrunk just enough to stay on the field
+    void setGridRotation (float degrees) { gridRotation = juce::jlimit (-180.0f, 180.0f, degrees); }
+    float getGridRotation() const noexcept { return gridRotation.load(); }
+    bool isGridRotated() const noexcept { return std::abs (gridRotation.load()) > 0.05f && ! gridCellsOn.load(); }
+    /// Where one of a layer's dots plays, on the field (y up), turned or not
+    juce::Point<float> gridDotPlace (int onLayer) const noexcept
+    {
+        const int rows = numRows.load(), columns = numColumns.load();
+        const int row = onLayer / std::max (1, columns), column = onLayer % std::max (1, columns);
+        const auto heightsNow = getHeights();
+        const juce::Point<float> flat (columns > 1 ? (float) column / (float) (columns - 1) : 0.5f,
+                                       (float) heightOfFrequency (std::max (20.0, cutoffForRow (row, rows, heightsNow)), heightsNow));
+        const float angle = juce::degreesToRadians (gridRotation.load());
+        if (std::abs (angle) < 1.0e-3f)
+            return flat;
+        const float c = std::cos (angle), s = std::sin (angle), fit = 1.0f / (std::abs (c) + std::abs (s));
+        const float dx = (flat.x - 0.5f) * fit, dy = (flat.y - 0.5f) * fit;
+        return { 0.5f + dx * c + dy * s, 0.5f - dx * s + dy * c };
+    }
     float getGridBackDb() const          { return gridBackDb.load(); }
 
     /// Its 2 x 2: the very same square Drag mode plays
@@ -2489,6 +2509,16 @@ private:
             burst.cutoff = cutoffForRow (row, rows, getHeights());
             if (getTopEdge() == TopEdge::segments)
                 burst.rangeBand = rowSegment (row, rows, getHeights());
+            if (modeNow == Mode::grid && isGridRotated())
+            {
+                // Turned: wherever the dot's got to, across and up
+                const auto at = gridDotPlace (onLayer);
+                burst.pan = juce::jlimit (0.0f, 1.0f, at.x);
+                burst.cutoff = Square::cutoffAt (juce::jlimit (0.0f, 1.0f, at.y), getHeights());
+                if (burst.cutoff <= 20.5)
+                    burst.cutoff = 0.0;
+                burst.rangeBand.reset();
+            }
         }
         return burst;
     }
@@ -2842,6 +2872,7 @@ private:
     std::atomic<float> lineTravelX1 { 0.3f }, lineTravelY1 { 0.5f }, lineTravelX2 { 0.7f }, lineTravelY2 { 0.5f };
     std::atomic<bool> lineTravelOn { false }, circleTravelOn { true }, squareTravelOn { true };
     std::atomic<bool> lineCornersOn { false };
+    std::atomic<float> gridRotation { 0.0f };
     std::atomic<float> lineCornersGap { defaultLineCornersGap };
     int lineHitsLeft = 0;      // audio thread: how many more times the line's dot hits before the cycle goes on
     std::atomic<int> symmetryLineHits { 1 };

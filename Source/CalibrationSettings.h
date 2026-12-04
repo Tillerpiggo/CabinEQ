@@ -38,7 +38,7 @@ namespace CalibrationSettings
                                   idSquareLevelDb { "calibrationSquareLevelDb" }, idSquarePathStartDb { "calibrationSquarePathStartDb" },
                                   idSquarePathEndDb { "calibrationSquarePathEndDb" },
                                   idGridCellsOn { "calibrationGridCellsOn" }, idGridCellSize { "calibrationGridCellSize" },
-                                  idGridBackOn { "calibrationGridBackOn" }, idGridBackDb { "calibrationGridBackDb" },
+                                  idGridBackOn { "calibrationGridBackOn" }, idGridBackDb { "calibrationGridBackDb" }, idGridRotation { "calibrationGridRotation" },
                                   idSymmetryOn { "calibrationSymmetryOn" }, idSymmetryWidth { "calibrationSymmetryWidth" },
                                   idSymmetryHeight { "calibrationSymmetryHeight" }, idSymmetryGroups { "calibrationSymmetryGroups" },
                                   idSymmetryAcrossDots { "calibrationSymmetryAcrossDots" }, idSymmetryUpDots { "calibrationSymmetryUpDots" },
@@ -240,6 +240,11 @@ namespace CalibrationSettings
     {
         player.setGridBackOn (shouldUse);
         state.setProperty (idGridBackOn, shouldUse, nullptr);
+    }
+    inline void setGridRotation (juce::ValueTree state, CalibrationPlayer& player, float degrees)
+    {
+        player.setGridRotation (degrees);
+        state.setProperty (idGridRotation, player.getGridRotation(), nullptr);
     }
     inline void setGridBackDb (juce::ValueTree state, CalibrationPlayer& player, float db)
     {
@@ -615,6 +620,7 @@ namespace CalibrationSettings
         player.setFiveSpreadDb (state.getProperty (idFiveSpreadDb, CalibrationPlayer::defaultFiveSpreadDb));
         player.setSymmetryParallelGap (state.getProperty (idSymmetryParallelGap, CalibrationPlayer::defaultParallelGap));
         player.setGridBackDb (state.getProperty (idGridBackDb, CalibrationPlayer::defaultGridBackDb));
+        player.setGridRotation (state.getProperty (idGridRotation, 0.0f));
         player.setGridCellSize (state.getProperty (idGridCellSize, CalibrationPlayer::defaultGridCellSize));
         player.setSquarePathLevels (state.getProperty (idSquarePathStartDb, 0.0f), state.getProperty (idSquarePathEndDb, 0.0f));
         if ((bool) state.getProperty (idSquarePathOn, false) != player.isSquarePathOn())

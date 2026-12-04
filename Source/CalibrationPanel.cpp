@@ -988,6 +988,20 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (gridBackButton);
+    gridRotationSlider.setSliderStyle (juce::Slider::LinearBar);
+    gridRotationSlider.setRange (-180.0, 180.0, 1.0);
+    gridRotationSlider.setValue (player.getGridRotation(), juce::dontSendNotification);
+    gridRotationSlider.setDoubleClickReturnValue (true, 0.0);
+    gridRotationSlider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v)) + juce::String::fromUTF8 ("\xc2\xb0"); };
+    gridRotationSlider.updateText();
+    gridRotationSlider.setTooltip ("Turns the grid's dots about the middle of the field, clockwise: each plays where it's turned to, its pan and its height both, "
+                                   "the grid shrunk just enough to stay on the field. The marks show where. Double-click for 0. Not with 2 x 2 or Constant.");
+    gridRotationSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setGridRotation (processor.parameters.state, player, (float) gridRotationSlider.getValue());
+        repaint();
+    };
+    addChildComponent (gridRotationSlider);
     for (size_t i = 0; i < gridLayerButtons.size(); ++i)
     {
         auto& button = gridLayerButtons[i];
@@ -2309,6 +2323,8 @@ void CalibrationPanel::refreshSpots()
     gridCellSizeSlider.setVisible (grid && player.isGridCellsOn());
     gridCellSizeSlider.setValue (player.getGridCellSize(), juce::dontSendNotification);
     gridBackButton.setVisible (grid);
+    gridRotationSlider.setVisible (grid);
+    gridRotationSlider.setValue (player.getGridRotation(), juce::dontSendNotification);
     gridBackButton.setToggleState (player.isGridBackOn(), juce::dontSendNotification);
     for (size_t i = 0; i < gridLayerButtons.size(); ++i)
     {
@@ -3792,6 +3808,23 @@ void CalibrationPanel::mouseExit (const juce::MouseEvent&)
 }
 
 //==============================================================================
+void CalibrationPanel::paintOverChildren (juce::Graphics& g)
+{
+    // The grid, turned: where each of its dots plays, the one that's playing lit
+    if (mode() != CalibrationPlayer::Mode::grid || isShowingSpots() || ! player.isGridRotated())
+        return;
+    for (int onLayer = 0; onLayer < rows() * columns(); ++onLayer)
+    {
+        const bool isCurrent = isSounding (layerOffset() + onLayer);
+        const float size = isCurrent ? 12.0f : 7.0f;
+        const auto mark = juce::Rectangle<float> (size, size).withCentre (toPanel (player.gridDotPlace (onLayer)));
+        g.setColour (isCurrent ? Theme::accentBright : Theme::accent.withAlpha (0.75f));
+        g.fillEllipse (mark);
+        g.setColour (Theme::background.withAlpha (0.8f));
+        g.drawEllipse (mark, 1.0f);
+    }
+}
+
 void CalibrationPanel::paint (juce::Graphics& g)
 {
     g.fillAll (Theme::sidebar);
@@ -4103,6 +4136,12 @@ void CalibrationPanel::resized()
             gridLayerButtons[i].setBounds (rowsStrip.getX(), top + 30 * ((int) i + 1), rowsStrip.getWidth() - 2, 26);
         const int sliderTop = top + (player.isGridBackOn() ? 92 : 32);
         rowsSlider.setBounds (juce::Rectangle<int> (rowsStrip.getCentreX() - 14, sliderTop, 28, gridArea.getBottom() + 6 - sliderTop));
+        if (mode() == CalibrationPlayer::Mode::grid && ! isShowingSpots())
+        {
+            // The grid's turn, under its rows
+            rowsSlider.setBounds (rowsSlider.getBounds().withTrimmedBottom (28));
+            gridRotationSlider.setBounds (rowsStrip.getX(), gridArea.getBottom() - 18, rowsStrip.getWidth() - 2, 22);
+        }
     }
 
     // Drag mode has its square's size where the rows slider is

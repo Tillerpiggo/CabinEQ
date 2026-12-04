@@ -83,6 +83,8 @@ private:
     juce::Label depthUnitLabel;
     void setDepthUnit (CalibrationPlayer::DepthUnit unit);
     void updateDepthControls(); // which of depth, repeats and the floor mean anything in this mode
+    juce::Slider gridRotationSlider; // the grid's dots turned about the middle
+    void paintOverChildren (juce::Graphics&) override;
     juce::Slider rowsSlider, columnsSlider, volumeSlider, depthSlider, speedSlider, attackSlider, releaseSlider, floorSlider;
     juce::Label volumeLabel, depthLabel, speedLabel, attackLabel, releaseLabel, floorLabel;
     juce::Slider slopeSlider, topLineSlider; // the noise: how fast a burst falls away, and how fast their bottom edges do
