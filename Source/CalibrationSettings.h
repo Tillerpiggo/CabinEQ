@@ -43,7 +43,10 @@ namespace CalibrationSettings
                                   idSymmetryHeight { "calibrationSymmetryHeight" }, idSymmetryGroups { "calibrationSymmetryGroups" },
                                   idSymmetryAcrossDots { "calibrationSymmetryAcrossDots" }, idSymmetryUpDots { "calibrationSymmetryUpDots" },
                                   idSymmetryX { "calibrationSymmetryX" }, idSymmetryY { "calibrationSymmetryY" },
-                                  idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" }, idFiveSpreadDb { "calibrationSymmetryFiveSpreadDb" }, idSymmetryLineHits { "calibrationSymmetryLineHits" }, idSymmetryLinePerDot { "calibrationSymmetryLinePerDot" },
+                                  idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" }, idFiveSpreadDb { "calibrationSymmetryFiveSpreadDb" }, idSymmetryLineHits { "calibrationSymmetryLineHits" }, idLineTravelOn { "calibrationLineTravelOn" },
+                                  idLineTravelX1 { "calibrationLineTravelX1" }, idLineTravelY1 { "calibrationLineTravelY1" },
+                                  idLineTravelX2 { "calibrationLineTravelX2" }, idLineTravelY2 { "calibrationLineTravelY2" },
+                                  idLineTravelStep { "calibrationLineTravelStep" }, idSymmetryLinePerDot { "calibrationSymmetryLinePerDot" },
                                   idSymmetrySlow { "calibrationSymmetrySlow" }, idSymmetrySlowRelease { "calibrationSymmetrySlowRelease2" },
                                   idSymmetryRounds { "calibrationSymmetryRounds" }, idSymmetryRoundsDb { "calibrationSymmetryRoundsDb" },
                                   idSymmetryParallel { "calibrationSymmetryParallel" }, idSymmetryParallelGap { "calibrationSymmetryParallelGap" },
@@ -286,6 +289,19 @@ namespace CalibrationSettings
     {
         player.setSymmetryLinePerDot (perDot);
         state.setProperty (idSymmetryLinePerDot, perDot, nullptr);
+    }
+    inline void setLineTravel (juce::ValueTree state, CalibrationPlayer& player, bool on, CalibrationPlayer::Line path, float step)
+    {
+        player.setLineTravelOn (on);
+        player.setLineTravelPath (path);
+        player.setLineTravelStep (step);
+        const auto kept = player.getLineTravelPath();
+        state.setProperty (idLineTravelOn, on, nullptr);
+        state.setProperty (idLineTravelX1, kept.x1, nullptr);
+        state.setProperty (idLineTravelY1, kept.y1, nullptr);
+        state.setProperty (idLineTravelX2, kept.x2, nullptr);
+        state.setProperty (idLineTravelY2, kept.y2, nullptr);
+        state.setProperty (idLineTravelStep, player.getLineTravelStep(), nullptr);
     }
     inline void setFiveSpreadDb (juce::ValueTree state, CalibrationPlayer& player, float db)
     {
@@ -557,6 +573,10 @@ namespace CalibrationSettings
         player.setSymmetrySlowRelease (state.getProperty (idSymmetrySlowRelease, CalibrationPlayer::defaultSlowRelease));
         player.setSymmetryLineHits (state.getProperty (idSymmetryLineHits, 1));
         player.setSymmetryLinePerDot (state.getProperty (idSymmetryLinePerDot, false));
+        player.setLineTravelOn (state.getProperty (idLineTravelOn, false));
+        player.setLineTravelPath ({ state.getProperty (idLineTravelX1, 0.3f), state.getProperty (idLineTravelY1, 0.5f),
+                                    state.getProperty (idLineTravelX2, 0.7f), state.getProperty (idLineTravelY2, 0.5f) });
+        player.setLineTravelStep (state.getProperty (idLineTravelStep, CalibrationPlayer::defaultLineTravelStep));
         player.setFiveSpreadDb (state.getProperty (idFiveSpreadDb, CalibrationPlayer::defaultFiveSpreadDb));
         player.setSymmetryParallelGap (state.getProperty (idSymmetryParallelGap, CalibrationPlayer::defaultParallelGap));
         player.setGridBackDb (state.getProperty (idGridBackDb, CalibrationPlayer::defaultGridBackDb));

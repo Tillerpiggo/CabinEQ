@@ -582,6 +582,23 @@ public:
     static constexpr int maxLineHits = 16;
     void setSymmetryLineHits (int hits) { symmetryLineHits = juce::jlimit (1, maxLineHits, hits); }
     int getSymmetryLineHits() const noexcept { return symmetryLineHits.load(); }
+    /// Line only, travelling: the whole line, keeping its length and tilt, with its middle going along a path, a share
+    /// of the path further each cycle, back and forth between the path's ends
+    static constexpr float defaultLineTravelStep = 0.1f;
+    void setLineTravelOn (bool on) { lineTravelOn = on; }
+    bool isLineTravelOn() const noexcept { return lineTravelOn.load(); }
+    bool isLineTravelActive() const noexcept { return lineTravelOn.load() && symmetryOn.load() && symmetryGroups.load() == 6 && symmetryLineOn.load(); }
+    void setLineTravelPath (Line path)
+    {
+        lineTravelX1 = juce::jlimit (0.0f, 1.0f, path.x1);
+        lineTravelY1 = juce::jlimit (0.0f, 1.0f, path.y1);
+        lineTravelX2 = juce::jlimit (0.0f, 1.0f, path.x2);
+        lineTravelY2 = juce::jlimit (0.0f, 1.0f, path.y2);
+    }
+    Line getLineTravelPath() const noexcept { return { lineTravelX1.load(), lineTravelY1.load(), lineTravelX2.load(), lineTravelY2.load() }; }
+    void setLineTravelStep (float share) { lineTravelStep = juce::jlimit (0.01f, 1.0f, share); }
+    float getLineTravelStep() const noexcept { return lineTravelStep.load(); }
+    float getLineTravelAlong() const noexcept { return lineTravelShown.load(); }
     /// Per dot: the line's dot hits on every turn, at a steady tempo, and one of the dots hits along with every so many of
     /// its hits (as many as the line's hits), at the same moment, not in a turn of its own
     void setSymmetryLinePerDot (bool perDot) { symmetryLinePerDot = perDot; }
@@ -828,6 +845,8 @@ public:
     /// The middle of its range, which it tilts about
     juce::Point<float> symmetryLinePivot() const noexcept
     {
+        if (isLineTravelActive())
+            return getLineTravelPath().at (lineTravelShown.load()); // wherever it's got to along its path
         const float side = symmetryLineOffset.load(), middle = 0.5f * (symmetryLineLow.load() + symmetryLineHigh.load());
         return symmetryLineAcross.load() ? juce::Point<float> (middle, side) : juce::Point<float> (side, middle);
     }
@@ -1913,6 +1932,19 @@ private:
             symmetryWaveCornerAt = std::min (symmetryWaveCornerAt, waveCorners - 1); // if it's had teeth taken away
             const float lowDb = symmetryLineLowDb.load(), highDb = symmetryLineHighDb.load();
             symmetryLineY = low + (high - low) * symmetryLineT; // how far along it it's got, 0 to 1, wherever its ends are now
+            // Line only, travelling: a new cycle, and the whole line's a step further along its path; the dot held
+            // for this cycle, placed before it moved, goes where it is now
+            if (lastSymmetryPosition >= 0 && ! lineAgain && burst.position < lastSymmetryPosition && isLineTravelActive())
+            {
+                float next = lineTravelT + (lineTravelRising ? 1.0f : -1.0f) * lineTravelStep.load();
+                if (next > 1.0f) { next = std::max (0.0f, 2.0f - next); lineTravelRising = false; }
+                if (next < 0.0f) { next = std::min (1.0f, -next); lineTravelRising = true; }
+                lineTravelT = next;
+                lineTravelShown = next;
+                const auto moved = burstAt (modeNow, burst.position, 0);
+                burst.pan = moved.pan;
+                burst.cutoff = moved.cutoff;
+            }
             const bool circle = symmetryLineCircle.load();
             const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle)
                              : rect ? symmetryRectPoint (symmetryRectRound)
@@ -2543,6 +2575,11 @@ private:
     std::atomic<int> symmetryRoundShown { 0 };
     std::atomic<bool> symmetryRounds { false };
     std::atomic<float> symmetryRoundsDb { defaultRoundsDb };
+    float lineTravelT = 0.0f;  // audio thread: how far along its path Line only's line is
+    bool lineTravelRising = true;
+    std::atomic<float> lineTravelShown { 0.0f }, lineTravelStep { defaultLineTravelStep };
+    std::atomic<float> lineTravelX1 { 0.3f }, lineTravelY1 { 0.5f }, lineTravelX2 { 0.7f }, lineTravelY2 { 0.5f };
+    std::atomic<bool> lineTravelOn { false };
     int lineHitsLeft = 0;      // audio thread: how many more times the line's dot hits before the cycle goes on
     std::atomic<int> symmetryLineHits { 1 };
     std::atomic<bool> symmetryLinePerDot { false };

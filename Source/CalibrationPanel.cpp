@@ -493,6 +493,27 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         refreshSpots();
         repaint();
     };
+    lineTravelButton.setTooltip ("The whole line moves along a path, keeping its length and tilt: a step further each cycle, back and forth. "
+                                 "Drag the path's two ends to put it anywhere.");
+    lineTravelButton.setClickingTogglesState (false);
+    lineTravelButton.onClick = [this]
+    {
+        CalibrationSettings::setLineTravel (processor.parameters.state, player, ! player.isLineTravelOn(), player.getLineTravelPath(), player.getLineTravelStep());
+        refreshSpots();
+        repaint();
+    };
+    lineTravelStepSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    lineTravelStepSlider.setRange (1.0, 100.0, 0.5);
+    lineTravelStepSlider.setValue (player.getLineTravelStep() * 100.0, juce::dontSendNotification);
+    lineTravelStepSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultLineTravelStep * 100.0);
+    lineTravelStepSlider.textFromValueFunction = [] (double v) { return juce::String (v, std::abs (v - std::round (v)) < 0.01 ? 0 : 1) + "% path"; };
+    lineTravelStepSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
+    lineTravelStepSlider.updateText();
+    lineTravelStepSlider.setTooltip ("How much of its path the line goes each cycle, however long the path is. Right is faster; 100% is end to end in a cycle. Double-click for 10%.");
+    lineTravelStepSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setLineTravel (processor.parameters.state, player, player.isLineTravelOn(), player.getLineTravelPath(), (float) lineTravelStepSlider.getValue() / 100.0f);
+    };
     symmetryLineHitsSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     symmetryLineHitsSlider.setRange (1.0, CalibrationPlayer::maxLineHits, 1.0);
     symmetryLineHitsSlider.setValue (player.getSymmetryLineHits(), juce::dontSendNotification);
@@ -1106,7 +1127,8 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
                                                                  &symmetryLineCircleButton, &symmetryLineWaveButton, &symmetryLineAcrossButton, &symmetryMirrorButton,
                                                                  &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider, &edgeNearestButton,
                                                                  &edgeParallelButton, &edgeParallelGapSlider, &symmetryRoundsButton, &symmetryRoundsDbSlider,
-                                                                 &symmetrySlowButton, &symmetrySlowReleaseSlider, &symmetryLineHitsSlider, &symmetryLinePerDotButton })
+                                                                 &symmetrySlowButton, &symmetrySlowReleaseSlider, &symmetryLineHitsSlider, &symmetryLinePerDotButton,
+                                                                 &lineTravelButton, &lineTravelStepSlider })
         symmetryColumnContent.addChildComponent (child);
     for (auto& button : symmetryGroupButtons)
         symmetryColumnContent.addChildComponent (button);
@@ -1440,6 +1462,8 @@ void CalibrationPanel::layoutSymmetrySliders()
         place (edgeParallelGapSlider, true);
         place (symmetryRoundsButton, false);
         place (symmetryRoundsDbSlider, true);
+        place (lineTravelButton, false);
+        place (lineTravelStepSlider, true);
 
         // Slow and its release, in every group: under whatever's lowest in the column
         int lowest = 0;
@@ -1541,6 +1565,15 @@ int CalibrationPanel::symmetryLineEndAt (juce::Point<float> onPanel) const
 {
     if (! player.isSymmetryLineOn() || player.getSymmetryGroups() == 4 || symmetryDotAt (onPanel, 9.0f) >= 0) // a dot on an end is its own to drag; the box's line follows the box
         return 0;
+    if (player.isLineTravelActive())
+    {
+        // Its path's ends (15, 16), before the line itself
+        const auto path = player.getLineTravelPath();
+        if (onPanel.getDistanceFrom (toPanel (path.start())) <= 11.0f)
+            return 15;
+        if (onPanel.getDistanceFrom (toPanel (path.end())) <= 11.0f)
+            return 16;
+    }
     if (player.isSymmetryLineCircle())
     {
         // Its centre (5) moves it, its edge (6) resizes it
@@ -1887,6 +1920,23 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
             g.fillEllipse (circle);
             g.setColour (Theme::accent.withAlpha (0.8f));
             g.drawEllipse (circle, 1.2f);
+        }
+    }
+
+    if (player.isLineTravelActive())
+    {
+        // The path the line travels along, dashed, a handle at each end
+        const auto path = player.getLineTravelPath();
+        const juce::Line<float> across (toPanel (path.start()), toPanel (path.end()));
+        const int hot = symmetryLineDrag != 0 ? symmetryLineDrag : symmetryLineEndAt (getMouseXYRelative().toFloat());
+        const float dashes[] = { 5.0f, 4.0f };
+        g.setColour (Theme::accent.withAlpha (0.6f));
+        g.drawDashedLine (across, dashes, 2, 1.4f);
+        for (int end = 0; end < 2; ++end)
+        {
+            const auto handle = juce::Rectangle<float> (12.0f, 12.0f).withCentre (end == 0 ? across.getStart() : across.getEnd());
+            g.setColour (Theme::accent.withAlpha (hot == 15 + end ? 1.0f : 0.7f));
+            g.drawRect (handle, hot == 15 + end ? 2.2f : 1.5f);
         }
     }
 
@@ -2255,6 +2305,10 @@ void CalibrationPanel::refreshSpots()
     symmetrySlowButton.setToggleState (player.isSymmetrySlow(), juce::dontSendNotification);
     symmetrySlowReleaseSlider.setVisible (symmetry && player.isSymmetrySlow());
     symmetrySlowReleaseSlider.setValue (player.getSymmetrySlowRelease(), juce::dontSendNotification);
+    lineTravelButton.setVisible (symmetry && player.getSymmetryGroups() == 6);
+    lineTravelButton.setToggleState (player.isLineTravelOn(), juce::dontSendNotification);
+    lineTravelStepSlider.setVisible (symmetry && player.getSymmetryGroups() == 6 && player.isLineTravelOn());
+    lineTravelStepSlider.setValue (player.getLineTravelStep() * 100.0, juce::dontSendNotification);
     symmetryLineHitsSlider.setVisible (symmetry && player.isSymmetryLineOn() && ! five);
     symmetryLinePerDotButton.setVisible (symmetry && player.isSymmetryLineOn() && ! five);
     symmetryLinePerDotButton.setToggleState (player.isSymmetryLinePerDot(), juce::dontSendNotification);
@@ -3046,6 +3100,16 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             const float db = grabbedRowDb - (float) event.getDistanceFromDragStartY() / 8.0f;
             CalibrationSettings::setSymmetryZigzagLevels (processor.parameters.state, player, symmetryLineDrag == 13 ? db : player.getSymmetryZigzagFirstDb(),
                                                           symmetryLineDrag == 14 ? db : player.getSymmetryZigzagSecondDb());
+            repaint();
+            return;
+        }
+        if (symmetryLineDrag == 15 || symmetryLineDrag == 16)
+        {
+            // An end of the path the line travels along, to the mouse
+            auto path = player.getLineTravelPath();
+            const float x = juce::jlimit (0.0f, 1.0f, at.x), y = juce::jlimit (0.0f, 1.0f, at.y);
+            if (symmetryLineDrag == 15) { path.x1 = x; path.y1 = y; } else { path.x2 = x; path.y2 = y; }
+            CalibrationSettings::setLineTravel (processor.parameters.state, player, player.isLineTravelOn(), path, player.getLineTravelStep());
             repaint();
             return;
         }
