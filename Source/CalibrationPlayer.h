@@ -61,7 +61,7 @@ public:
     static constexpr int maxSpots = 4;
     static constexpr int maxPanSteps = 5;
 
-    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5 };
+    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5, points = 6 }; // points: a sequence too, 3 points' own
 
     /// Range mode: a range you choose, split into a bottom, a middle and a top, each a sharp band (48 dB an
     /// octave at both edges), played top to bottom, round and round, so everything it plays is inside the range.
@@ -1280,7 +1280,7 @@ public:
     /// together are about as loud as one. Not in guided mode, which plays its arrangements in turn.
     void setConstant (bool shouldHold)   { constant = shouldHold; }
     bool isConstant() const              { return constant.load(); }
-    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence; }
+    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence && getMode() != Mode::points; }
     /// While holding, whether this position (as getCurrentPosition() would give it) is one of those playing
     bool isHeld (int position) const noexcept
     {
@@ -1773,7 +1773,7 @@ private:
                 burst = *pendingAfterLine; // still held, till the line's had its hits
             pendingAfterLine.reset();
         }
-        else if (modeNow == Mode::sequence)
+        else if (modeNow == Mode::sequence || modeNow == Mode::points)
         {
             // The bursts it's been given, in order, round and round
             const int length = sequenceLength.load();

@@ -89,7 +89,7 @@ namespace CalibrationSettings
     /// "On graph" unless you've picked the grid
     inline CalibrationPlayer::Mode getMode (const juce::ValueTree& state)
     {
-        return (CalibrationPlayer::Mode) juce::jlimit (0, 5, (int) state.getProperty (idMode, 0));
+        return (CalibrationPlayer::Mode) juce::jlimit (0, 6, (int) state.getProperty (idMode, 0));
     }
 
     inline int getSpotCount (const juce::ValueTree& state)

@@ -322,6 +322,9 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         updateButtons();
     };
     addChildComponent (guidedView);
+    addChildComponent (pointsView);
+    if (isPointsMode())
+        pointsView.apply();
     allButton.onClick = [this]
     {
         player.setSelection ({});
@@ -1023,6 +1026,11 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         slider.onValueChange = [this] { setSquareLevels ((float) squareLevelSliders[0].getValue(), (float) squareLevelSliders[1].getValue()); };
         addChildComponent (slider);
     }
+    pointsModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::points); };
+    pointsModeButton.setTooltip ("Three sounds at a time: a line's two ends and the point halfway along it, heard and not shown. "
+                                 "Next goes on to the next line, across, up and in depth.");
+    pointsModeButton.setClickingTogglesState (false);
+    addAndMakeVisible (pointsModeButton);
     lineModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::line); };
     lineModeButton.setTooltip ("Draw a line on the field: a point goes back and forth along it, and the bursts play wherever it's got to. "
                                "Across is from your left ear to your right, and up is higher.");
@@ -2245,6 +2253,8 @@ void CalibrationPanel::setMode (CalibrationPlayer::Mode mode)
         playButton.setToggleState (false, juce::dontSendNotification);
     }
     CalibrationSettings::setMode (processor.parameters.state, player, mode);
+    if (mode == CalibrationPlayer::Mode::points)
+        pointsView.apply(); // its line's sounds, from the first
     refreshSpots();
     resized();
     repaint();
@@ -2255,7 +2265,9 @@ void CalibrationPanel::setMode (CalibrationPlayer::Mode mode)
 void CalibrationPanel::refreshSpots()
 {
     const bool spots = isShowingSpots(), square = isSquareMode(), guided = isGuidedMode(), range = isRangeMode(), line = isLineMode(),
-               grid = ! spots && ! square && ! guided && ! range && ! line;
+               points = isPointsMode(), grid = ! spots && ! square && ! guided && ! range && ! line && ! points;
+    pointsModeButton.setToggleState (points, juce::dontSendNotification);
+    pointsView.setVisible (points);
     lineModeButton.setToggleState (line, juce::dontSendNotification);
     const bool stepped = player.isLineStepped();
     lineSweepSlider.setVisible (line && ! stepped);
@@ -2778,7 +2790,7 @@ int CalibrationPanel::positionAt (juce::Point<float> point) const
 
 void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 {
-    if (isShowingSpots() || isGuidedMode() || isRangeMode())
+    if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode())
         return;
 
     if (isLineMode())
@@ -3095,7 +3107,7 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 
 void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
 {
-    if (isShowingSpots() || isGuidedMode() || isRangeMode())
+    if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode())
         return;
 
     if (isLineMode())
@@ -3439,7 +3451,7 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
 
 bool CalibrationPanel::keyPressed (const juce::KeyPress& key)
 {
-    if (isShowingSpots() || isGuidedMode() || isRangeMode())
+    if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode())
         return false;
 
     if (isLineMode())
@@ -3689,7 +3701,7 @@ void CalibrationPanel::mouseDoubleClick (const juce::MouseEvent& event)
 
 void CalibrationPanel::mouseMove (const juce::MouseEvent& event)
 {
-    if (isGuidedMode())
+    if (isGuidedMode() || isPointsMode())
         return;
     if (isLineMode())
     {
@@ -3812,7 +3824,7 @@ void CalibrationPanel::paint (juce::Graphics& g)
         return;
     }
 
-    if (isGuidedMode())
+    if (isGuidedMode() || isPointsMode())
         return; // its view draws itself
 
     if (isRangeMode())
@@ -3961,7 +3973,7 @@ void CalibrationPanel::resized()
     {
         // The modes, a little narrower when it's tight, so the spacing and Pan still fit after them
         const std::pair<juce::TextButton*, int> modes[] { { &spotsModeButton, 70 }, { &gridModeButton, 46 }, { &squareModeButton, 48 }, { &symmetryModeButton, 72 },
-                                                          { &lineModeButton, 44 }, { &rangeModeButton, 54 }, { &guidedModeButton, 58 } };
+                                                          { &lineModeButton, 44 }, { &rangeModeButton, 54 }, { &guidedModeButton, 58 }, { &pointsModeButton, 62 } };
         int wanted = 0;
         for (auto [button, width] : modes)
             wanted += width + 3;
@@ -4029,6 +4041,7 @@ void CalibrationPanel::resized()
     // Spots mode: how many, the pan range, and which one's playing
     spotsArea = area;
     guidedView.setBounds (area.withTrimmedRight (10).withTrimmedBottom (2));
+    pointsView.setBounds (guidedView.getBounds());
     {
         auto spots = area.withTrimmedRight (10);
         auto countRow = spots.removeFromTop (30);
