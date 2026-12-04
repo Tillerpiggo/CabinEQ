@@ -582,12 +582,20 @@ public:
     static constexpr int maxLineHits = 16;
     void setSymmetryLineHits (int hits) { symmetryLineHits = juce::jlimit (1, maxLineHits, hits); }
     int getSymmetryLineHits() const noexcept { return symmetryLineHits.load(); }
+    int getSymmetryLineHitsNow() const noexcept { return symmetryGroups.load() == 8 ? 1 : symmetryLineHits.load(); } // Circle only: every hit is a cycle
     /// Line only, travelling: the whole line, keeping its length and tilt, with its middle going along a path, a share
     /// of the path further each cycle, back and forth between the path's ends
     static constexpr float defaultLineTravelStep = 0.1f;
     void setLineTravelOn (bool on) { lineTravelOn = on; }
     bool isLineTravelOn() const noexcept { return lineTravelOn.load(); }
-    bool isLineTravelActive() const noexcept { return lineTravelOn.load() && symmetryOn.load() && symmetryGroups.load() == 6 && symmetryLineOn.load(); }
+    bool isLineTravelActive() const noexcept
+    {
+        const int groups = symmetryGroups.load();
+        return symmetryOn.load() && symmetryLineOn.load() && ((groups == 6 && lineTravelOn.load()) || (groups == 8 && circleTravelOn.load()));
+    }
+    /// Circle only's own switch for it, on to start
+    void setCircleTravelOn (bool on) { circleTravelOn = on; }
+    bool isCircleTravelOn() const noexcept { return circleTravelOn.load(); }
     void setLineTravelPath (Line path)
     {
         lineTravelX1 = juce::jlimit (0.0f, 1.0f, path.x1);
@@ -596,7 +604,7 @@ public:
         lineTravelY2 = juce::jlimit (0.0f, 1.0f, path.y2);
     }
     Line getLineTravelPath() const noexcept { return { lineTravelX1.load(), lineTravelY1.load(), lineTravelX2.load(), lineTravelY2.load() }; }
-    void setLineTravelStep (float share) { lineTravelStep = juce::jlimit (0.01f, 1.0f, share); }
+    void setLineTravelStep (float share) { lineTravelStep = juce::jlimit (0.001f, 1.0f, share); }
     float getLineTravelStep() const noexcept { return lineTravelStep.load(); }
     float getLineTravelAlong() const noexcept { return lineTravelShown.load(); }
     /// Per dot: the line's dot hits on every turn, at a steady tempo, and one of the dots hits along with every so many of
@@ -692,7 +700,7 @@ public:
 
     /// Or two groups of four: a rectangle you put anywhere on the left, and its mirror image on the right, played in
     /// mirrored pairs (a dot, then its twin). Its centre stays on the left half; it can be as wide as the field.
-    void setSymmetryGroups (int groups) { symmetryGroups = juce::jlimit (1, 7, groups); } // 3: radial, 4: a box, 5: just the line's rectangle, 6: just the line, 7: the rectangle's corners and its centre
+    void setSymmetryGroups (int groups) { symmetryGroups = juce::jlimit (1, 8, groups); } // 3: radial, 4: a box, 5: just the line's rectangle, 6: just the line, 7: the rectangle's corners and its centre, 8: just the circle
 
     /// The box: four corners anywhere, as wide and tall as you like, with a level line through its middle, inside it by its padding
     static constexpr float defaultBoxPadding = 0.2f, maxBoxPadding = 0.45f;
@@ -754,6 +762,8 @@ public:
     {
         if (symmetryGroups.load() == 6)
             return 2; // just the line: its two ends
+        if (symmetryGroups.load() == 8)
+            return 1; // just the circle: one silent place, so there's a cycle for its dot to go round in
         if (symmetryGroups.load() == 7)
             return 7; // 5 dots: the top corners, the centre's louder dot, itself, its quieter dot, the bottom corners
         if (symmetryGroups.load() == 1)
@@ -777,7 +787,7 @@ public:
             if (symmetryLineOn.load() && hasSymmetryLineRect())
                 return { rectX.load(), rectY.load() }; // the rectangle's
             if (symmetryLineOn.load() && symmetryLineCircle.load())
-                return { circleX.load(), circleY.load() };
+                return getSymmetryCircleCentre();
             return symmetryGroups.load() == 1 ? juce::Point<float> (getSymmetrySquare().x, getSymmetrySquare().y) : juce::Point<float> (0.5f, 0.5f); // one group's, wherever it is
         }
         const juce::Point<float> left (pairX.load(), pairY.load());
@@ -1017,12 +1027,18 @@ public:
         circleY = juce::jlimit (0.0f, 1.0f, y);
         circleRadius = juce::jlimit (0.02f, 0.5f, radius);
     }
-    juce::Point<float> getSymmetryCircleCentre() const noexcept { return { circleX.load(), circleY.load() }; }
+    juce::Point<float> getSymmetryCircleCentre() const noexcept
+    {
+        if (isLineTravelActive() && symmetryGroups.load() == 8)
+            return getLineTravelPath().at (lineTravelShown.load()); // Circle only, travelling: wherever it's got to along its path
+        return { circleX.load(), circleY.load() };
+    }
     float getSymmetryCircleRadius() const noexcept { return circleRadius.load(); }
     juce::Point<float> symmetryCirclePoint (float angle) const noexcept
     {
         const auto at = symmetryCircle3D (angle);
-        return { juce::jlimit (0.0f, 1.0f, circleX.load() + at.x), juce::jlimit (0.0f, 1.0f, circleY.load() + at.y) };
+        const auto centre = getSymmetryCircleCentre();
+        return { juce::jlimit (0.0f, 1.0f, centre.x + at.x), juce::jlimit (0.0f, 1.0f, centre.y + at.y) };
     }
     /// How near you a place round it is, in field widths, as it's tilted: toward you is louder
     float symmetryCircleDepth (float angle) const noexcept { return symmetryCircle3D (angle).z; }
@@ -1088,6 +1104,8 @@ public:
             return getSymmetryRect().dot (position); // just the rectangle: its corners are the shape
         if (symmetryGroups.load() == 6)
             return symmetryLinePoint (position == 0 ? symmetryLineLow.load() : symmetryLineHigh.load()); // just the line: its ends
+        if (symmetryGroups.load() == 8)
+            return getSymmetryCircleCentre();
         if (symmetryGroups.load() == 7) // 5 dots: top left, top right, the centre's three (louder, itself, quieter), bottom left, bottom right
             return position < 2 ? getSymmetryRect().dot (position) : position < 5 ? juce::Point<float> (rectX.load(), rectY.load()) : getSymmetryRect().dot (position - 3);
         if (symmetryGroups.load() != 2)
@@ -1707,7 +1725,19 @@ private:
         // The line's dot hitting again first, if it hits more than once a cycle
         // Per dot: the line hits on every turn, at a steady tempo, and a dot hits along with every so many of its hits
         const bool lineLive = modeNow == Mode::square && symmetryOn.load() && symmetryLineOn.load() && symmetryGroups.load() != 7;
-        const bool together = lineLive && symmetryLinePerDot.load();
+        const bool together = lineLive && (symmetryLinePerDot.load() || symmetryGroups.load() == 8); // Circle only: just its dot, every turn
+
+        // Line only (or Circle only) travelling: a little further along its path with every hit, so it glides
+        if (isLineTravelActive())
+        {
+            const int hits = getSymmetryLineHitsNow();
+            const int turns = symmetryGroups.load() == 8 ? 1 : together ? 2 * hits : 2 + hits; // in a cycle
+            float next = lineTravelT + (lineTravelRising ? 1.0f : -1.0f) * lineTravelStep.load() / (float) std::max (1, turns);
+            if (next > 1.0f) { next = std::max (0.0f, 2.0f - next); lineTravelRising = false; }
+            if (next < 0.0f) { next = std::min (1.0f, -next); lineTravelRising = true; }
+            lineTravelT = next;
+            lineTravelShown = next;
+        }
         const bool lineAgain = lineLive && lineHitsLeft > 0 && (pendingAfterLine.has_value() || together);
 
         // A cycle's first burst, held back while the line's dot played: now it plays
@@ -1932,19 +1962,6 @@ private:
             symmetryWaveCornerAt = std::min (symmetryWaveCornerAt, waveCorners - 1); // if it's had teeth taken away
             const float lowDb = symmetryLineLowDb.load(), highDb = symmetryLineHighDb.load();
             symmetryLineY = low + (high - low) * symmetryLineT; // how far along it it's got, 0 to 1, wherever its ends are now
-            // Line only, travelling: a new cycle, and the whole line's a step further along its path; the dot held
-            // for this cycle, placed before it moved, goes where it is now
-            if (lastSymmetryPosition >= 0 && ! lineAgain && burst.position < lastSymmetryPosition && isLineTravelActive())
-            {
-                float next = lineTravelT + (lineTravelRising ? 1.0f : -1.0f) * lineTravelStep.load();
-                if (next > 1.0f) { next = std::max (0.0f, 2.0f - next); lineTravelRising = false; }
-                if (next < 0.0f) { next = std::min (1.0f, -next); lineTravelRising = true; }
-                lineTravelT = next;
-                lineTravelShown = next;
-                const auto moved = burstAt (modeNow, burst.position, 0);
-                burst.pan = moved.pan;
-                burst.cutoff = moved.cutoff;
-            }
             const bool circle = symmetryLineCircle.load();
             const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle)
                              : rect ? symmetryRectPoint (symmetryRectRound)
@@ -1983,7 +2000,7 @@ private:
             int togetherDot = -2;
             if (linePlays)
             {
-                lineHitsLeft = lineAgain ? lineHitsLeft - 1 : symmetryLineHits.load() - 1; // how many more before the held one plays
+                lineHitsLeft = lineAgain ? lineHitsLeft - 1 : getSymmetryLineHitsNow() - 1; // how many more before the held one plays
                 if (together)
                 {
                     // The dot at the same moment as this hit of the line's, not in a turn of its own
@@ -2037,7 +2054,7 @@ private:
                 // Round the circle, clockwise; or along the line, turning back at either end
                 // Step is the share of the line it crosses in a cycle (once round the dots), however long the line is and
                 // however many times it hits in that cycle: each hit goes its share of that
-                int hitsACycle = symmetryLineHits.load();
+                int hitsACycle = getSymmetryLineHitsNow();
                 if (together)
                 {
                     int dots = 0;
@@ -2194,8 +2211,8 @@ private:
             {
                 const auto point = symmetryDot (position);
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, 0.0f); // just that one place
-                if (isSymmetryDotOffField (position))
-                    burst.levelDb = -200.0f; // silent
+                if (isSymmetryDotOffField (position) || (symmetryGroups.load() == 8 && symmetryCentre.load() == 0))
+                    burst.levelDb = -200.0f; // silent: off the field, or Circle only's place holder
             }
             else
             {
@@ -2579,7 +2596,7 @@ private:
     bool lineTravelRising = true;
     std::atomic<float> lineTravelShown { 0.0f }, lineTravelStep { defaultLineTravelStep };
     std::atomic<float> lineTravelX1 { 0.3f }, lineTravelY1 { 0.5f }, lineTravelX2 { 0.7f }, lineTravelY2 { 0.5f };
-    std::atomic<bool> lineTravelOn { false };
+    std::atomic<bool> lineTravelOn { false }, circleTravelOn { true };
     int lineHitsLeft = 0;      // audio thread: how many more times the line's dot hits before the cycle goes on
     std::atomic<int> symmetryLineHits { 1 };
     std::atomic<bool> symmetryLinePerDot { false };

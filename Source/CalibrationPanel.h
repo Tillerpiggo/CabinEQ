@@ -176,6 +176,7 @@ private:
     bool symmetryMoving = false;       // one group's rectangle, dragged by its inside to move it
     std::array<juce::TextButton, 4> symmetryGroupButtons; // one group, two mirrored across the middle, radial, or a box with a line
     juce::TextButton symmetrySquareButton { "Square" };   // or just a rectangle, its corners and a dot round its edge (group 5)
+    juce::TextButton symmetryCircleOnlyButton { "Circle only" }; // or just a circle, a dot going round it (group 8)
     juce::TextButton symmetryFiveButton { "5 dots" };       // or a rectangle anywhere with a dot at its centre (group 7)
     juce::TextButton symmetryLineOnlyButton { "Line only" }; // or just a line, its ends and a dot along it (group 6)
     juce::Slider boxPaddingSlider;     // how far inside the box its line stops

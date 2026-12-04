@@ -481,6 +481,23 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryFiveButton);
+    symmetryCircleOnlyButton.setTooltip ("Just a circle: a dot a step further round it each hit, and nothing else. Travel moves the whole circle along a path. "
+                                         "Drag its edge to resize it; with Travel off, its middle to move it.");
+    symmetryCircleOnlyButton.setClickingTogglesState (false);
+    symmetryCircleOnlyButton.onClick = [this]
+    {
+        auto& state = processor.parameters.state;
+        CalibrationSettings::setSymmetryGroups (state, player, 8);
+        CalibrationSettings::setSymmetryCentre (state, player, 0);
+        CalibrationSettings::setSymmetryLineZigzag (state, player, false);
+        CalibrationSettings::setSymmetryLineWave (state, player, false);
+        CalibrationSettings::setSymmetryLineRect (state, player, false);
+        CalibrationSettings::setSymmetryLineCircle (state, player, true);
+        CalibrationSettings::setSymmetryLineMirror (state, player, false);
+        setSymmetryLine (true, player.getSymmetryLineLow(), player.getSymmetryLineHigh(), player.getSymmetryLineStep());
+        refreshSpots();
+        repaint();
+    };
     symmetryLinePerDotButton.setTooltip ("The line's dot hits on every turn, at a steady tempo, and one of the dots hits along with every so many of its hits "
                                          "(as many as 'line hits'), at the same moment. Turning it on with 1 line hit sets 8.");
     symmetryLinePerDotButton.setClickingTogglesState (false);
@@ -498,15 +515,19 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     lineTravelButton.setClickingTogglesState (false);
     lineTravelButton.onClick = [this]
     {
-        CalibrationSettings::setLineTravel (processor.parameters.state, player, ! player.isLineTravelOn(), player.getLineTravelPath(), player.getLineTravelStep());
+        if (player.getSymmetryGroups() == 8)
+            CalibrationSettings::setCircleTravelOn (processor.parameters.state, player, ! player.isCircleTravelOn()); // Circle only has its own
+        else
+            CalibrationSettings::setLineTravel (processor.parameters.state, player, ! player.isLineTravelOn(), player.getLineTravelPath(), player.getLineTravelStep());
         refreshSpots();
         repaint();
     };
     lineTravelStepSlider.setSliderStyle (juce::Slider::LinearHorizontal);
-    lineTravelStepSlider.setRange (1.0, 100.0, 0.5);
+    lineTravelStepSlider.setRange (0.1, 100.0, 0.1);
+    lineTravelStepSlider.setSkewFactorFromMidPoint (5.0); // most of it for the slow end
     lineTravelStepSlider.setValue (player.getLineTravelStep() * 100.0, juce::dontSendNotification);
     lineTravelStepSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultLineTravelStep * 100.0);
-    lineTravelStepSlider.textFromValueFunction = [] (double v) { return juce::String (v, std::abs (v - std::round (v)) < 0.01 ? 0 : 1) + "% path"; };
+    lineTravelStepSlider.textFromValueFunction = [] (double v) { return juce::String (v, v >= 10.0 ? 0 : 1) + "% path"; };
     lineTravelStepSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
     lineTravelStepSlider.updateText();
     lineTravelStepSlider.setTooltip ("How much of its path the line goes each cycle, however long the path is. Right is faster; 100% is end to end in a cycle. Double-click for 10%.");
@@ -1128,7 +1149,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
                                                                  &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider, &edgeNearestButton,
                                                                  &edgeParallelButton, &edgeParallelGapSlider, &symmetryRoundsButton, &symmetryRoundsDbSlider,
                                                                  &symmetrySlowButton, &symmetrySlowReleaseSlider, &symmetryLineHitsSlider, &symmetryLinePerDotButton,
-                                                                 &lineTravelButton, &lineTravelStepSlider })
+                                                                 &lineTravelButton, &lineTravelStepSlider, &symmetryCircleOnlyButton })
         symmetryColumnContent.addChildComponent (child);
     for (auto& button : symmetryGroupButtons)
         symmetryColumnContent.addChildComponent (button);
@@ -1625,6 +1646,7 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
 {
     paintField (g, player.getSymmetryGroups() == 2 ? "Drag inside a group to move it, or a corner to resize it: the other follows, mirrored. Arrows move it."
                    : player.getSymmetryGroups() == 5 || player.getSymmetryGroups() == 7 ? "" // the rectangle says how, itself
+                   : player.getSymmetryGroups() == 8 ? "Drag the circle's edge to resize it, the dashed path's ends to say where it travels." 
                    : player.getSymmetryGroups() == 6 ? "Drag an end to move it, the line to move it all, with Shift to tilt it; Alt-drag an end up or down for its level." 
                    : player.getSymmetryGroups() == 1 ? "Drag inside the rectangle to move it, a corner (or outside it) to resize it. Arrows widen it or make it taller."
                                                    : "Drag any dot: the others follow, mirrored about the middle. Arrows widen it or make it taller.");
@@ -1892,8 +1914,8 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         // With just the centres playing, the shape's dots are there to shape it, faint
         const bool isCurrent = ! centreOnly && isSounding (dot), isHot = dot == symmetryHover || (symmetryDragging && ! pair);
         const bool resting = ! player.symmetryPositionPlays (dot); // Nearest: too far from the line to play now
-        if (player.isSymmetryDotOffField (dot))
-            continue; // off the field: silent, and not drawn
+        if (player.isSymmetryDotOffField (dot) || player.getSymmetryGroups() == 8)
+            continue; // off the field (or Circle only's place holder): silent, and not drawn
         const float radius = isHot ? 7.5f : 6.5f;
         auto circle = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (toPanel (player.symmetryShapeDot (dot)));
         if (isCurrent)
@@ -2305,12 +2327,21 @@ void CalibrationPanel::refreshSpots()
     symmetrySlowButton.setToggleState (player.isSymmetrySlow(), juce::dontSendNotification);
     symmetrySlowReleaseSlider.setVisible (symmetry && player.isSymmetrySlow());
     symmetrySlowReleaseSlider.setValue (player.getSymmetrySlowRelease(), juce::dontSendNotification);
-    lineTravelButton.setVisible (symmetry && player.getSymmetryGroups() == 6);
-    lineTravelButton.setToggleState (player.isLineTravelOn(), juce::dontSendNotification);
-    lineTravelStepSlider.setVisible (symmetry && player.getSymmetryGroups() == 6 && player.isLineTravelOn());
+    const bool circleOnly = symmetry && player.getSymmetryGroups() == 8;
+    symmetryCircleOnlyButton.setVisible (symmetry);
+    symmetryCircleOnlyButton.setToggleState (circleOnly, juce::dontSendNotification);
+    const bool travels = circleOnly ? player.isCircleTravelOn() : player.isLineTravelOn();
+    lineTravelButton.setVisible (symmetry && (player.getSymmetryGroups() == 6 || circleOnly));
+    lineTravelButton.setToggleState (travels, juce::dontSendNotification);
+    lineTravelStepSlider.setVisible (symmetry && (player.getSymmetryGroups() == 6 || circleOnly) && travels);
+    if (circleOnly)
+    {
+        symmetryCentreButton.setVisible (false); // nothing but its dot
+        symmetryShapeDbSlider.setVisible (false);
+    }
     lineTravelStepSlider.setValue (player.getLineTravelStep() * 100.0, juce::dontSendNotification);
-    symmetryLineHitsSlider.setVisible (symmetry && player.isSymmetryLineOn() && ! five);
-    symmetryLinePerDotButton.setVisible (symmetry && player.isSymmetryLineOn() && ! five);
+    symmetryLineHitsSlider.setVisible (symmetry && player.isSymmetryLineOn() && ! five && ! circleOnly);
+    symmetryLinePerDotButton.setVisible (symmetry && player.isSymmetryLineOn() && ! five && ! circleOnly);
     symmetryLinePerDotButton.setToggleState (player.isSymmetryLinePerDot(), juce::dontSendNotification);
     symmetryLineHitsSlider.setValue (player.getSymmetryLineHits(), juce::dontSendNotification);
     fiveSpreadSlider.setVisible (five);
@@ -4008,8 +4039,9 @@ void CalibrationPanel::resized()
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
         squareSizeButtons[i].setBounds (rowsStrip.getX(), gridArea.getY() - 4 + (int) i * 30, rowsStrip.getWidth() - 2, 26);
     for (size_t i = 0; i < symmetryGroupButtons.size(); ++i)
-        symmetryGroupButtons[i].setBounds (squareSizeButtons[0].getBounds().translated (0, 27 * ((int) i + 3))); // under Square, Line only and 5 dots
-    symmetryFiveButton.setBounds (squareSizeButtons[0].getBounds().translated (0, 54));
+        symmetryGroupButtons[i].setBounds (squareSizeButtons[0].getBounds().translated (0, 27 * ((int) i + 4))); // under Square, Line only, Circle only and 5 dots
+    symmetryCircleOnlyButton.setBounds (squareSizeButtons[0].getBounds().translated (0, 54));
+    symmetryFiveButton.setBounds (squareSizeButtons[0].getBounds().translated (0, 81));
     symmetrySquareButton.setBounds (squareSizeButtons[0].getBounds());
     symmetryLineOnlyButton.setBounds (squareSizeButtons[0].getBounds().translated (0, 27));
     columnsSlider.setBounds (juce::Rectangle<int> (gridArea.getX() - 6, columnsStrip.getY(), gridArea.getWidth() + 12, 28));
@@ -4027,7 +4059,7 @@ void CalibrationPanel::resized()
         symmetryColumnArea = juce::Rectangle<int>::leftTopRightBottom (std::max (0, rowsStrip.getX() - 8), gridArea.getY() - 4,
                                                                       rowsStrip.getRight() + 16, columnsStrip.getBottom());
         const auto origin = symmetryColumnArea.getPosition();
-        for (auto* child : std::initializer_list<juce::Component*> { &symmetrySquareButton, &symmetryLineOnlyButton, &symmetryFiveButton, &symmetryCentreButton, &symmetryLineButton,
+        for (auto* child : std::initializer_list<juce::Component*> { &symmetrySquareButton, &symmetryLineOnlyButton, &symmetryCircleOnlyButton, &symmetryFiveButton, &symmetryCentreButton, &symmetryLineButton,
                                                                      &symmetryLineCircleButton, &symmetryLineAcrossButton, &symmetryMirrorButton })
             child->setBounds (child->getBounds() - origin);
         for (auto& button : symmetryGroupButtons)
