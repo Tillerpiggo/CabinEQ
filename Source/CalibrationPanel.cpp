@@ -324,7 +324,10 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     addChildComponent (guidedView);
     addChildComponent (pointsView);
     addChildComponent (triangleView);
-    if (isTriangleMode())
+    addChildComponent (angleView);
+    if (isAngleMode())
+        angleView.apply();
+    else if (isTriangleMode())
         triangleView.apply();
     else if (isPointsMode())
         pointsView.apply();
@@ -1049,6 +1052,11 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
                                  "Next goes on to the next line, across, up and in depth.");
     pointsModeButton.setClickingTogglesState (false);
     addAndMakeVisible (pointsModeButton);
+    angleModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::angle); };
+    angleModeButton.setTooltip ("A right angle on the field: two legs square to each other, as many points along each as you ask for, played from one end round the corner "
+                                "to the other and back. Drag the corner to move it, a leg's end to turn it and set that leg's length.");
+    angleModeButton.setClickingTogglesState (false);
+    addAndMakeVisible (angleModeButton);
     triangleModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::triangle); };
     triangleModeButton.setTooltip ("A triangle on the field, played as six points clockwise: its corners and the middles of its edges. "
                                    "Drag inside it to move it, a corner to resize and turn it.");
@@ -2280,6 +2288,8 @@ void CalibrationPanel::setMode (CalibrationPlayer::Mode mode)
         pointsView.apply(); // its line's sounds, from the first
     if (mode == CalibrationPlayer::Mode::triangle)
         triangleView.apply();
+    if (mode == CalibrationPlayer::Mode::angle)
+        angleView.apply();
     refreshSpots();
     resized();
     repaint();
@@ -2291,8 +2301,10 @@ void CalibrationPanel::refreshSpots()
 {
     const bool spots = isShowingSpots(), square = isSquareMode(), guided = isGuidedMode(), range = isRangeMode(), line = isLineMode(),
                points = isPointsMode(), grid = ! spots && ! square && ! guided && ! range && ! line && ! points;
-    pointsModeButton.setToggleState (points && ! isTriangleMode(), juce::dontSendNotification);
-    pointsView.setVisible (points && ! isTriangleMode());
+    pointsModeButton.setToggleState (points && ! isTriangleMode() && ! isAngleMode(), juce::dontSendNotification);
+    pointsView.setVisible (points && ! isTriangleMode() && ! isAngleMode());
+    angleModeButton.setToggleState (isAngleMode(), juce::dontSendNotification);
+    angleView.setVisible (isAngleMode());
     triangleModeButton.setToggleState (isTriangleMode(), juce::dontSendNotification);
     triangleView.setVisible (isTriangleMode());
     lineModeButton.setToggleState (line, juce::dontSendNotification);
@@ -4019,7 +4031,7 @@ void CalibrationPanel::resized()
     {
         // The modes, a little narrower when it's tight, so the spacing and Pan still fit after them
         const std::pair<juce::TextButton*, int> modes[] { { &spotsModeButton, 70 }, { &gridModeButton, 46 }, { &squareModeButton, 48 }, { &symmetryModeButton, 72 },
-                                                          { &lineModeButton, 44 }, { &rangeModeButton, 54 }, { &guidedModeButton, 58 }, { &pointsModeButton, 62 }, { &triangleModeButton, 62 } };
+                                                          { &lineModeButton, 44 }, { &rangeModeButton, 54 }, { &guidedModeButton, 58 }, { &pointsModeButton, 62 }, { &triangleModeButton, 62 }, { &angleModeButton, 48 } };
         int wanted = 0;
         for (auto [button, width] : modes)
             wanted += width + 3;
@@ -4089,6 +4101,7 @@ void CalibrationPanel::resized()
     guidedView.setBounds (area.withTrimmedRight (10).withTrimmedBottom (2));
     pointsView.setBounds (guidedView.getBounds());
     triangleView.setBounds (guidedView.getBounds());
+    angleView.setBounds (guidedView.getBounds());
     {
         auto spots = area.withTrimmedRight (10);
         auto countRow = spots.removeFromTop (30);

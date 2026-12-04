@@ -61,7 +61,7 @@ public:
     static constexpr int maxSpots = 4;
     static constexpr int maxPanSteps = 5;
 
-    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5, points = 6, triangle = 7 }; // points: a sequence too, 3 points' own
+    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5, points = 6, triangle = 7, angle = 8 }; // points: a sequence too, 3 points' own
 
     /// Range mode: a range you choose, split into a bottom, a middle and a top, each a sharp band (48 dB an
     /// octave at both edges), played top to bottom, round and round, so everything it plays is inside the range.
@@ -127,7 +127,7 @@ public:
 
     /// Streams (3 points and Triangle): each point has a noise and a filter of its own that never stop, so the filter's
     /// always settled, and the sequence only opens a smooth window on each in turn. Off, each hit is a new burst.
-    static constexpr int maxStreams = 24;
+    static constexpr int maxStreams = 64;
     static constexpr float minStreamOverlap = 1.0f, maxStreamOverlap = 4.0f, defaultStreamOverlap = 2.0f;
     void setStreamsOn (bool on) { streamsOn = on; }
     bool isStreamsOn() const noexcept { return streamsOn.load(); }
@@ -142,7 +142,7 @@ public:
     bool isStreamFrozen() const noexcept { return streamFrozen.load(); }
     bool streamsPlay (Mode modeNow) const noexcept
     {
-        return (modeNow == Mode::points || modeNow == Mode::triangle) && streamsOn.load() && sequenceLength.load() > 0 && sequenceLength.load() <= maxStreams;
+        return (modeNow == Mode::points || modeNow == Mode::triangle || modeNow == Mode::angle) && streamsOn.load() && sequenceLength.load() > 0 && sequenceLength.load() <= maxStreams;
     }
 
     /// How many bursts of the sequence set last have started
@@ -1319,7 +1319,7 @@ public:
     /// together are about as loud as one. Not in guided mode, which plays its arrangements in turn.
     void setConstant (bool shouldHold)   { constant = shouldHold; }
     bool isConstant() const              { return constant.load(); }
-    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence && getMode() != Mode::points && getMode() != Mode::triangle; }
+    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence && getMode() != Mode::points && getMode() != Mode::triangle && getMode() != Mode::angle; }
     /// While holding, whether this position (as getCurrentPosition() would give it) is one of those playing
     bool isHeld (int position) const noexcept
     {
@@ -1679,13 +1679,13 @@ public:
                 if (fluttering)
                 {
                     // Swelling and fading at its own rate, none a simple multiple of another
-                    static constexpr float rates[maxStreams] { 3.1f, 4.3f, 5.9f, 7.3f, 9.1f, 11.3f, 13.7f, 16.1f, 3.7f, 5.1f, 6.7f, 8.3f, 10.1f, 12.5f, 14.9f, 17.3f,
-                                                               3.4f, 4.7f, 6.3f, 7.9f, 9.7f, 11.9f, 14.3f, 16.7f };
-                    stream.flutterPhase += rates[k] / (float) sampleRate;
+                    // from 3.1 to 17.3 a second, spread by the golden ratio so no two are alike or simply related
+                    const float spread = (float) k * 0.6180339f, rate = 3.1f + 14.2f * (spread - std::floor (spread));
+                    stream.flutterPhase += rate / (float) sampleRate;
                     if (stream.flutterPhase >= 1.0f)
                         stream.flutterPhase -= 1.0f;
                     // Up in the attack's time (half its swell at most), down over the rest
-                    const float rise = std::min (0.5f, (float) attackSamples * rates[k] / (float) sampleRate);
+                    const float rise = std::min (0.5f, (float) attackSamples * rate / (float) sampleRate);
                     const float along = stream.flutterPhase < rise ? 0.5f * stream.flutterPhase / rise : 0.5f + 0.5f * (stream.flutterPhase - rise) / (1.0f - rise);
                     window = stream.twin ? 0.0f : 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * along);
                 }
@@ -1939,7 +1939,7 @@ private:
                 burst = *pendingAfterLine; // still held, till the line's had its hits
             pendingAfterLine.reset();
         }
-        else if (modeNow == Mode::sequence || modeNow == Mode::points || modeNow == Mode::triangle)
+        else if (modeNow == Mode::sequence || modeNow == Mode::points || modeNow == Mode::triangle || modeNow == Mode::angle)
         {
             // The bursts it's been given, in order, round and round
             const int length = sequenceLength.load();

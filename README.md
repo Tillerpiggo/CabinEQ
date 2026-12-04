@@ -282,6 +282,12 @@ loads the VST3 to EQ everything the Mac plays.
   on again: with some off, only the lines that are on play, one after another, each an end, its middle and its other
   end (a corner two lines share plays once between them), and they're drawn brighter, the rest faint. Turning the last
   one off turns them all on. It's `TriangleView.h`.
+- **Calibration, Angle mode** (after Triangle): a right angle on the field, two straight legs square to each other, each
+  with 2 to 16 evenly spaced points (**a leg**, 6 to start; its end and the corner among them, the corner shared). It
+  plays from the first leg's end in to the corner, out along the second to its end, and back again. Drag the corner (or
+  a leg) to move it; drag a leg's end to turn it and set that leg's length, the end following the mouse and the other
+  leg staying square to it. It's a right angle as it's drawn, whatever shape the field is. The point that's playing
+  lights up, and it's all kept. It has the same Streams controls as Triangle. It's `RightAngleView.h`.
 - **Calibration, how 3 points and Triangle sound** (a row of controls in both): **Streams** (on to start) gives each
   point a noise and a filter of its own that never stop, so the filter's always settled, and the sequence only opens
   a smooth window on each in turn: up in the Attack's time (half the window at most) and smoothly down over the rest of it. Inside its band a point measures the same at 4 a second as at
