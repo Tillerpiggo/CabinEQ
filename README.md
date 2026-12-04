@@ -256,6 +256,13 @@ loads the VST3 to EQ everything the Mac plays.
   not a measurement). The stage is from 10% to 90% across and up, and 12 dB deep (nearer is louder). After the last
   line it's the first again, another round, since putting one right can bend the ones before it; a round that needs
   nothing put right is the proof. It's `ThreePointView.h`.
+  **Triangles** (in 3 points mode, on to start) plays six triangles instead of the lines, each as six points: a
+  corner, the middle of the side after it, the next corner, and so on, round and round. A triangle passes when every
+  side's middle is heard on its side, halfway between its two corners (the three middles then make a half-size,
+  upside-down copy of it); put right one side at a time till all three pass together. They're large, most mix depths
+  (a side from near to far has its middle at mid depth), and the header says how much distortion is expected to be
+  left once each passes: 81, 64, 52, 42, 34 and 28%. Show gives their corners and middles; Mirror and the rounds
+  work as for the lines.
 - **Calibration, Triangle mode** (after 3 points): a triangle on the field (across is pan, up is height), played as
   six points clockwise, round and round: a corner, the middle of the edge after it, the next corner, and so on. Its
   sides are equal on the field. Drag inside it to move it; drag a corner to resize and turn it, the corner following
