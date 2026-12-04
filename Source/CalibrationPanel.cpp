@@ -972,6 +972,18 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     panStepsLabel.setColour (juce::Label::textColourId, Theme::textDim);
     addChildComponent (panStepsLabel);
 
+    // Symmetry's column up the left scrolls, its buttons and sliders inside it
+    symmetryColumn.setViewedComponent (&symmetryColumnContent, false);
+    symmetryColumn.setScrollBarsShown (true, false);
+    symmetryColumn.setScrollBarThickness (6);
+    for (auto* child : std::initializer_list<juce::Component*> { &symmetrySquareButton, &symmetryLineOnlyButton, &symmetryCentreButton, &symmetryLineButton,
+                                                                 &symmetryLineCircleButton, &symmetryLineWaveButton, &symmetryLineAcrossButton, &symmetryMirrorButton,
+                                                                 &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider })
+        symmetryColumnContent.addChildComponent (child);
+    for (auto& button : symmetryGroupButtons)
+        symmetryColumnContent.addChildComponent (button);
+    addChildComponent (symmetryColumn);
+
     CalibrationSettings::apply (processor.parameters.state, player);
 
     setWantsKeyboardFocus (true);
@@ -1261,6 +1273,9 @@ void CalibrationPanel::layoutSymmetrySliders()
     // The shape's level and the line's: the box's under + Centre, where the line's buttons would be, their values
     // underneath; otherwise in that row too, everything in it as short as it'll go
     const bool box = player.getSymmetryGroups() == 4;
+    for (auto* slider : { &symmetryShapeDbSlider, &symmetryLineDbSlider }) // the box's go in the column, otherwise under the field
+        if (auto* parent = box ? &symmetryColumnContent : (juce::Component*) this; slider->getParentComponent() != parent)
+            parent->addChildComponent (slider);
     if (box)
     {
         // 3D, then the front's (or the corners') level, the back's, and the line's
@@ -1317,6 +1332,20 @@ void CalibrationPanel::layoutSymmetrySliders()
         symmetryRowCrowded = crowded;
         symmetryLineStepSlider.updateText();
     }
+    fitSymmetryColumn();
+}
+
+void CalibrationPanel::fitSymmetryColumn()
+{
+    // As tall as what's showing in it reaches, scrolling if that's more than there's room for
+    int bottom = 0;
+    for (auto* child : symmetryColumnContent.getChildren())
+        if (child->isVisible())
+            bottom = std::max (bottom, child->getBottom());
+    symmetryColumn.setBounds (symmetryColumnArea);
+    const bool scrolls = bottom + 4 > symmetryColumnArea.getHeight();
+    symmetryColumnContent.setSize (symmetryColumnArea.getWidth() - (scrolls ? symmetryColumn.getScrollBarThickness() : 0),
+                                   std::max (symmetryColumnArea.getHeight(), bottom + 4));
 }
 
 void CalibrationPanel::fitBoxLine()
@@ -2005,6 +2034,7 @@ void CalibrationPanel::refreshSpots()
         symmetryGroupButtons[i].setToggleState (player.getSymmetryGroups() == (int) i + 1, juce::dontSendNotification);
     }
     symmetrySquareButton.setVisible (symmetry);
+    symmetryColumn.setVisible (symmetry);
     symmetrySquareButton.setToggleState (player.getSymmetryGroups() == 5, juce::dontSendNotification);
     symmetryLineOnlyButton.setVisible (symmetry);
     const bool zigzag = symmetry && player.isSymmetryLineOn() && player.hasSymmetryLineZigzag() && player.getSymmetryGroups() < 4;
@@ -3728,6 +3758,17 @@ void CalibrationPanel::resized()
     symmetryLineCircleButton.setBounds (symmetryLineButton.getBounds().translated (0, 30));
     symmetryLineAcrossButton.setBounds (symmetryLineButton.getBounds().translated (0, 60));
     symmetryMirrorButton.setBounds (symmetryLineButton.getBounds().translated (0, 90));
+    {
+        // They're in the scrolling column: from the panel's coordinates to its
+        symmetryColumnArea = juce::Rectangle<int>::leftTopRightBottom (std::max (0, rowsStrip.getX() - 8), gridArea.getY() - 4,
+                                                                      rowsStrip.getRight() + 16, columnsStrip.getBottom());
+        const auto origin = symmetryColumnArea.getPosition();
+        for (auto* child : std::initializer_list<juce::Component*> { &symmetrySquareButton, &symmetryLineOnlyButton, &symmetryCentreButton, &symmetryLineButton,
+                                                                     &symmetryLineCircleButton, &symmetryLineAcrossButton, &symmetryMirrorButton })
+            child->setBounds (child->getBounds() - origin);
+        for (auto& button : symmetryGroupButtons)
+            button.setBounds (button.getBounds() - origin);
+    }
     layoutSymmetrySliders();
     {
         // On the grid, the columns share their row with 2 x 2 and its size

@@ -203,6 +203,10 @@ private:
     float circleTiltFromX = 0.0f, circleTiltFromY = 0.0f;   // its tilt when Alt-dragging began (drag 10)
     juce::Slider symmetryLineStepSlider;
     juce::Rectangle<int> symmetryBottom; // where Symmetry's sliders go, under the field
+    juce::Component symmetryColumnContent;   // Symmetry's buttons and sliders up the left,
+    juce::Viewport symmetryColumn;           // scrolled when they don't all fit
+    juce::Rectangle<int> symmetryColumnArea; // where it is
+    void fitSymmetryColumn();
     void layoutSymmetrySliders();
     int symmetryLineDrag = 0;          // dragging the line's bottom end (1), its top (2), the line (3), or, with Shift, tilting it (4);
                                        // the circle's centre (5) or edge (6); with Alt, pushing the line's bottom (7), top (8) or both (9) back
