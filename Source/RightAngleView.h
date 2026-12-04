@@ -37,6 +37,8 @@ public:
         lengths[1] = juce::jlimit (minLength, maxLength, (float) state.getProperty (idLengthB, defaultLength));
         angle = (float) state.getProperty (idAngle, 0.0f);
         points = juce::jlimit (minPoints, maxPoints, (int) state.getProperty (idPoints, defaultPoints));
+        tiltX = juce::jlimit (-maxTilt, maxTilt, (float) state.getProperty (idTiltX, 0.0f));
+        tiltY = juce::jlimit (-maxTilt, maxTilt, (float) state.getProperty (idTiltY, 0.0f));
 
         pointsSlider.setSliderStyle (juce::Slider::LinearHorizontal);
         pointsSlider.setRange (minPoints, maxPoints, 1.0);
@@ -72,7 +74,15 @@ public:
     {
         const int leg = index < points ? 0 : 1;
         const float out = leg == 0 ? (float) (points - 1 - index) / (float) (points - 1) : (float) (index - (points - 1)) / (float) (points - 1);
-        return fromSquare (toSquare (corner) + direction (leg) * (lengths[leg] * out));
+        return fromSquare (toSquare (corner) + tilted (direction (leg) * (lengths[leg] * out)));
+    }
+    /// How far toward you a place is, in field heights: tilted, what's above the corner (and what's right of it) comes forward
+    float depth (int index) const
+    {
+        const int leg = index < points ? 0 : 1;
+        const float out = leg == 0 ? (float) (points - 1 - index) / (float) (points - 1) : (float) (index - (points - 1)) / (float) (points - 1);
+        const auto flat = direction (leg) * (lengths[leg] * out);
+        return flat.y * std::sin (tiltX) + flat.x * std::sin (tiltY);
     }
     /// Which place a burst of the round is at: there, and back again
     int placeOf (int burst) const { return burst < placeCount() ? burst : 2 * (placeCount() - 1) - burst; }
@@ -88,6 +98,7 @@ public:
             CalibrationPlayer::SequenceBurst burst;
             burst.pan = juce::jlimit (0.0f, 1.0f, at.x);
             burst.cutoff = CalibrationPlayer::Square::cutoffAt (juce::jlimit (0.0f, 1.0f, at.y), player.getHeights());
+            burst.levelDb = CalibrationPlayer::depthDbPerField * depth (placeOf (i)); // nearer is louder
             bursts.push_back (burst);
         }
         player.setSequence (bursts, restart);
@@ -118,7 +129,7 @@ public:
             for (int leg = 0; leg < 2; ++leg)
                 g.drawLine ({ at, toView (end (leg)) }, 1.4f);
             // The little square that says it's a right angle
-            const auto a = toView (fromSquare (toSquare (corner) + direction (0) * 0.04f)), b = toView (fromSquare (toSquare (corner) + direction (1) * 0.04f));
+            const auto a = toView (fromSquare (toSquare (corner) + tilted (direction (0) * 0.04f))), b = toView (fromSquare (toSquare (corner) + tilted (direction (1) * 0.04f)));
             g.setColour (Theme::accent.withAlpha (0.4f));
             g.drawLine ({ a, a + (b - at) }, 1.0f);
             g.drawLine ({ b, b + (a - at) }, 1.0f);
@@ -127,7 +138,7 @@ public:
             for (int i = 0; i < placeCount(); ++i)
             {
                 const bool handle = i == 0 || i == points - 1 || i == placeCount() - 1, isCurrent = i == sounding;
-                const float size = handle ? 13.0f : 9.0f;
+                const float size = (handle ? 13.0f : 9.0f) * juce::jlimit (0.6f, 1.6f, 1.0f + 1.2f * depth (i)); // nearer is bigger
                 const auto dot = juce::Rectangle<float> (size, size).withCentre (toView (place (i)));
                 if (isCurrent)
                 {
@@ -141,13 +152,23 @@ public:
 
         g.setColour (Theme::textDim);
         g.setFont (Theme::font (11.0f));
-        g.drawText ("Drag the corner (or a leg) to move it, a leg's end to turn it and set that leg's length. It plays from one end, round the corner, to the other, and back.",
+        if (std::abs (tiltX) > 0.01f || std::abs (tiltY) > 0.01f)
+            g.drawText ("Tilted " + juce::String (juce::roundToInt (juce::radiansToDegrees (tiltX))) + " deg top forward, "
+                            + juce::String (juce::roundToInt (juce::radiansToDegrees (tiltY))) + " deg right forward", fieldArea().reduced (6.0f).removeFromTop (14.0f), juce::Justification::topRight);
+        g.drawText ("Drag the corner (or a leg) to move it, a leg's end to turn it and set its length; Alt-drag tilts it in depth, nearer louder (double-click: flat).",
                     getLocalBounds().removeFromBottom (18).reduced (8, 0), juce::Justification::centredLeft, true);
     }
 
     void mouseDown (const juce::MouseEvent& event) override
     {
         dragging = 0;
+        if (event.mods.isAltDown())
+        {
+            dragging = 5;
+            tiltFromX = tiltX;
+            tiltFromY = tiltY;
+            return;
+        }
         for (int leg = 0; leg < 2; ++leg)
             if (event.position.getDistanceFrom (toView (end (leg))) <= 12.0f)
                 dragging = 2 + leg;
@@ -173,7 +194,14 @@ public:
         if (dragging == 0)
             return;
         const auto at = toField (event.position);
-        if (dragging == 1)
+        if (dragging == 5)
+        {
+            // Up turns what's above the corner toward you, right what's right of it: snapping gently to flat
+            const auto snapped = [] (float tilt) { return std::abs (tilt) < juce::degreesToRadians (4.0f) ? 0.0f : juce::jlimit (-maxTilt, maxTilt, tilt); };
+            tiltX = snapped (tiltFromX - (float) event.getDistanceFromDragStartY() / 120.0f);
+            tiltY = snapped (tiltFromY + (float) event.getDistanceFromDragStartX() / 120.0f);
+        }
+        else if (dragging == 1)
         {
             corner = { juce::jlimit (0.0f, 1.0f, at.x - grab.x), juce::jlimit (0.0f, 1.0f, at.y - grab.y) };
         }
@@ -181,7 +209,8 @@ public:
         {
             // The leg's end to the mouse: how long the leg is, and which way; the other stays square to it
             const int leg = dragging - 2;
-            const auto out = toSquare (at) - toSquare (corner);
+            const auto seen = toSquare (at) - toSquare (corner);
+            const juce::Point<float> out (seen.x / std::max (0.2f, std::cos (tiltY)), seen.y / std::max (0.2f, std::cos (tiltX))); // as it is flat
             lengths[leg] = juce::jlimit (minLength, maxLength, out.getDistanceFromOrigin());
             if (out.getDistanceFromOrigin() > 1.0e-4f)
                 angle = std::atan2 (out.x, out.y) - (leg == 1 ? juce::MathConstants<float>::halfPi : 0.0f);
@@ -191,7 +220,18 @@ public:
         state.setProperty (idLengthA, lengths[0], nullptr);
         state.setProperty (idLengthB, lengths[1], nullptr);
         state.setProperty (idAngle, angle, nullptr);
+        state.setProperty (idTiltX, tiltX, nullptr);
+        state.setProperty (idTiltY, tiltY, nullptr);
         apply (false); // it goes on from where it was
+        repaint();
+    }
+
+    void mouseDoubleClick (const juce::MouseEvent&) override
+    {
+        tiltX = tiltY = 0.0f;
+        state.setProperty (idTiltX, 0.0f, nullptr);
+        state.setProperty (idTiltY, 0.0f, nullptr);
+        apply (false);
         repaint();
     }
 
@@ -226,7 +266,9 @@ private:
         const float at = angle + (leg == 1 ? juce::MathConstants<float>::halfPi : 0.0f);
         return { std::sin (at), std::cos (at) };
     }
-    juce::Point<float> end (int leg) const { return fromSquare (toSquare (corner) + direction (leg) * lengths[leg]); }
+    /// Tilted in depth, it's narrower the further it's turned about its upright, and shorter about its level
+    juce::Point<float> tilted (juce::Point<float> flat) const { return { flat.x * std::cos (tiltY), flat.y * std::cos (tiltX) }; }
+    juce::Point<float> end (int leg) const { return fromSquare (toSquare (corner) + tilted (direction (leg) * lengths[leg])); }
 
     juce::Rectangle<float> fieldArea() const { return getLocalBounds().toFloat().reduced (10.0f, 6.0f).withTrimmedBottom (74.0f); }
     juce::Point<float> toView (juce::Point<float> onField) const
@@ -243,12 +285,15 @@ private:
     CalibrationPlayer& player;
     juce::ValueTree state;
     const juce::Identifier idX { "calibrationAngleX" }, idY { "calibrationAngleY" }, idLengthA { "calibrationAngleLengthA" }, idLengthB { "calibrationAngleLengthB" },
-                           idAngle { "calibrationAngleTurn" }, idPoints { "calibrationAnglePoints" };
+                           idAngle { "calibrationAngleTurn" }, idPoints { "calibrationAnglePoints" },
+                           idTiltX { "calibrationAngleTiltX" }, idTiltY { "calibrationAngleTiltY" };
     juce::Point<float> corner { 0.3f, 0.25f }, grab;
     float lengths[2] { defaultLength, defaultLength }; // each leg's, in field heights
     float angle = 0.0f; // how far its first leg's turned from straight up, clockwise
     int points = defaultPoints; // on each leg
-    int dragging = 0; // 1: the whole of it; 2, 3: a leg's end
+    static constexpr float maxTilt = 1.4f; // about 80 degrees
+    float tiltX = 0.0f, tiltY = 0.0f, tiltFromX = 0.0f, tiltFromY = 0.0f; // how far what's above the corner's turned toward you, and what's right of it
+    int dragging = 0; // 1: the whole of it; 2, 3: a leg's end; 5: tilting
     int shown = -1;
     juce::Slider pointsSlider;
     StreamControls streamControls { player, state };
