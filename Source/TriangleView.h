@@ -36,6 +36,7 @@ public:
         tiltY = juce::jlimit (-maxTilt, maxTilt, (float) state.getProperty (idTiltY, 0.0f));
         addAndMakeVisible (streamControls);
         prism = (bool) state.getProperty (idPrism, false);
+        edgeMask = (int) state.getProperty (idEdges, 63);
         prismLength = juce::jlimit (minPrismLength, maxPrismLength, (float) state.getProperty (idPrismLength, defaultPrismLength));
         prismButton.setClickingTogglesState (false);
         prismButton.setToggleState (prism, juce::dontSendNotification);
@@ -118,17 +119,64 @@ public:
     juce::Point<float> point (int index) const { return place (index).field; }
     float depth (int index) const { return place (index).depth; }
 
-    /// Gives the player its six points; restarting plays from the first corner
+    /// Its lines: the triangle's three edges, and the tetrahedron's three to its fourth corner. Each is clicked on or off.
+    static constexpr int edges[6][2] { { 0, 1 }, { 1, 2 }, { 2, 0 }, { 0, 3 }, { 1, 3 }, { 2, 3 } };
+    int edgeCount() const { return prism ? 6 : 3; }
+    bool edgePlays (int edge) const { return ((edgeMask >> edge) & 1) != 0; }
+    bool allEdgesPlay() const
+    {
+        for (int edge = 0; edge < edgeCount(); ++edge)
+            if (! edgePlays (edge))
+                return false;
+        return true;
+    }
+    struct Played
+    {
+        Place place;
+        bool corner;
+    };
+    /// What plays, in order. With every line on, face by face, as ever. With some off, the lines that are on, one
+    /// after another: an end, its middle, its other end (once, where the next line starts from it).
+    std::vector<Played> played() const
+    {
+        std::vector<Played> list;
+        if (allEdgesPlay())
+        {
+            for (int i = 0; i < count(); ++i)
+                list.push_back ({ place (i), i % 2 == 0 });
+            return list;
+        }
+        int first = -1, last = -1, lines = 0;
+        for (int edge = 0; edge < edgeCount(); ++edge)
+        {
+            if (! edgePlays (edge))
+                continue;
+            const auto from = vertex (edges[edge][0]), to = vertex (edges[edge][1]);
+            if (edges[edge][0] != last)
+                list.push_back ({ from, true });
+            if (first < 0)
+                first = edges[edge][0];
+            list.push_back ({ { (from.field + to.field) * 0.5f, 0.5f * (from.depth + to.depth) }, false });
+            list.push_back ({ to, true });
+            last = edges[edge][1];
+            ++lines;
+        }
+        if (lines > 1 && last == first)
+            list.pop_back(); // round to where it began: that corner once
+        return list;
+    }
+
+    /// Gives the player its points; restarting plays from the first
     void apply (bool restart = true)
     {
         std::vector<CalibrationPlayer::SequenceBurst> bursts;
-        for (int i = 0; i < count(); ++i)
+        for (const auto& playing : played())
         {
-            const auto at = point (i);
+            const auto at = playing.place.field;
             CalibrationPlayer::SequenceBurst burst;
             burst.pan = juce::jlimit (0.0f, 1.0f, at.x);
             burst.cutoff = CalibrationPlayer::Square::cutoffAt (juce::jlimit (0.0f, 1.0f, at.y), player.getHeights());
-            burst.levelDb = CalibrationPlayer::depthDbPerField * depth (i); // nearer is louder
+            burst.levelDb = CalibrationPlayer::depthDbPerField * playing.place.depth; // nearer is louder
             bursts.push_back (burst);
         }
         player.setSequence (bursts, restart);
@@ -158,46 +206,43 @@ public:
         shape.closeSubPath();
         g.setColour (Theme::accent.withAlpha (dragging == 1 ? 0.16f : 0.08f));
         g.fillPath (shape);
-        g.setColour (Theme::accent.withAlpha (0.6f));
-        g.strokePath (shape, juce::PathStrokeType (1.4f));
-
-        if (prism)
+        // Its lines: the ones that play brighter when some are off
+        const bool all = allEdgesPlay();
+        for (int edge = 0; edge < edgeCount(); ++edge)
         {
-            // The edges to its fourth corner
-            juce::Path edges;
-            for (int corner = 0; corner < 3; ++corner)
-            {
-                edges.startNewSubPath (toView (vertex (corner).field));
-                edges.lineTo (toView (vertex (3).field));
-            }
-            g.setColour (Theme::accent.withAlpha (0.35f));
-            g.strokePath (edges, juce::PathStrokeType (1.0f));
+            const bool plays = edgePlays (edge), front = edge < 3;
+            g.setColour (! plays ? Theme::accent.withAlpha (0.18f) : all ? Theme::accent.withAlpha (front ? 0.6f : 0.35f) : Theme::accentBright.withAlpha (0.9f));
+            g.drawLine ({ toView (vertex (edges[edge][0]).field), toView (vertex (edges[edge][1]).field) }, plays && ! all ? 2.0f : front ? 1.4f : 1.0f);
         }
 
-        const int sounding = player.isPlaying() ? player.getCurrentPosition() : -1;
-        for (int pass = 0; pass < 2; ++pass) // the one that's playing last, on top of any at the same place
-        for (int i = count() - 1; i >= 0; --i)
+        const auto drawDot = [&] (const Place& at, bool corner, bool isCurrent, float alpha)
         {
-            if ((i == sounding) != (pass == 1))
-                continue;
-            const bool corner = i % 2 == 0, isCurrent = i == sounding;
-            const float size = (corner ? 14.0f : 11.0f) * juce::jlimit (0.6f, 1.6f, 1.0f + 1.2f * depth (i)); // nearer is bigger
-            const auto dot = juce::Rectangle<float> (size, size).withCentre (toView (point (i)));
+            const float size = (corner ? 14.0f : 11.0f) * juce::jlimit (0.6f, 1.6f, 1.0f + 1.2f * at.depth); // nearer is bigger
+            const auto dot = juce::Rectangle<float> (size, size).withCentre (toView (at.field));
             if (isCurrent)
             {
                 g.setColour (Theme::accent.withAlpha (0.3f));
                 g.fillEllipse (dot.expanded (size * 0.45f));
             }
-            g.setColour ((isCurrent ? Theme::accentBright : corner ? Theme::raisedHover.brighter (0.3f) : Theme::raisedHover.brighter (0.1f)));
+            g.setColour ((isCurrent ? Theme::accentBright : corner ? Theme::raisedHover.brighter (0.3f) : Theme::raisedHover.brighter (0.1f)).withAlpha (alpha));
             g.fillEllipse (dot);
-        }
+        };
+        if (! all) // every corner and middle faintly, so the lines that are off can be seen
+            for (int i = 0; i < count(); ++i)
+                drawDot (place (i), i % 2 == 0, false, 0.3f);
+        const auto list = played();
+        const int sounding = player.isPlaying() ? player.getCurrentPosition() : -1;
+        for (int pass = 0; pass < 2; ++pass) // the one that's playing last, on top of any at the same place
+            for (int i = (int) list.size() - 1; i >= 0; --i)
+                if ((i == sounding) == (pass == 1))
+                    drawDot (list[(size_t) i].place, list[(size_t) i].corner, i == sounding, 1.0f);
 
         g.setColour (Theme::textDim);
         g.setFont (Theme::font (11.0f));
         if (std::abs (tiltX) > 0.01f || std::abs (tiltY) > 0.01f)
             g.drawText ("Tilted " + juce::String (juce::roundToInt (juce::radiansToDegrees (tiltX))) + " deg top forward, "
                             + juce::String (juce::roundToInt (juce::radiansToDegrees (tiltY))) + " deg right forward", fieldArea().reduced (6.0f).removeFromTop (14.0f), juce::Justification::topRight);
-        g.drawText ("Drag inside the triangle to move it, a corner to resize and turn it; Alt-drag to tilt it in depth (nearer is louder). Double-click to lay it flat.",
+        g.drawText ("Drag inside to move it, a corner to resize and turn it; Alt-drag tilts it in depth (double-click: flat). Click a line to turn it off or on.",
                     getLocalBounds().removeFromBottom (18).reduced (8, 0), juce::Justification::centredLeft, true);
     }
 
@@ -271,8 +316,32 @@ public:
         repaint();
     }
 
-    void mouseUp (const juce::MouseEvent&) override
+    void mouseUp (const juce::MouseEvent& event) override
     {
+        if (! event.mouseWasDraggedSinceMouseDown() && dragging <= 1 && ! event.mods.isAltDown())
+        {
+            // A click on a line: it's off, or on again. Never none: then they're all on.
+            int nearest = -1;
+            float best = 7.0f;
+            for (int edge = 0; edge < edgeCount(); ++edge)
+            {
+                juce::Point<float> onLine;
+                const juce::Line<float> line (toView (vertex (edges[edge][0]).field), toView (vertex (edges[edge][1]).field));
+                if (const float distance = line.getDistanceFromPoint (event.position, onLine); distance <= best)
+                    best = distance, nearest = edge;
+            }
+            if (nearest >= 0)
+            {
+                edgeMask ^= 1 << nearest;
+                bool any = false;
+                for (int edge = 0; edge < edgeCount(); ++edge)
+                    any |= edgePlays (edge);
+                if (! any)
+                    edgeMask = 63;
+                state.setProperty (idEdges, edgeMask, nullptr);
+                apply();
+            }
+        }
         dragging = 0;
         repaint();
     }
@@ -304,7 +373,7 @@ private:
     juce::ValueTree state;
     const juce::Identifier idX { "calibrationTriangleX" }, idY { "calibrationTriangleY" }, idRadius { "calibrationTriangleRadius" }, idAngle { "calibrationTriangleAngle" },
                            idTiltX { "calibrationTriangleTiltX" }, idTiltY { "calibrationTriangleTiltY" },
-                           idPrism { "calibrationTrianglePrism" }, idPrismLength { "calibrationTrianglePrismLength" };
+                           idPrism { "calibrationTrianglePrism" }, idEdges { "calibrationTriangleEdges" }, idPrismLength { "calibrationTrianglePrismLength" };
     juce::Point<float> centre { 0.5f, 0.5f }, grab;
     float radius = defaultRadius, angle = 0.0f; // its corners' distance from its middle; how far its first corner's turned from straight up, clockwise
     static constexpr float maxTilt = 1.4f; // about 80 degrees
@@ -313,6 +382,7 @@ private:
     int shown = -1;
     static constexpr float minPrismLength = 0.05f, maxPrismLength = 1.0f, defaultPrismLength = 1.0f / 3.0f; // in fields: 18 dB each
     bool prism = false;
+    int edgeMask = 63; // which of its lines play: a bit each
     float prismLength = defaultPrismLength;
     juce::TextButton prismButton { "Tetrahedron" };
     juce::Slider prismLengthSlider;

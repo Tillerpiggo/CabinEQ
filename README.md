@@ -272,7 +272,10 @@ loads the VST3 to EQ everything the Mac plays.
   kept. **Tetrahedron** adds a fourth corner behind the triangle's middle (its slider says how far: 1 to 18 dB
   quieter, 6 to start), and so three more faces, each one of the triangle's edges and the fourth corner. Each face
   plays as the triangle does, its three corners and the middles of its edges: the triangle, then the three behind it,
-  24 hits a round. Flat, the fourth corner's straight behind the middle; tilted, it's off to the side as well. It's `TriangleView.h`.
+  24 hits a round. Flat, the fourth corner's straight behind the middle; tilted, it's off to the side as well. **Click a line** (an edge) to turn it off, or
+  on again: with some off, only the lines that are on play, one after another, each an end, its middle and its other
+  end (a corner two lines share plays once between them), and they're drawn brighter, the rest faint. Turning the last
+  one off turns them all on. It's `TriangleView.h`.
 - **Calibration, how 3 points and Triangle sound** (a row of controls in both): **Streams** (on to start) gives each
   point a noise and a filter of its own that never stop, so the filter's always settled, and the sequence only opens
   a smooth window on each in turn: up in the Attack's time (half the window at most) and smoothly down over the rest of it. Inside its band a point measures the same at 4 a second as at
