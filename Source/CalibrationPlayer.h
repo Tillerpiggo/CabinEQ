@@ -547,17 +547,45 @@ public:
     }
     int getSymmetryAcrossDots() const noexcept { return symmetryAcrossDots.load(); }
     int getSymmetryUpDots() const noexcept     { return symmetryUpDots.load(); }
-    /// Where one of one group's dots is, in reading order: the top row, each row between with its two sides, then the bottom row
-    juce::Point<float> symmetryEdgeDot (int position) const noexcept
+    /// Which row and column one of one group's dots is in, in reading order: the top row, each row between with its two sides, then the bottom row
+    void symmetryEdgeRowColumn (int position, int& row, int& column) const noexcept
     {
         const int across = symmetryAcrossDots.load(), up = symmetryUpDots.load();
-        int row, column;
         if (position < across)
             row = 0, column = position;
         else if (position < across + 2 * (up - 2))
             row = 1 + (position - across) / 2, column = (position - across) % 2 != 0 ? across - 1 : 0;
         else
             row = up - 1, column = juce::jlimit (0, across - 1, position - across - 2 * (up - 2));
+    }
+    /// Nearest: in the top and bottom rows, only the two columns either side of where the line's dot is across
+    void setSymmetryEdgeNearest (bool nearest) { symmetryEdgeNearest = nearest; }
+    bool isSymmetryEdgeNearest() const noexcept { return symmetryEdgeNearest.load(); }
+    bool isSymmetryEdgeNearestActive() const noexcept
+    {
+        return symmetryEdgeNearest.load() && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryLineOn.load() && symmetryAcrossDots.load() > 2;
+    }
+    /// Whether a played position plays now: all do, but with Nearest on, the top and bottom rows' far columns
+    bool symmetryPositionPlays (int position) const noexcept
+    {
+        if (! isSymmetryEdgeNearestActive() || symmetryCentre.load() == 2 || position >= getSymmetryShapeCount())
+            return true;
+        int row, column;
+        symmetryEdgeRowColumn (position, row, column);
+        if (row != 0 && row != symmetryUpDots.load() - 1)
+            return true; // the sides between: both are its nearest two
+        const int across = symmetryAcrossDots.load();
+        const float width = symmetryWidth.load();
+        const float t = juce::jlimit (0.0f, 1.0f, (getSymmetryExtraDot().x - (0.5f - 0.5f * width)) / width) * (float) (across - 1);
+        const int first = juce::jlimit (0, across - 2, (int) std::floor (t));
+        return column == first || column == first + 1;
+    }
+    /// Where one of one group's dots is
+    juce::Point<float> symmetryEdgeDot (int position) const noexcept
+    {
+        const int across = symmetryAcrossDots.load(), up = symmetryUpDots.load();
+        int row, column;
+        symmetryEdgeRowColumn (position, row, column);
         const float sideways = (float) column / (float) (across - 1) - 0.5f, down = (float) row / (float) (up - 1) - 0.5f;
         return { 0.5f + sideways * symmetryWidth.load(), 0.5f - down * symmetryHeight.load() };
     }
@@ -1604,9 +1632,12 @@ private:
             const auto [rowCount, rowLength] = layout (modeNow);
 
             // Only the grid has positions you pick out
-            bool anySelected = false;
+            // or Symmetry's 1 group, with Nearest, only the columns nearest its line
+            const bool nearestOnly = modeNow == Mode::square && isSymmetryEdgeNearestActive();
+            bool anySelected = nearestOnly;
             for (int p = 0; modeNow == Mode::grid && p < rowCount * rowLength && ! anySelected; ++p)
                 anySelected = isSelected (p);
+            auto isSelected = [&] (int p) { return nearestOnly ? symmetryPositionPlays (p) : this->isSelected (p); };
 
             // By columns, it goes down each column in turn rather than along each row: seqRow is then the column
             // it's on, and seqColumn how far down it. Everything below is in those terms: a line, and along it.
@@ -2273,6 +2304,7 @@ private:
     std::atomic<bool> symmetryOn { false };
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<int> symmetryAcrossDots { defaultEdgeDots }, symmetryUpDots { defaultEdgeDots };
+    std::atomic<bool> symmetryEdgeNearest { false };
     std::atomic<int> symmetryGroups { 1 };
     std::atomic<float> boxX { 0.5f }, boxY { 0.5f }, boxWidth { 0.6f }, boxHeight { 0.4f }, boxPadding { defaultBoxPadding };
     std::atomic<float> symmetryShapeDb { 0.0f }, symmetryLineDb { 0.0f };

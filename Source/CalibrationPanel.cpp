@@ -657,6 +657,14 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     edgeUpSlider.textFromValueFunction = [] (double v) { return juce::String ((int) v) + " side"; };
     edgeUpSlider.updateText();
     edgeUpSlider.setTooltip ("How many dots up each side, the corners counted. Double-click for 2, just the corners.");
+    edgeNearestButton.setTooltip ("In the top and bottom rows, only the two dots either side of where the line's dot is across, following it as it moves. Needs the line on.");
+    edgeNearestButton.setClickingTogglesState (false);
+    edgeNearestButton.onClick = [this]
+    {
+        CalibrationSettings::setSymmetryEdgeNearest (processor.parameters.state, player, ! player.isSymmetryEdgeNearest());
+        refreshSpots();
+        repaint();
+    };
     for (auto* slider : { &waveTeethSlider, &waveSwingSlider })
     {
         slider->setSliderStyle (juce::Slider::LinearHorizontal);
@@ -978,7 +986,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     symmetryColumn.setScrollBarThickness (6);
     for (auto* child : std::initializer_list<juce::Component*> { &symmetrySquareButton, &symmetryLineOnlyButton, &symmetryCentreButton, &symmetryLineButton,
                                                                  &symmetryLineCircleButton, &symmetryLineWaveButton, &symmetryLineAcrossButton, &symmetryMirrorButton,
-                                                                 &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider })
+                                                                 &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider, &edgeNearestButton })
         symmetryColumnContent.addChildComponent (child);
     for (auto& button : symmetryGroupButtons)
         symmetryColumnContent.addChildComponent (button);
@@ -1302,6 +1310,7 @@ void CalibrationPanel::layoutSymmetrySliders()
             slider->setBounds (column);
             column.translate (0, 30);
         }
+        edgeNearestButton.setBounds (under.withY (column.getY() + 2));
     }
     auto strip = symmetryBottom;
     juce::Array<juce::Slider*> shown;
@@ -1695,6 +1704,7 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
     {
         // With just the centres playing, the shape's dots are there to shape it, faint
         const bool isCurrent = ! centreOnly && isSounding (dot), isHot = dot == symmetryHover || (symmetryDragging && ! pair);
+        const bool resting = ! player.symmetryPositionPlays (dot); // Nearest: too far from the line to play now
         const float radius = isHot ? 7.5f : 6.5f;
         auto circle = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (toPanel (player.symmetryShapeDot (dot)));
         if (isCurrent)
@@ -1702,7 +1712,7 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
             g.setColour (Theme::accent.withAlpha (0.3f));
             g.fillEllipse (circle.expanded (radius * 0.9f));
         }
-        g.setColour (isCurrent ? Theme::accentBright : isHot ? Theme::textDim : Theme::raisedHover.brighter (0.15f).withAlpha (centreOnly ? 0.4f : 1.0f));
+        g.setColour (isCurrent ? Theme::accentBright : isHot ? Theme::textDim : Theme::raisedHover.brighter (0.15f).withAlpha (centreOnly || resting ? 0.4f : 1.0f));
         g.fillEllipse (circle);
     }
     if (player.getSymmetryCentre() != 0)
@@ -2083,6 +2093,8 @@ void CalibrationPanel::refreshSpots()
     edgeAcrossSlider.setValue (player.getSymmetryAcrossDots(), juce::dontSendNotification);
     edgeUpSlider.setVisible (symmetry && player.getSymmetryGroups() == 1);
     edgeUpSlider.setValue (player.getSymmetryUpDots(), juce::dontSendNotification);
+    edgeNearestButton.setVisible (symmetry && player.getSymmetryGroups() == 1);
+    edgeNearestButton.setToggleState (player.isSymmetryEdgeNearest(), juce::dontSendNotification);
     layoutSymmetrySliders();
     radialCountSlider.setValue (player.getRadialCount(), juce::dontSendNotification);
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)

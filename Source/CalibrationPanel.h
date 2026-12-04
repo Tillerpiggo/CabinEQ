@@ -181,6 +181,7 @@ private:
     juce::Slider symmetryLineDbSlider;  // the box's line's dot, louder or quieter
     juce::Slider backBoxDbSlider;       // the back box's corners
     juce::Slider edgeAcrossSlider, edgeUpSlider; // one group's dots along its top and bottom, and along its sides, corners counted
+    juce::TextButton edgeNearestButton { "Nearest" }; // only the top and bottom's two columns nearest the line
     juce::TextButton boxBackButton { "3D" }; // a second box, behind the first
     int boxDrag = 0;                   // the box: 1 resizing from a corner, 2 moving; the back box: 3 resizing, 4 moving
     bool symmetryRowCrowded = false;   // three or more sliders in the row under the field: their text short

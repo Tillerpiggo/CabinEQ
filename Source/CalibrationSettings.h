@@ -42,6 +42,7 @@ namespace CalibrationSettings
                                   idSymmetryOn { "calibrationSymmetryOn" }, idSymmetryWidth { "calibrationSymmetryWidth" },
                                   idSymmetryHeight { "calibrationSymmetryHeight" }, idSymmetryGroups { "calibrationSymmetryGroups" },
                                   idSymmetryAcrossDots { "calibrationSymmetryAcrossDots" }, idSymmetryUpDots { "calibrationSymmetryUpDots" },
+                                  idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" },
                                   idPairX { "calibrationSymmetryPairX" }, idPairY { "calibrationSymmetryPairY" },
                                   idPairWidth { "calibrationSymmetryPairWidth" }, idPairHeight { "calibrationSymmetryPairHeight" },
                                   idRadialCount { "calibrationRadialCount" }, idRadialRadius { "calibrationRadialRadius" },
@@ -250,6 +251,11 @@ namespace CalibrationSettings
         const auto square = player.getSymmetrySquare();
         state.setProperty (idSymmetryWidth, square.width, nullptr);
         state.setProperty (idSymmetryHeight, square.height, nullptr);
+    }
+    inline void setSymmetryEdgeNearest (juce::ValueTree state, CalibrationPlayer& player, bool nearest)
+    {
+        player.setSymmetryEdgeNearest (nearest);
+        state.setProperty (idSymmetryEdgeNearest, nearest, nullptr);
     }
     inline void setSymmetryEdgeDots (juce::ValueTree state, CalibrationPlayer& player, int across, int up)
     {
@@ -494,6 +500,7 @@ namespace CalibrationSettings
                             state.getProperty (idSymmetryHeight, CalibrationPlayer::defaultSymmetrySide));
         player.setSymmetryEdgeDots (state.getProperty (idSymmetryAcrossDots, CalibrationPlayer::defaultEdgeDots),
                                     state.getProperty (idSymmetryUpDots, CalibrationPlayer::defaultEdgeDots));
+        player.setSymmetryEdgeNearest (state.getProperty (idSymmetryEdgeNearest, false));
         player.setGridBackDb (state.getProperty (idGridBackDb, CalibrationPlayer::defaultGridBackDb));
         player.setGridCellSize (state.getProperty (idGridCellSize, CalibrationPlayer::defaultGridCellSize));
         player.setSquarePathLevels (state.getProperty (idSquarePathStartDb, 0.0f), state.getProperty (idSquarePathEndDb, 0.0f));
