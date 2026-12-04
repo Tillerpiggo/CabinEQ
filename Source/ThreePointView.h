@@ -10,15 +10,12 @@
     isn't drawn. Next goes on to the next line; what you hear you put right
     on the curve yourself.
 
-    The lines are the 49 straight lines of a 3 x 3 x 3 grid of points, on a
-    stage that's pan across, height up (the low cut) and depth (level: nearer
-    is louder), longest first, as a longer line shows a bend more:
-
-      1 to 4           the corner to corner lines, through the centre
-      5 to 22          the lines as long as a face's diagonal: the 6 through the
-                       centre, then the 12 on the outer faces
-      23 to 49         the lines as long as an edge: the 3 through the centre,
-                       then the other 24
+    The lines are 50 of the straight lines of a grid of points 5 across (far
+    left, left, centre, right, far right), 4 up (bottom, low, high, top) and
+    3 deep (far, mid, near), on a stage that's pan across, height up (the low
+    cut) and depth (level: nearer is louder). They're in a set order, the one
+    that leaves the least distortion once the lines so far are all straight;
+    most are on the left side or cross the midline, the right being its mirror.
 
     After the last it's the first again, another round: putting one line right
     can bend the ones before it.
@@ -50,52 +47,78 @@ public:
     static constexpr float low = 0.1f, high = 0.9f, mid = 0.5f;
     static constexpr float depthSpanDb = 12.0f; // from the far side to the near
 
-    /// One of the grid's 27 points, each index 0, 1 or 2: from the left, from the bottom, from the far side
+    /// One of the grid's points: 0 to 4 from the far left, 0 to 3 from the bottom, 0 to 2 from the far side
     static Place place (int across, int up, int deep)
     {
-        static const char* const upNames[] { "Bottom", "", "Top" };
-        static const char* const acrossNames[] { "left", "", "right" };
-        static const char* const deepNames[] { "far", "", "near" };
-        juce::String name (upNames[up]);
-        if (across != 1)
-            name << (name.isEmpty() ? "" : " ") << acrossNames[across];
-        if (deep != 1)
-            name << (name.isEmpty() ? "" : ", ") << deepNames[deep];
-        if (name.isEmpty())
-            name = "Centre";
-        const float at[] { low, mid, high };
-        return { at[across], at[up], 0.5f * (float) deep, name.substring (0, 1).toUpperCase() + name.substring (1) };
+        static const char* const acrossNames[] { "Far left", "Left", "Centre", "Right", "Far right" };
+        static const char* const upNames[] { "bottom", "low", "high", "top" };
+        static const char* const deepNames[] { "far", "mid", "near" };
+        return { low + (high - low) * (float) across / 4.0f, low + (high - low) * (float) up / 3.0f, 0.5f * (float) deep,
+                 juce::String (acrossNames[across]) + " / " + upNames[up] + " / " + deepNames[deep] };
     }
 
     static const std::vector<Step>& steps()
     {
         static const std::vector<Step> all = []
         {
-            std::vector<Step> lines;
-            // Longest first: a direction with three parts to it, then two, then one; of a length, those through the centre first
-            for (int parts = 3; parts >= 1; --parts)
-                for (int throughCentre = 1; throughCentre >= 0; --throughCentre)
-                    for (int dx = -1; dx <= 1; ++dx)
-                        for (int dy = -1; dy <= 1; ++dy)
-                            for (int dz = -1; dz <= 1; ++dz)
-                            {
-                                if (std::abs (dx) + std::abs (dy) + std::abs (dz) != parts)
-                                    continue;
-                                if (dx < 0 || (dx == 0 && (dy < 0 || (dy == 0 && dz < 0))))
-                                    continue; // each line one way round only
-                                for (int x = 0; x < 3; ++x)
-                                    for (int y = 0; y < 3; ++y)
-                                        for (int z = 0; z < 3; ++z)
-                                        {
-                                            const auto inside = [] (int v) { return v >= 0 && v <= 2; };
-                                            if (! inside (x - dx) || ! inside (x + dx) || ! inside (y - dy) || ! inside (y + dy) || ! inside (z - dz) || ! inside (z + dz))
-                                                continue;
-                                            if ((x == 1 && y == 1 && z == 1) != (throughCentre == 1))
-                                                continue;
-                                            lines.push_back ({ place (x - dx, y - dy, z - dz), place (x + dx, y + dy, z + dz), place (x, y, z).name });
-                                        }
-                            }
-            return lines;
+            // An end, the middle, the other end: each across, up, deep
+            static const int lines[][3][3] {
+            { { 1, 0, 0 }, { 2, 1, 1 }, { 3, 2, 2 } },
+            { { 1, 2, 0 }, { 2, 1, 0 }, { 3, 0, 0 } },
+            { { 1, 0, 2 }, { 2, 1, 1 }, { 3, 2, 0 } },
+            { { 1, 1, 0 }, { 1, 2, 1 }, { 1, 3, 2 } },
+            { { 1, 1, 2 }, { 2, 2, 1 }, { 3, 3, 0 } },
+            { { 0, 1, 0 }, { 2, 2, 0 }, { 4, 3, 0 } },
+            { { 0, 2, 2 }, { 2, 2, 1 }, { 4, 2, 0 } },
+            { { 0, 2, 1 }, { 1, 1, 1 }, { 2, 0, 1 } },
+            { { 0, 1, 2 }, { 1, 2, 2 }, { 2, 3, 2 } },
+            { { 0, 0, 0 }, { 1, 0, 1 }, { 2, 0, 2 } },
+            { { 0, 3, 2 }, { 2, 3, 1 }, { 4, 3, 0 } },
+            { { 0, 2, 2 }, { 2, 1, 2 }, { 4, 0, 2 } },
+            { { 0, 3, 2 }, { 1, 3, 1 }, { 2, 3, 0 } },
+            { { 0, 2, 2 }, { 1, 1, 2 }, { 2, 0, 2 } },
+            { { 0, 0, 0 }, { 0, 1, 0 }, { 0, 2, 0 } },
+            { { 0, 0, 0 }, { 0, 1, 1 }, { 0, 2, 2 } },
+            { { 0, 3, 0 }, { 1, 2, 1 }, { 2, 1, 2 } },
+            { { 0, 0, 2 }, { 0, 1, 1 }, { 0, 2, 0 } },
+            { { 0, 0, 2 }, { 2, 0, 1 }, { 4, 0, 0 } },
+            { { 1, 1, 2 }, { 2, 2, 2 }, { 3, 3, 2 } },
+            { { 0, 1, 0 }, { 0, 2, 1 }, { 0, 3, 2 } },
+            { { 0, 0, 2 }, { 1, 0, 1 }, { 2, 0, 0 } },
+            { { 0, 2, 0 }, { 1, 1, 0 }, { 2, 0, 0 } },
+            { { 0, 1, 2 }, { 1, 2, 1 }, { 2, 3, 0 } },
+            { { 0, 2, 0 }, { 1, 2, 0 }, { 2, 2, 0 } },
+            { { 0, 3, 0 }, { 1, 3, 0 }, { 2, 3, 0 } },
+            { { 0, 1, 2 }, { 0, 2, 1 }, { 0, 3, 0 } },
+            { { 0, 0, 2 }, { 1, 0, 2 }, { 2, 0, 2 } },
+            { { 0, 3, 2 }, { 1, 3, 2 }, { 2, 3, 2 } },
+            { { 0, 0, 0 }, { 1, 1, 0 }, { 2, 2, 0 } },
+            { { 0, 0, 2 }, { 0, 1, 2 }, { 0, 2, 2 } },
+            { { 1, 0, 2 }, { 1, 1, 2 }, { 1, 2, 2 } },
+            { { 0, 3, 2 }, { 2, 2, 1 }, { 4, 1, 0 } },
+            { { 0, 2, 2 }, { 2, 2, 2 }, { 4, 2, 2 } },
+            { { 0, 2, 0 }, { 2, 1, 0 }, { 4, 0, 0 } },
+            { { 0, 3, 2 }, { 2, 3, 2 }, { 4, 3, 2 } },
+            { { 1, 0, 0 }, { 1, 1, 1 }, { 1, 2, 2 } },
+            { { 0, 2, 0 }, { 1, 1, 1 }, { 2, 0, 2 } },
+            { { 1, 1, 0 }, { 1, 2, 0 }, { 1, 3, 0 } },
+            { { 0, 3, 2 }, { 1, 2, 2 }, { 2, 1, 2 } },
+            { { 0, 0, 0 }, { 1, 0, 0 }, { 2, 0, 0 } },
+            { { 0, 3, 0 }, { 2, 3, 0 }, { 4, 3, 0 } },
+            { { 1, 1, 0 }, { 2, 2, 1 }, { 3, 3, 2 } },
+            { { 0, 0, 2 }, { 2, 0, 2 }, { 4, 0, 2 } },
+            { { 0, 1, 0 }, { 0, 2, 0 }, { 0, 3, 0 } },
+            { { 0, 2, 2 }, { 1, 1, 1 }, { 2, 0, 0 } },
+            { { 0, 1, 0 }, { 2, 1, 0 }, { 4, 1, 0 } },
+            { { 0, 0, 2 }, { 1, 1, 1 }, { 2, 2, 0 } },
+            { { 1, 0, 2 }, { 2, 1, 2 }, { 3, 2, 2 } },
+            { { 0, 1, 2 }, { 2, 2, 1 }, { 4, 3, 0 } },
+            };
+            std::vector<Step> made;
+            for (const auto& line : lines)
+                made.push_back ({ place (line[0][0], line[0][1], line[0][2]), place (line[2][0], line[2][1], line[2][2]),
+                                  place (line[1][0], line[1][1], line[1][2]).name });
+            return made;
         }();
         return all;
     }

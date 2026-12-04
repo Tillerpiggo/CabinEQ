@@ -246,11 +246,12 @@ loads the VST3 to EQ everything the Mac plays.
   halfway along it, played an end, the middle, the other end, the middle, round and round. The line isn't drawn: you
   listen for whether the middle one sits on the straight line between the other two, halfway along, and put right
   what you hear on the curve yourself. **Next** goes on to the next line (and **Back** to the one before); **Show**
-  names the line's three points. The lines are the 49 straight lines of a 3 x 3 x 3 grid of points, on a stage from
-  10% to 90% across and up, and 12 dB deep (nearer is louder), longest first, as a longer line shows a bend more: the
-  4 corner to corner lines; the 18 as long as a face's diagonal (the 6 through the centre, then the 12 on the outer
-  faces); and the 27 as long as an edge (the 3 through the centre first). After the last it's the first again, another
-  round, since putting one line right can bend the ones before it. It's `ThreePointView.h`.
+  names the line's three points (across / up / deep). The lines are 50 of the straight lines of a grid of points 5
+  across (far left, left, centre, right, far right), 4 up (bottom, low, high, top) and 3 deep (far, mid, near), on a
+  stage from 10% to 90% across and up, and 12 dB deep (nearer is louder), in a set order: the one that leaves the least
+  distortion once the lines so far are all straight. Most are on the left side or cross the midline, the right being
+  its mirror. After the last it's the first again, another round, since putting one line right can bend the ones
+  before it. It's `ThreePointView.h`.
 - **Calibration heights** (the Heights buttons beside the modes): how the low cuts are spaced between 20 Hz and
   20 kHz, wherever they come from a height: the grid's rows, up Drag mode's field, and the guided arrangements.
   **Log**, the default, is even in octaves (three rows: about 112 Hz, 632 Hz and 3.6 kHz). **Hz** is even in Hz
