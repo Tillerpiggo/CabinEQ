@@ -1234,8 +1234,8 @@ public:
     /// What the depth works on: what plays at each level in turn before the next thing does. A dot, a row
     /// (for spots, a spot across its pan steps), a column (which goes column by column, down each, instead of
     /// row by row; for spots, a pan step down every spot), or the whole cycle of every position.
-    enum class DepthUnit { dot = 0, row = 1, cycle = 2, column = 3 };
-    void setDepthUnit (DepthUnit unit)  { depthUnit = juce::jlimit (0, 3, (int) unit); }
+    enum class DepthUnit { dot = 0, row = 1, cycle = 2, column = 3, path = 4 }; // path: the grid's dots along the shortest way through them all, there and back
+    void setDepthUnit (DepthUnit unit)  { depthUnit = juce::jlimit (0, 4, (int) unit); }
     DepthUnit getDepthUnit() const      { return (DepthUnit) depthUnit.load(); }
 
     /// How many times that plays at each level before it goes up one
@@ -1817,6 +1817,66 @@ private:
             const int lineCount = byColumn ? rowLength : rowCount, lineLength = byColumn ? rowCount : rowLength;
             auto positionOf = [&] (int line, int along) { return byColumn ? along * rowLength + line : line * rowLength + along; };
 
+            // Path (the grid's): the shortest way through all its dots (or the picked ones), there and back, the
+            // ends once each way; each dot at every level, and its repeats, before the next
+            const bool pathPlays = modeNow == Mode::grid && unit == DepthUnit::path;
+            if (pathPlays)
+            {
+                juce::uint64 key = (juce::uint64) rowCount * 1000003u + (juce::uint64) rowLength * 10007u + (juce::uint64) numRows.load() * 131u + (anySelected ? 1u : 0u);
+                for (const auto& word : selected)
+                    key = key * 6364136223846793005ULL + word.load() + 1442695040888963407ULL;
+                if (key != gridPathKey)
+                {
+                    gridPathKey = key;
+                    buildGridPath (rowCount, rowLength, anySelected);
+                    gridPathAt = 0;
+                    gridPathForward = true;
+                    gridPathStarted = false;
+                    depthLevel = depthRepeat = 0;
+                    seqGridDot = 0;
+                }
+                const int depthRuns = depth.load(), repeats = depthRepeats.load();
+                const bool gridCells = gridCellsOn.load();
+                if (! gridPathStarted)
+                {
+                    gridPathStarted = true;
+                }
+                else if (gridCells && seqGridDot < 3)
+                {
+                    ++seqGridDot; // a 2 x 2 plays all four of its dots
+                }
+                else
+                {
+                    seqGridDot = 0;
+                    if (++depthRepeat >= repeats)
+                    {
+                        depthRepeat = 0;
+                        if (++depthLevel >= depthRuns)
+                        {
+                            depthLevel = 0;
+                            if (gridPathLength > 1)
+                            {
+                                if (gridPathForward && gridPathAt >= gridPathLength - 1)
+                                    gridPathForward = false; // turning back at its end
+                                else if (! gridPathForward && gridPathAt <= 0)
+                                    gridPathForward = true;
+                                gridPathAt += gridPathForward ? 1 : -1;
+                            }
+                        }
+                    }
+                }
+                depthLevel = std::min (depthLevel, depthRuns - 1);
+                const int position = gridPath[(size_t) juce::jlimit (0, std::max (0, gridPathLength - 1), gridPathAt)];
+                currentGridDot = seqGridDot;
+                burst = burstAt (modeNow, position, gridCells ? seqGridDot : position % rowLength);
+                currentPosition = burst.position;
+                if (depthRuns > 1)
+                    burst.levelDb += floorDb.load() * (float) (depthRuns - 1 - depthLevel) / (float) (depthRuns - 1);
+                seqRow = seqColumn = -1; // so the other orders start afresh after it
+            }
+            else
+            { // the other orders, a line at a time
+
             auto nextInRow = [&] (int line, int after)
             {
                 for (int along = after + 1; along < lineLength; ++along)
@@ -1922,6 +1982,7 @@ private:
             // Quietest first: each level is a step up, from the floor to full level
             if (depthRuns > 1)
                 burst.levelDb += floorDb.load() * (float) (depthRuns - 1 - depthLevel) / (float) (depthRuns - 1);
+            } // the other orders
         }
 
         // Symmetry's line: when a new cycle starts, its dot plays first, then takes a step
@@ -2656,6 +2717,146 @@ private:
     int samplesUntilNext = 0;
     int seqRow = -1, seqColumn = -1; // where it's playing: the row, and the place along it (by columns, the column, and how far down)
     bool seqByColumn = false;
+    // Path: the grid's positions in the order the shortest way through them goes, and where along it it's got to
+    std::array<int, maxGridPositions> gridPath {};
+    int gridPathLength = 0, gridPathAt = 0;
+    bool gridPathForward = true, gridPathStarted = false;
+    juce::uint64 gridPathKey = 0;
+
+    /// Audio thread, when the grid or what's picked on it changes: the shortest way through all its dots (or the
+    /// picked ones). With ten or fewer, every way is tried, so it's the shortest there is. With more: from the first,
+    /// always on to the nearest not yet visited; then any stretch of it turned round, or any dot moved elsewhere along
+    /// it, wherever that shortens it, till nothing does. That's short, though not always the very shortest. On a whole
+    /// grid it's along a row, back along the next, and so on (or down and up its columns, if they're closer together).
+    void buildGridPath (int rowCount, int rowLength, bool anySelected) noexcept
+    {
+        const int rows = std::max (1, numRows.load());
+        std::array<float, maxGridPositions> x {}, y {}, z {};
+        int count = 0;
+        for (int position = 0; position < std::min (rowCount * rowLength, maxGridPositions); ++position)
+        {
+            if (anySelected && ! isSelected (position))
+                continue;
+            const int row = position / rowLength, column = position % rowLength;
+            x[(size_t) count] = rowLength > 1 ? (float) column / (float) (rowLength - 1) : 0.5f;
+            y[(size_t) count] = rows > 1 ? (float) (row % rows) / (float) (rows - 1) : 0.5f;
+            z[(size_t) count] = 0.5f * (float) (row / rows); // the back layer, behind
+            gridPath[(size_t) count++] = position;
+        }
+        gridPathLength = count;
+        if (count < 3)
+            return;
+        std::array<int, maxGridPositions> order {}; // indices into x, y, z
+        std::array<bool, maxGridPositions> used {};
+        const auto distance = [&] (int a, int b)
+        {
+            const float dx = x[(size_t) a] - x[(size_t) b], dy = y[(size_t) a] - y[(size_t) b], dz = z[(size_t) a] - z[(size_t) b];
+            return std::sqrt (dx * dx + dy * dy + dz * dz);
+        };
+        if (count <= 10)
+        {
+            // Few enough to try every way: the shortest ending at each dot through each set of them, built up a dot at a time
+            constexpr int most = 10;
+            std::array<std::array<float, most>, 1 << most> best {};
+            std::array<std::array<signed char, most>, 1 << most> from {};
+            const int sets = 1 << count;
+            for (int set = 1; set < sets; ++set)
+                for (int last = 0; last < count; ++last)
+                {
+                    if ((set & (1 << last)) == 0)
+                        continue;
+                    const int rest = set & ~(1 << last);
+                    best[(size_t) set][(size_t) last] = rest == 0 ? 0.0f : 1.0e9f;
+                    from[(size_t) set][(size_t) last] = -1;
+                    for (int before = 0; before < count; ++before)
+                        if ((rest & (1 << before)) != 0)
+                            if (const float length = best[(size_t) rest][(size_t) before] + distance (before, last); length < best[(size_t) set][(size_t) last] - 1.0e-6f)
+                                best[(size_t) set][(size_t) last] = length, from[(size_t) set][(size_t) last] = (signed char) before;
+                }
+            int last = 0;
+            for (int candidate = 1; candidate < count; ++candidate)
+                if (best[(size_t) sets - 1][(size_t) candidate] < best[(size_t) sets - 1][(size_t) last] - 1.0e-6f)
+                    last = candidate;
+            int set = sets - 1;
+            for (int i = count - 1; i >= 0; --i)
+            {
+                order[(size_t) i] = last;
+                const int before = from[(size_t) set][(size_t) last];
+                set &= ~(1 << last);
+                last = before;
+            }
+            if (order[0] > order[(size_t) count - 1])
+                std::reverse (order.begin(), order.begin() + count); // from its end nearer the top left
+            std::array<int, maxGridPositions> exact {};
+            for (int i = 0; i < count; ++i)
+                exact[(size_t) i] = gridPath[(size_t) order[(size_t) i]];
+            std::copy (exact.begin(), exact.begin() + count, gridPath.begin());
+            return;
+        }
+        order[0] = 0;
+        used[0] = true;
+        for (int i = 1; i < count; ++i)
+        {
+            int nearest = -1;
+            float best = 1.0e9f;
+            for (int candidate = 0; candidate < count; ++candidate)
+                if (! used[(size_t) candidate])
+                    if (const float d = distance (order[(size_t) i - 1], candidate); d < best - 1.0e-6f)
+                        best = d, nearest = candidate;
+            order[(size_t) i] = nearest;
+            used[(size_t) nearest] = true;
+        }
+        for (int pass = 0; pass < 30; ++pass)
+        {
+            bool shorter = false;
+            for (int i = 0; i < count - 1; ++i)
+                for (int j = i + 1; j < count; ++j)
+                {
+                    if (i == 0 && j == count - 1)
+                        continue; // the whole of it turned round is no shorter
+                    // Turning i to j round: the joins either side of the stretch change
+                    const float before = (i > 0 ? distance (order[(size_t) i - 1], order[(size_t) i]) : 0.0f) + (j < count - 1 ? distance (order[(size_t) j], order[(size_t) j + 1]) : 0.0f);
+                    const float after = (i > 0 ? distance (order[(size_t) i - 1], order[(size_t) j]) : 0.0f) + (j < count - 1 ? distance (order[(size_t) i], order[(size_t) j + 1]) : 0.0f);
+                    if (after < before - 1.0e-5f)
+                    {
+                        std::reverse (order.begin() + i, order.begin() + j + 1);
+                        shorter = true;
+                    }
+                }
+            // And any one dot taken out and put between two others, wherever that shortens it
+            for (int i = 0; i < count; ++i)
+            {
+                const int dot = order[(size_t) i];
+                const float out = (i > 0 ? distance (order[(size_t) i - 1], dot) : 0.0f) + (i < count - 1 ? distance (dot, order[(size_t) i + 1]) : 0.0f)
+                                  - (i > 0 && i < count - 1 ? distance (order[(size_t) i - 1], order[(size_t) i + 1]) : 0.0f);
+                int to = -1; // it goes before what's at 'to' now (count: at the end)
+                float most = 1.0e-5f;
+                for (int j = 0; j <= count; ++j)
+                {
+                    if (j == i || j == i + 1)
+                        continue;
+                    const float in = (j > 0 ? distance (order[(size_t) j - 1], dot) : 0.0f) + (j < count ? distance (dot, order[(size_t) j]) : 0.0f)
+                                     - (j > 0 && j < count ? distance (order[(size_t) j - 1], order[(size_t) j]) : 0.0f);
+                    if (out - in > most)
+                        most = out - in, to = j;
+                }
+                if (to >= 0)
+                {
+                    if (to > i)
+                        std::rotate (order.begin() + i, order.begin() + i + 1, order.begin() + to);
+                    else
+                        std::rotate (order.begin() + to, order.begin() + i, order.begin() + i + 1);
+                    shorter = true;
+                }
+            }
+            if (! shorter)
+                break;
+        }
+        std::array<int, maxGridPositions> positions {};
+        for (int i = 0; i < count; ++i)
+            positions[(size_t) i] = gridPath[(size_t) order[(size_t) i]];
+        std::copy (positions.begin(), positions.begin() + count, gridPath.begin());
+    }
     int depthLevel = 0;  // which level the row's being played at: 0 is the quietest
     int depthRepeat = 0; // how many times it's been played at that level
     PinkNoise pinkSource { juce::Random (42) };

@@ -360,13 +360,14 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
 
     // What the depth and repeats work on
     // In the order they're shown: Dot, Row, Col, Cycle
-    const char* unitNames[] { "Dot", "Row", "Col", "Cycle" };
+    const char* unitNames[] { "Dot", "Row", "Col", "Cycle", "Path" };
     const char* unitTips[] {
         "Each dot plays at every level (and its repeats) before the next dot",
         "Each row plays at every level (and its repeats) before the next row. On the graph, a row is a spot across its pan steps.",
         "Goes down each column in turn, and each column plays at every level (and its repeats) before the next column. "
         "On the graph, a column is one pan step down every spot.",
-        "Every dot plays at one level (and its repeats), then every dot at the next level"
+        "Every dot plays at one level (and its repeats), then every dot at the next level",
+        "The grid's dots (or the picked ones) along the shortest way through them all, there and back. Each dot plays at every level (and its repeats) before the next."
     };
     const auto& units = depthUnitShown;
     for (size_t i = 0; i < depthUnitButtons.size(); ++i)
@@ -379,7 +380,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         addAndMakeVisible (button);
     }
     setUpLabel (depthUnitLabel, "On each");
-    setDepthUnit ((CalibrationPlayer::DepthUnit) juce::jlimit (0, 3, (int) state.getProperty (idDepthUnit, (int) CalibrationPlayer::DepthUnit::row)));
+    setDepthUnit ((CalibrationPlayer::DepthUnit) juce::jlimit (0, 4, (int) state.getProperty (idDepthUnit, (int) CalibrationPlayer::DepthUnit::row)));
 
     // How the heights are spaced
     const char* spacingNames[] { "Log", "Mel", "Hz" };
@@ -2652,7 +2653,7 @@ void CalibrationPanel::updateDepthControls()
     const bool guided = isGuidedMode(), constant = constantButton.getToggleState() && ! guided;
     constantButton.setEnabled (! guided);
     for (auto* component : std::initializer_list<juce::Component*> { &depthSlider, &depthLabel, &repeatsSlider, &repeatsLabel, &depthUnitLabel,
-                                                                    &depthUnitButtons[0], &depthUnitButtons[1], &depthUnitButtons[2], &depthUnitButtons[3] })
+                                                                    &depthUnitButtons[0], &depthUnitButtons[1], &depthUnitButtons[2], &depthUnitButtons[3], &depthUnitButtons[4] })
         component->setEnabled (! guided && ! constant);
     for (auto* component : std::initializer_list<juce::Component*> { &speedSlider, &speedLabel, &attackSlider, &attackLabel, &releaseSlider, &releaseLabel })
         component->setEnabled (! constant);
