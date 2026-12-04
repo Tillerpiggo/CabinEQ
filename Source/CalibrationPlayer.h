@@ -789,7 +789,7 @@ public:
 
     /// Symmetry's line: one more dot, on the centre line, played once a cycle after the others, that moves a step up or
     /// down each time, back and forth between the line's two ends. Its position, as the next one played, is getSymmetryCount().
-    static constexpr float minLineStepShare = 0.01f, maxLineStepShare = 0.25f, defaultLineStepShare = 0.05f;
+    static constexpr float minLineStepShare = 0.01f, maxLineStepShare = 1.0f, defaultLineStepShare = 0.05f;
     void setSymmetryLineOn (bool shouldUse)
     {
         if (shouldUse && ! symmetryLineOn.load())
@@ -2003,7 +2003,17 @@ private:
                 currentPosition = burst.position;
 
                 // Round the circle, clockwise; or along the line, turning back at either end
-                const float step = symmetryLineStep.load();
+                // Step is the share of the line it crosses in a cycle (once round the dots), however long the line is and
+                // however many times it hits in that cycle: each hit goes its share of that
+                int hitsACycle = symmetryLineHits.load();
+                if (together)
+                {
+                    int dots = 0;
+                    for (int position = 0; position < getSymmetryCount(); ++position)
+                        dots += symmetryPositionPlays (position) ? 1 : 0;
+                    hitsACycle *= std::max (1, dots); // its hits with every dot
+                }
+                const float step = symmetryLineStep.load() / (float) std::max (1, hitsACycle); // round the circle or the rectangle, the same
                 symmetryCircleAngle = std::remainder (symmetryCircleAngle - (circle ? juce::MathConstants<float>::twoPi * step : 0.0f), juce::MathConstants<float>::twoPi);
                 if (rect)
                     symmetryRectRound = std::fmod (symmetryRectRound + step, 1.0f); // clockwise round the rectangle
@@ -2012,7 +2022,6 @@ private:
                 // (the zigzag's, along its edges)
                 const float flat = zigzag ? symmetryZigzagLength() : high - low;
                 const float depth = (highDb - lowDb) / depthDbPerField, length = std::sqrt (flat * flat + depth * depth);
-                // Step is a share of the line, however long it is, so it's as many hits from end to end either way
                 juce::ignoreUnused (length);
                 const float stepT = step;
                 float next = symmetryLineT + (symmetryLineRising ? stepT : -stepT);

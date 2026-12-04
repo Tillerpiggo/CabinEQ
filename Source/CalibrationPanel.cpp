@@ -859,7 +859,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         return juce::String (v, v < 10.0 ? 1 : 0) + (player.isSymmetryLineCircle() ? "% of a turn" : player.hasSymmetryLineRect() ? "% of the way round" : "% a cycle");
     };
     symmetryLineStepSlider.updateText();
-    symmetryLineStepSlider.setTooltip ("How far the line's dot moves each hit, as a share of the line's own length, so a longer line takes no longer to cross. Double-click for 5%.");
+    symmetryLineStepSlider.setTooltip ("How fast the line's dot crosses the line: the share of its length it goes each cycle (once round the dots), however long it is and however many times it hits. Right is faster; 100% crosses it in one cycle. Double-click for 5%.");
     symmetryLineStepSlider.onValueChange = [this]
     {
         setSymmetryLine (player.isSymmetryLineOn(), player.getSymmetryLineLow(), player.getSymmetryLineHigh(), (float) symmetryLineStepSlider.getValue() / 100.0f);
