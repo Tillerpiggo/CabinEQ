@@ -499,14 +499,12 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     symmetryLinePerDotButton.setTooltip ("The line's dot hits on every turn, at a steady tempo, and one of the dots hits along with every so many of its hits "
-                                         "(as many as 'line hits'), at the same moment. Turning it on with 1 line hit sets 8.");
+                                         "(as many as 'line hits'), at the same moment.");
     symmetryLinePerDotButton.setClickingTogglesState (false);
     symmetryLinePerDotButton.onClick = [this]
     {
         auto& state = processor.parameters.state;
         CalibrationSettings::setSymmetryLinePerDot (state, player, ! player.isSymmetryLinePerDot());
-        if (player.isSymmetryLinePerDot() && player.getSymmetryLineHits() == 1)
-            CalibrationSettings::setSymmetryLineHits (state, player, 8); // a dot to every eight of the line's
         refreshSpots();
         repaint();
     };
