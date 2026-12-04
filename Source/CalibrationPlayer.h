@@ -1774,34 +1774,45 @@ private:
             symmetryWaveCornerAt = std::min (symmetryWaveCornerAt, waveCorners - 1); // if it's had teeth taken away
             const float lowDb = symmetryLineLowDb.load(), highDb = symmetryLineHighDb.load();
             symmetryLineY = low + (high - low) * symmetryLineT; // how far along it it's got, 0 to 1, wherever its ends are now
+            const bool circle = symmetryLineCircle.load();
+            const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle)
+                             : rect ? symmetryRectPoint (symmetryRectRound)
+                             : wave ? symmetryWaveCorner (symmetryWaveCornerAt)
+                             : zigzag ? symmetryZigzagPoint (symmetryLineT) : symmetryLinePoint (symmetryLineY);
             // A new cycle: back to an earlier dot, or with just one dot a cycle, any dot after the first
-            if (lastSymmetryPosition >= 0 && (burst.position < lastSymmetryPosition || getSymmetryCount() == 1))
+            const bool newCycle = lastSymmetryPosition >= 0 && (burst.position < lastSymmetryPosition || getSymmetryCount() == 1);
+            bool linePlays = newCycle;
+            if (isSymmetryEdgeNearestActive() && symmetryCentre.load() != 2)
+            {
+                // Nearest: the top row's two, the line's dot, then the rows below. The cycle's columns are the ones
+                // either side of where the line's dot will play in it, fixed as it starts; its first dot, picked
+                // by the last cycle's, picked again: the first that plays, from the top left
+                if (newCycle || lastSymmetryPosition < 0)
+                {
+                    edgeNearestX = point.x;
+                    int first = 0;
+                    while (first < getSymmetryCount() - 1 && ! symmetryPositionPlays (first))
+                        ++first;
+                    if (burst.position != first)
+                    {
+                        const int rowLength = std::max (1, layout (modeNow).second), row = first / rowLength, column = first % rowLength;
+                        const float depthDb = burst.levelDb - burstAt (modeNow, burst.position, seqByColumn ? seqRow : seqColumn).levelDb;
+                        burst = burstAt (modeNow, first, column);
+                        burst.levelDb += depthDb; // as far up from the floor as the one it replaces
+                        currentPosition = burst.position;
+                        seqRow = seqByColumn ? column : row;
+                        seqColumn = seqByColumn ? row : column;
+                    }
+                }
+                const int across = symmetryAcrossDots.load();
+                linePlays = lastSymmetryPosition >= 0 && lastSymmetryPosition < across && burst.position >= across; // off the top row
+            }
+            if (linePlays)
             {
                 pendingAfterLine = burst;
                 burst = {};
                 burst.position = getSymmetryCount();
-                const bool circle = symmetryLineCircle.load();
-                const auto point = circle ? symmetryCirclePoint (symmetryCircleAngle)
-                                 : rect ? symmetryRectPoint (symmetryRectRound)
-                                 : wave ? symmetryWaveCorner (symmetryWaveCornerAt)
-                                 : zigzag ? symmetryZigzagPoint (symmetryLineT) : symmetryLinePoint (symmetryLineY);
                 const float waveShare = symmetryWaveCornerShare (symmetryWaveCornerAt);
-
-                // Nearest: this cycle's columns are the ones either side of where the line's dot plays now. Its first
-                // dot was picked by the last cycle's, so picked again: the first that plays, from the top left
-                edgeNearestX = point.x;
-                int first = 0;
-                while (first < getSymmetryCount() - 1 && ! symmetryPositionPlays (first))
-                    ++first;
-                if (isSymmetryEdgeNearestActive() && pendingAfterLine->position != first)
-                {
-                    const int rowLength = std::max (1, layout (modeNow).second), row = first / rowLength, column = first % rowLength;
-                    const float depthDb = pendingAfterLine->levelDb - burstAt (modeNow, pendingAfterLine->position, seqByColumn ? seqRow : seqColumn).levelDb;
-                    pendingAfterLine = burstAt (modeNow, first, column);
-                    pendingAfterLine->levelDb += depthDb; // as far up from the floor as the one it replaces
-                    seqRow = seqByColumn ? column : row;
-                    seqColumn = seqByColumn ? row : column;
-                }
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0,
                                (circle ? depthDbPerField * symmetryCircleDepth (symmetryCircleAngle)
                                        : lowDb + (highDb - lowDb) * (wave ? waveShare : symmetryLineT)) // nearer is louder
