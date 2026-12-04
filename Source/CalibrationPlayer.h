@@ -582,7 +582,8 @@ public:
     static constexpr int maxLineHits = 16;
     void setSymmetryLineHits (int hits) { symmetryLineHits = juce::jlimit (1, maxLineHits, hits); }
     int getSymmetryLineHits() const noexcept { return symmetryLineHits.load(); }
-    /// Per dot: the line's hits come after every one of the dots, not once a cycle: a dot, the line's hits, the next dot, the line's hits
+    /// Per dot: the line's dot hits on every turn, at a steady tempo, and one of the dots hits along with every so many of
+    /// its hits (as many as the line's hits), at the same moment, not in a turn of its own
     void setSymmetryLinePerDot (bool perDot) { symmetryLinePerDot = perDot; }
     bool isSymmetryLinePerDot() const noexcept { return symmetryLinePerDot.load(); }
     /// Slow: Symmetry's dots, all but the line's, at a quarter of the speed (each takes four turns) and with a release this many times as long
@@ -1685,8 +1686,10 @@ private:
         }
 
         // The line's dot hitting again first, if it hits more than once a cycle
-        const bool lineAgain = pendingAfterLine.has_value() && lineHitsLeft > 0 && modeNow == Mode::square && symmetryOn.load()
-                               && symmetryLineOn.load() && symmetryGroups.load() != 7;
+        // Per dot: the line hits on every turn, at a steady tempo, and a dot hits along with every so many of its hits
+        const bool lineLive = modeNow == Mode::square && symmetryOn.load() && symmetryLineOn.load() && symmetryGroups.load() != 7;
+        const bool together = lineLive && symmetryLinePerDot.load();
+        const bool lineAgain = lineLive && lineHitsLeft > 0 && (pendingAfterLine.has_value() || together);
 
         // A cycle's first burst, held back while the line's dot played: now it plays
         if (pendingAfterLine.has_value() && ! lineAgain)
@@ -1702,7 +1705,8 @@ private:
 
         if (lineAgain)
         {
-            burst = *pendingAfterLine; // still held, till the line's had its hits
+            if (pendingAfterLine.has_value())
+                burst = *pendingAfterLine; // still held, till the line's had its hits
             pendingAfterLine.reset();
         }
         else if (modeNow == Mode::sequence)
@@ -1942,12 +1946,23 @@ private:
                 const int across = symmetryAcrossDots.load();
                 linePlays = lastSymmetryPosition >= 0 && lastSymmetryPosition < across && burst.position >= across; // off the top row
             }
-            if (symmetryLinePerDot.load() && ! lineAgain)
-                linePlays = lastSymmetryPosition >= 0; // its hits after every dot, not just once a cycle
+            if (together)
+                linePlays = true; // the line on every turn
+            int togetherDot = -2;
             if (linePlays)
             {
                 lineHitsLeft = lineAgain ? lineHitsLeft - 1 : symmetryLineHits.load() - 1; // how many more before the held one plays
-                pendingAfterLine = burst;
+                if (together)
+                {
+                    // The dot at the same moment as this hit of the line's, not in a turn of its own
+                    togetherDot = burst.position;
+                    if (burst.position >= 0)
+                        startVoice (modeNow, burst);
+                }
+                else
+                {
+                    pendingAfterLine = burst;
+                }
                 burst = {};
                 burst.position = getSymmetryCount();
                 const float waveShare = symmetryWaveCornerShare (symmetryWaveCornerAt);
@@ -2020,7 +2035,10 @@ private:
             symmetryLineShownT = symmetryLineT;
             symmetryLineShownDb = lowDb + (highDb - lowDb) * (wave ? symmetryWaveCornerShare (symmetryWaveCornerAt) : symmetryLineT);
             symmetryCircleShownAngle = symmetryCircleAngle;
-            lastSymmetryPosition = pendingAfterLine.has_value() ? -1 : burst.position;
+            if (togetherDot == -2)
+                lastSymmetryPosition = pendingAfterLine.has_value() ? -1 : burst.position;
+            else if (togetherDot >= 0)
+                lastSymmetryPosition = togetherDot; // the dot that hit with the line
         }
         startVoice (modeNow, burst);
     }

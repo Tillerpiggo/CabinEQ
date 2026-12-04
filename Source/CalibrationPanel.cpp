@@ -481,8 +481,8 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryFiveButton);
-    symmetryLinePerDotButton.setTooltip ("The line's hits after every one of the dots, not once a cycle: a dot, the line's hits, the next dot, the line's hits. "
-                                         "Turning it on with 1 line hit sets 8.");
+    symmetryLinePerDotButton.setTooltip ("The line's dot hits on every turn, at a steady tempo, and one of the dots hits along with every so many of its hits "
+                                         "(as many as 'line hits'), at the same moment. Turning it on with 1 line hit sets 8.");
     symmetryLinePerDotButton.setClickingTogglesState (false);
     symmetryLinePerDotButton.onClick = [this]
     {
