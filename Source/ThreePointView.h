@@ -10,19 +10,18 @@
     isn't drawn. Next goes on to the next line; what you hear you put right
     on the curve yourself.
 
-    The lines, in order, on a stage that's pan across, height up (the low cut)
-    and depth (level: nearer is louder):
+    The lines are the 49 straight lines of a 3 x 3 x 3 grid of points, on a
+    stage that's pan across, height up (the low cut) and depth (level: nearer
+    is louder), longest first, as a longer line shows a bend more:
 
-      the anchors      left, right and top, never adjusted
-      1                left, centre, right: the centre's the one to place
-      2                top, centre, bottom: the bottom's
-      3 to 10          each corner in two: the point halfway between two points
-                       there already, then the corner on the line from the
-                       centre through that point
-      11 to 16         the four edges and the two diagonals, as checks
-      17 to 25         the same in depth: straight back through the centre,
-                       then lines from a near point through the centre to the
-                       far one opposite
+      1 to 4           the corner to corner lines, through the centre
+      5 to 22          the lines as long as a face's diagonal: the 6 through the
+                       centre, then the 12 on the outer faces
+      23 to 49         the lines as long as an edge: the 3 through the centre,
+                       then the other 24
+
+    After the last it's the first again, another round: putting one line right
+    can bend the ones before it.
 
   ==============================================================================
 */
@@ -40,60 +39,64 @@ public:
     struct Place
     {
         float across, up, deep;
-        const char* name;
+        juce::String name;
     };
     struct Step
     {
         Place first, last;
-        const char* middle;  // the halfway point's name
-        const char* placing; // which of the three is the new one, or nullptr for a check
+        juce::String middle; // the halfway point's name
     };
 
     static constexpr float low = 0.1f, high = 0.9f, mid = 0.5f;
     static constexpr float depthSpanDb = 12.0f; // from the far side to the near
 
+    /// One of the grid's 27 points, each index 0, 1 or 2: from the left, from the bottom, from the far side
+    static Place place (int across, int up, int deep)
+    {
+        static const char* const upNames[] { "Bottom", "", "Top" };
+        static const char* const acrossNames[] { "left", "", "right" };
+        static const char* const deepNames[] { "far", "", "near" };
+        juce::String name (upNames[up]);
+        if (across != 1)
+            name << (name.isEmpty() ? "" : " ") << acrossNames[across];
+        if (deep != 1)
+            name << (name.isEmpty() ? "" : ", ") << deepNames[deep];
+        if (name.isEmpty())
+            name = "Centre";
+        const float at[] { low, mid, high };
+        return { at[across], at[up], 0.5f * (float) deep, name.substring (0, 1).toUpperCase() + name.substring (1) };
+    }
+
     static const std::vector<Step>& steps()
     {
-        static const Place left { low, mid, mid, "Left" }, right { high, mid, mid, "Right" }, top { mid, high, mid, "Top" }, bottom { mid, low, mid, "Bottom" },
-                           centre { mid, mid, mid, "Centre" },
-                           topLeft { low, high, mid, "Top left" }, topRight { high, high, mid, "Top right" },
-                           bottomLeft { low, low, mid, "Bottom left" }, bottomRight { high, low, mid, "Bottom right" },
-                           near { mid, mid, 1.0f, "Near" }, far { mid, mid, 0.0f, "Far" },
-                           leftNear { low, mid, 1.0f, "Left, near" }, rightFar { high, mid, 0.0f, "Right, far" },
-                           leftFar { low, mid, 0.0f, "Left, far" }, rightNear { high, mid, 1.0f, "Right, near" },
-                           topNear { mid, high, 1.0f, "Top, near" }, bottomFar { mid, low, 0.0f, "Bottom, far" },
-                           topFar { mid, high, 0.0f, "Top, far" }, bottomNear { mid, low, 1.0f, "Bottom, near" },
-                           topLeftNear { low, high, 1.0f, "Top left, near" }, bottomRightFar { high, low, 0.0f, "Bottom right, far" },
-                           topRightNear { high, high, 1.0f, "Top right, near" }, bottomLeftFar { low, low, 0.0f, "Bottom left, far" },
-                           topLeftFar { low, high, 0.0f, "Top left, far" }, bottomRightNear { high, low, 1.0f, "Bottom right, near" },
-                           topRightFar { high, high, 0.0f, "Top right, far" }, bottomLeftNear { low, low, 1.0f, "Bottom left, near" };
-        static const std::vector<Step> all {
-            { left, right, "Centre", "Centre" },
-            { top, bottom, "Centre", "Bottom" },
-            { left, top, "Halfway, left to top", "Halfway, left to top" },
-            { centre, topLeft, "Halfway, left to top", "Top left" },
-            { top, right, "Halfway, top to right", "Halfway, top to right" },
-            { centre, topRight, "Halfway, top to right", "Top right" },
-            { right, bottom, "Halfway, right to bottom", "Halfway, right to bottom" },
-            { centre, bottomRight, "Halfway, right to bottom", "Bottom right" },
-            { bottom, left, "Halfway, bottom to left", "Halfway, bottom to left" },
-            { centre, bottomLeft, "Halfway, bottom to left", "Bottom left" },
-            { topLeft, topRight, "Top", nullptr },
-            { topRight, bottomRight, "Right", nullptr },
-            { bottomRight, bottomLeft, "Bottom", nullptr },
-            { bottomLeft, topLeft, "Left", nullptr },
-            { topLeft, bottomRight, "Centre", nullptr },
-            { topRight, bottomLeft, "Centre", nullptr },
-            { near, far, "Centre", nullptr },
-            { leftNear, rightFar, "Centre", nullptr },
-            { leftFar, rightNear, "Centre", nullptr },
-            { topNear, bottomFar, "Centre", nullptr },
-            { topFar, bottomNear, "Centre", nullptr },
-            { topLeftNear, bottomRightFar, "Centre", nullptr },
-            { topRightNear, bottomLeftFar, "Centre", nullptr },
-            { topLeftFar, bottomRightNear, "Centre", nullptr },
-            { topRightFar, bottomLeftNear, "Centre", nullptr },
-        };
+        static const std::vector<Step> all = []
+        {
+            std::vector<Step> lines;
+            // Longest first: a direction with three parts to it, then two, then one; of a length, those through the centre first
+            for (int parts = 3; parts >= 1; --parts)
+                for (int throughCentre = 1; throughCentre >= 0; --throughCentre)
+                    for (int dx = -1; dx <= 1; ++dx)
+                        for (int dy = -1; dy <= 1; ++dy)
+                            for (int dz = -1; dz <= 1; ++dz)
+                            {
+                                if (std::abs (dx) + std::abs (dy) + std::abs (dz) != parts)
+                                    continue;
+                                if (dx < 0 || (dx == 0 && (dy < 0 || (dy == 0 && dz < 0))))
+                                    continue; // each line one way round only
+                                for (int x = 0; x < 3; ++x)
+                                    for (int y = 0; y < 3; ++y)
+                                        for (int z = 0; z < 3; ++z)
+                                        {
+                                            const auto inside = [] (int v) { return v >= 0 && v <= 2; };
+                                            if (! inside (x - dx) || ! inside (x + dx) || ! inside (y - dy) || ! inside (y + dy) || ! inside (z - dz) || ! inside (z + dz))
+                                                continue;
+                                            if ((x == 1 && y == 1 && z == 1) != (throughCentre == 1))
+                                                continue;
+                                            lines.push_back ({ place (x - dx, y - dy, z - dz), place (x + dx, y + dy, z + dz), place (x, y, z).name });
+                                        }
+                            }
+            return lines;
+        }();
         return all;
     }
 
@@ -121,7 +124,7 @@ public:
         showButton.setTooltip ("Says which three points this line is. Off, you only hear it.");
         showButton.onClick = [this] { repaint(); };
         backButton.setTooltip ("The line before");
-        nextButton.setTooltip ("The next line. After the last, it's the first again.");
+        nextButton.setTooltip ("The next line. After the last, it's the first again: another round.");
         for (auto* button : { &backButton, &nextButton, &showButton })
             addAndMakeVisible (*button);
     }
@@ -134,6 +137,8 @@ public:
     void goTo (int step)
     {
         const int count = (int) steps().size();
+        if (step >= count)
+            ++round; // round again: putting one right can bend the ones before
         index = ((step % count) + count) % count;
         apply();
         repaint();
@@ -145,7 +150,7 @@ public:
         const auto& step = steps()[(size_t) index];
         g.setColour (Theme::accentBright);
         g.setFont (Theme::font (11.0f, true));
-        g.drawText ("LINE " + juce::String (index + 1) + " OF " + juce::String ((int) steps().size()), area.removeFromTop (16), juce::Justification::centredLeft);
+        g.drawText ("LINE " + juce::String (index + 1) + " OF " + juce::String ((int) steps().size()) + (round > 1 ? "   ROUND " + juce::String (round) : juce::String()), area.removeFromTop (16), juce::Justification::centredLeft);
         area.removeFromTop (6);
         g.setColour (Theme::text);
         g.setFont (Theme::font (14.0f, true));
@@ -159,11 +164,7 @@ public:
         {
             g.setColour (Theme::text);
             g.setFont (Theme::font (12.0f));
-            g.drawFittedText (juce::String (step.first.name) + "  -  " + step.middle + "  -  " + step.last.name, area.removeFromTop (18), juce::Justification::centredLeft, 1);
-            g.setColour (Theme::textDim);
-            g.drawFittedText (step.placing != nullptr ? "The one to place: " + juce::String (step.placing) + ". The others are settled."
-                                                      : juce::String ("A check: nothing to place. If it's off, go back to the corner's own lines."),
-                              area.removeFromTop (18), juce::Justification::centredLeft, 1);
+            g.drawFittedText (step.first.name + "  -  " + step.middle + "  -  " + step.last.name, area.removeFromTop (18), juce::Justification::centredLeft, 1);
         }
     }
 
@@ -179,6 +180,6 @@ public:
 
 private:
     CalibrationPlayer& player;
-    int index = 0;
+    int index = 0, round = 1;
     juce::TextButton backButton { "Back" }, nextButton { "Next" }, showButton { "Show" };
 };
