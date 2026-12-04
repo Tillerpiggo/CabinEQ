@@ -658,6 +658,28 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     edgeUpSlider.updateText();
     edgeUpSlider.setTooltip ("How many dots up each side, the corners counted. Double-click for 2, just the corners.");
     edgeNearestButton.setTooltip ("In the top and bottom rows, only the three dots nearest where the line's dot is across, following it as it moves. Needs the line on and more than 3 on top.");
+    edgeParallelButton.setTooltip ("The dots along two lines either side of the line instead, as long as it and turning with it, each with as many as 'top'. "
+                                   "Each cycle plays the three on one nearest the line's dot, the line's dot, then the three on the other. Off the field, a dot's silent. Needs a straight line.");
+    edgeParallelButton.setClickingTogglesState (false);
+    edgeParallelButton.onClick = [this]
+    {
+        CalibrationSettings::setSymmetryParallel (processor.parameters.state, player, ! player.isSymmetryParallel(), player.getSymmetryParallelGap());
+        refreshSpots();
+        repaint();
+    };
+    edgeParallelGapSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    edgeParallelGapSlider.setRange (CalibrationPlayer::minParallelGap * 100.0, CalibrationPlayer::maxParallelGap * 100.0, 0.5);
+    edgeParallelGapSlider.setValue (player.getSymmetryParallelGap() * 100.0, juce::dontSendNotification);
+    edgeParallelGapSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultParallelGap * 100.0);
+    edgeParallelGapSlider.textFromValueFunction = [] (double v) { return juce::String (v, std::abs (v - std::round (v)) < 0.01 ? 0 : 1) + "% gap"; };
+    edgeParallelGapSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
+    edgeParallelGapSlider.updateText();
+    edgeParallelGapSlider.setTooltip ("How far each of the two lines is from the line, as a share of the field. Double-click for 15%.");
+    edgeParallelGapSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setSymmetryParallel (processor.parameters.state, player, player.isSymmetryParallel(), (float) edgeParallelGapSlider.getValue() / 100.0f);
+        repaint();
+    };
     edgeNearestButton.setClickingTogglesState (false);
     edgeNearestButton.onClick = [this]
     {
@@ -986,7 +1008,8 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     symmetryColumn.setScrollBarThickness (6);
     for (auto* child : std::initializer_list<juce::Component*> { &symmetrySquareButton, &symmetryLineOnlyButton, &symmetryCentreButton, &symmetryLineButton,
                                                                  &symmetryLineCircleButton, &symmetryLineWaveButton, &symmetryLineAcrossButton, &symmetryMirrorButton,
-                                                                 &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider, &edgeNearestButton })
+                                                                 &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider, &edgeNearestButton,
+                                                                 &edgeParallelButton, &edgeParallelGapSlider })
         symmetryColumnContent.addChildComponent (child);
     for (auto& button : symmetryGroupButtons)
         symmetryColumnContent.addChildComponent (button);
@@ -1304,13 +1327,20 @@ void CalibrationPanel::layoutSymmetrySliders()
             if (button->isVisible())
                 under = button->getBounds();
         auto column = under.withY (under.getBottom() + 6).withHeight (28).expanded (8, 0);
-        for (auto* slider : { &edgeAcrossSlider, &edgeUpSlider })
+        // Top, side, Nearest, Parallel and its gap: whichever show, one under another
+        const auto place = [&] (juce::Component& item, bool isSlider)
         {
-            slider->setTextBoxStyle (juce::Slider::TextBoxBelow, false, column.getWidth(), 14);
-            slider->setBounds (column);
-            column.translate (0, 30);
-        }
-        edgeNearestButton.setBounds (under.withY (column.getY() + 2));
+            if (auto* slider = dynamic_cast<juce::Slider*> (&item))
+                slider->setTextBoxStyle (juce::Slider::TextBoxBelow, false, column.getWidth(), 14);
+            item.setBounds (isSlider ? column : under.withY (column.getY() + 2));
+            if (item.isVisible())
+                column.translate (0, isSlider ? 30 : 32);
+        };
+        place (edgeAcrossSlider, true);
+        place (edgeUpSlider, true);
+        place (edgeNearestButton, false);
+        place (edgeParallelButton, false);
+        place (edgeParallelGapSlider, true);
     }
     auto strip = symmetryBottom;
     juce::Array<juce::Slider*> shown;
@@ -1535,6 +1565,18 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         g.drawText ("Each group: width " + juce::String (juce::roundToInt (left.width * 100.0f)) + "%, height " + juce::String (juce::roundToInt (left.height * 100.0f)) + "%",
                     gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredRight, false);
     }
+    else if (player.isSymmetryParallelActive())
+    {
+        // The two lines either side of the line, end to end
+        const int across = player.getSymmetryAcrossDots();
+        g.setColour (Theme::accent.withAlpha (0.45f));
+        for (int row = 0; row < 2; ++row)
+            g.drawLine ({ toPanel (player.symmetryParallelDot (row * across)), toPanel (player.symmetryParallelDot (row * across + across - 1)) }, 1.2f);
+        g.setColour (Theme::textFaint);
+        g.setFont (Theme::font (10.5f));
+        g.drawText ("Parallel, " + juce::String (juce::roundToInt (player.getSymmetryParallelGap() * 100.0f)) + "% from the line",
+                    gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredRight, false);
+    }
     else
     {
     const auto square = player.getSymmetrySquare();
@@ -1705,6 +1747,8 @@ void CalibrationPanel::paintSymmetryMode (juce::Graphics& g)
         // With just the centres playing, the shape's dots are there to shape it, faint
         const bool isCurrent = ! centreOnly && isSounding (dot), isHot = dot == symmetryHover || (symmetryDragging && ! pair);
         const bool resting = ! player.symmetryPositionPlays (dot); // Nearest: too far from the line to play now
+        if (player.isSymmetryDotOffField (dot))
+            continue; // off the field: silent, and not drawn
         const float radius = isHot ? 7.5f : 6.5f;
         auto circle = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (toPanel (player.symmetryShapeDot (dot)));
         if (isCurrent)
@@ -2091,9 +2135,14 @@ void CalibrationPanel::refreshSpots()
     symmetryLineStepSlider.setValue (player.getSymmetryLineStep() * 100.0, juce::dontSendNotification);
     edgeAcrossSlider.setVisible (symmetry && player.getSymmetryGroups() == 1);
     edgeAcrossSlider.setValue (player.getSymmetryAcrossDots(), juce::dontSendNotification);
-    edgeUpSlider.setVisible (symmetry && player.getSymmetryGroups() == 1);
+    const bool parallel = symmetry && player.isSymmetryParallelActive();
+    edgeUpSlider.setVisible (symmetry && player.getSymmetryGroups() == 1 && ! parallel); // the two lines have no sides
     edgeUpSlider.setValue (player.getSymmetryUpDots(), juce::dontSendNotification);
-    edgeNearestButton.setVisible (symmetry && player.getSymmetryGroups() == 1);
+    edgeNearestButton.setVisible (symmetry && player.getSymmetryGroups() == 1 && ! parallel); // they always play their nearest
+    edgeParallelButton.setVisible (symmetry && player.getSymmetryGroups() == 1);
+    edgeParallelButton.setToggleState (player.isSymmetryParallel(), juce::dontSendNotification);
+    edgeParallelGapSlider.setVisible (symmetry && player.getSymmetryGroups() == 1 && player.isSymmetryParallel());
+    edgeParallelGapSlider.setValue (player.getSymmetryParallelGap() * 100.0, juce::dontSendNotification);
     edgeNearestButton.setToggleState (player.isSymmetryEdgeNearest(), juce::dontSendNotification);
     layoutSymmetrySliders();
     radialCountSlider.setValue (player.getRadialCount(), juce::dontSendNotification);
@@ -2667,7 +2716,7 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
     if (isSymmetryMode())
     {
         // The nearest dot, wherever you press, without it jumping to the mouse
-        if (gridArea.toFloat().expanded (6.0f).contains (event.position))
+        if (gridArea.toFloat().expanded (6.0f).contains (event.position) && ! player.isSymmetryParallelActive()) // the two lines go where the line does
         {
             // Held by the corner on its side, whichever dot's nearest, so a dot partway along an edge doesn't flatten it
             const auto at = toField (event.position);

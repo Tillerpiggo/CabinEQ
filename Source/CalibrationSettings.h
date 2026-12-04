@@ -43,6 +43,7 @@ namespace CalibrationSettings
                                   idSymmetryHeight { "calibrationSymmetryHeight" }, idSymmetryGroups { "calibrationSymmetryGroups" },
                                   idSymmetryAcrossDots { "calibrationSymmetryAcrossDots" }, idSymmetryUpDots { "calibrationSymmetryUpDots" },
                                   idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" },
+                                  idSymmetryParallel { "calibrationSymmetryParallel" }, idSymmetryParallelGap { "calibrationSymmetryParallelGap" },
                                   idPairX { "calibrationSymmetryPairX" }, idPairY { "calibrationSymmetryPairY" },
                                   idPairWidth { "calibrationSymmetryPairWidth" }, idPairHeight { "calibrationSymmetryPairHeight" },
                                   idRadialCount { "calibrationRadialCount" }, idRadialRadius { "calibrationRadialRadius" },
@@ -251,6 +252,13 @@ namespace CalibrationSettings
         const auto square = player.getSymmetrySquare();
         state.setProperty (idSymmetryWidth, square.width, nullptr);
         state.setProperty (idSymmetryHeight, square.height, nullptr);
+    }
+    inline void setSymmetryParallel (juce::ValueTree state, CalibrationPlayer& player, bool parallel, float gap)
+    {
+        player.setSymmetryParallel (parallel);
+        player.setSymmetryParallelGap (gap);
+        state.setProperty (idSymmetryParallel, parallel, nullptr);
+        state.setProperty (idSymmetryParallelGap, player.getSymmetryParallelGap(), nullptr);
     }
     inline void setSymmetryEdgeNearest (juce::ValueTree state, CalibrationPlayer& player, bool nearest)
     {
@@ -501,6 +509,8 @@ namespace CalibrationSettings
         player.setSymmetryEdgeDots (state.getProperty (idSymmetryAcrossDots, CalibrationPlayer::defaultEdgeDots),
                                     state.getProperty (idSymmetryUpDots, CalibrationPlayer::defaultEdgeDots));
         player.setSymmetryEdgeNearest (state.getProperty (idSymmetryEdgeNearest, false));
+        player.setSymmetryParallel (state.getProperty (idSymmetryParallel, false));
+        player.setSymmetryParallelGap (state.getProperty (idSymmetryParallelGap, CalibrationPlayer::defaultParallelGap));
         player.setGridBackDb (state.getProperty (idGridBackDb, CalibrationPlayer::defaultGridBackDb));
         player.setGridCellSize (state.getProperty (idGridCellSize, CalibrationPlayer::defaultGridCellSize));
         player.setSquarePathLevels (state.getProperty (idSquarePathStartDb, 0.0f), state.getProperty (idSquarePathEndDb, 0.0f));

@@ -550,7 +550,7 @@ public:
     /// Which row and column one of one group's dots is in, in reading order: the top row, each row between with its two sides, then the bottom row
     void symmetryEdgeRowColumn (int position, int& row, int& column) const noexcept
     {
-        const int across = symmetryAcrossDots.load(), up = symmetryUpDots.load();
+        const int across = symmetryAcrossDots.load(), up = getSymmetryEdgeRows();
         if (position < across)
             row = 0, column = position;
         else if (position < across + 2 * (up - 2))
@@ -564,7 +564,41 @@ public:
     bool isSymmetryEdgeNearest() const noexcept { return symmetryEdgeNearest.load(); }
     bool isSymmetryEdgeNearestActive() const noexcept
     {
-        return symmetryEdgeNearest.load() && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryLineOn.load() && symmetryAcrossDots.load() > 3;
+        return (symmetryEdgeNearest.load() || isSymmetryParallelActive()) && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryLineOn.load();
+    }
+    /// Parallel: one group's dots, not round a rectangle, but along two lines either side of the straight line, each
+    /// this far from it and as long, turning and moving with it. Each has as many dots as the top has, end to end,
+    /// and plays its nearest three; a dot off the field is silent.
+    static constexpr float minParallelGap = 0.01f, maxParallelGap = 0.5f, defaultParallelGap = 0.15f;
+    void setSymmetryParallel (bool parallel) { symmetryParallel = parallel; }
+    bool isSymmetryParallel() const noexcept { return symmetryParallel.load(); }
+    void setSymmetryParallelGap (float gap) { symmetryParallelGap = juce::jlimit (minParallelGap, maxParallelGap, gap); }
+    float getSymmetryParallelGap() const noexcept { return symmetryParallelGap.load(); }
+    bool isSymmetryParallelActive() const noexcept
+    {
+        return symmetryParallel.load() && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryLineOn.load()
+            && ! symmetryLineCircle.load() && ! symmetryLineWave.load() && ! hasSymmetryLineRect() && ! hasSymmetryLineZigzag();
+    }
+    /// Its rows: the rectangle's, or the two lines
+    int getSymmetryEdgeRows() const noexcept { return isSymmetryParallelActive() ? 2 : symmetryUpDots.load(); }
+    /// Where one of the two lines' dots is, which may be off the field: the first line's, end to end, then the second's
+    juce::Point<float> symmetryParallelDot (int position) const noexcept
+    {
+        const int across = symmetryAcrossDots.load();
+        const float low = symmetryLineLow.load(), high = symmetryLineHigh.load();
+        const float along = low + (high - low) * (float) (position % across) / (float) (across - 1) - 0.5f * (low + high);
+        const auto pivot = symmetryLinePivot();
+        const auto direction = symmetryLineDirection();
+        const float out = (position < across ? 1.0f : -1.0f) * symmetryParallelGap.load(); // the first above it (or, upright, to its left)
+        return { pivot.x + direction.x * along - direction.y * out, pivot.y + direction.y * along + direction.x * out };
+    }
+    /// Whether one of the shape's dots is off the field, and so silent
+    bool isSymmetryDotOffField (int position) const noexcept
+    {
+        if (! isSymmetryParallelActive() || position >= getSymmetryShapeCount())
+            return false;
+        const auto at = symmetryParallelDot (position);
+        return at.x < -1.0e-4f || at.x > 1.0001f || at.y < -1.0e-4f || at.y > 1.0001f;
     }
     /// Whether a played position plays now: all do, but with Nearest on, the top and bottom rows' far columns
     bool symmetryPositionPlays (int position) const noexcept
@@ -573,11 +607,15 @@ public:
             return true;
         int row, column;
         symmetryEdgeRowColumn (position, row, column);
-        if (row != 0 && row != symmetryUpDots.load() - 1)
+        if (row != 0 && row != getSymmetryEdgeRows() - 1)
             return true; // the sides between: both are its nearest two
         const int across = symmetryAcrossDots.load();
+        if (across <= 3)
+            return true; // nothing to leave out
         const float width = symmetryWidth.load();
-        const float t = juce::jlimit (0.0f, 1.0f, (edgeNearestX.load() - (0.5f - 0.5f * width)) / width) * (float) (across - 1);
+        // How far along the row the line's dot is: along the two lines, how far along its own line
+        const float t = (isSymmetryParallelActive() ? juce::jlimit (0.0f, 1.0f, edgeNearestX.load())
+                                                    : juce::jlimit (0.0f, 1.0f, (edgeNearestX.load() - (0.5f - 0.5f * width)) / width)) * (float) (across - 1);
         // The nearest three: the nearest column and one either side, kept on the row at its ends; halfway between two, steadily the right one
         const int first = juce::jlimit (0, across - 3, (int) std::floor (t + 0.5f + 1.0e-3f) - 1);
         return column >= first && column <= first + 2;
@@ -585,6 +623,8 @@ public:
     /// Where one of one group's dots is
     juce::Point<float> symmetryEdgeDot (int position) const noexcept
     {
+        if (isSymmetryParallelActive())
+            return symmetryParallelDot (position);
         const int across = symmetryAcrossDots.load(), up = symmetryUpDots.load();
         int row, column;
         symmetryEdgeRowColumn (position, row, column);
@@ -657,7 +697,7 @@ public:
         if (symmetryGroups.load() == 6)
             return 2; // just the line: its two ends
         if (symmetryGroups.load() == 1)
-            return 2 * symmetryAcrossDots.load() + 2 * (symmetryUpDots.load() - 2); // round its edges
+            return 2 * symmetryAcrossDots.load() + 2 * (getSymmetryEdgeRows() - 2); // round its edges, or along the two lines
         return symmetryGroups.load() == 3 ? radialCount.load() : symmetryGroups.load() == 2 || hasSymmetryBackBox() ? 8 : 4;
     }
     /// Its centre dots, played as well (1) or instead (2): one in the middle, or with two groups, each group's middle
@@ -1790,7 +1830,7 @@ private:
                 // by the last cycle's, picked again: the first that plays, from the top left
                 if (newCycle || lastSymmetryPosition < 0)
                 {
-                    edgeNearestX = point.x;
+                    edgeNearestX = isSymmetryParallelActive() ? symmetryLineT : point.x; // along the two lines, how far along its own
                     int first = 0;
                     while (first < getSymmetryCount() - 1 && ! symmetryPositionPlays (first))
                         ++first;
@@ -1993,6 +2033,8 @@ private:
             {
                 const auto point = symmetryDot (position);
                 playSquareDot (burst, { 2, point.x, point.y, 0.0f, 0.0f }, 0, 0.0f); // just that one place
+                if (isSymmetryDotOffField (position))
+                    burst.levelDb = -200.0f; // silent
             }
             else
             {
@@ -2333,7 +2375,8 @@ private:
     std::atomic<bool> symmetryOn { false };
     std::atomic<float> symmetryWidth { defaultSymmetrySide }, symmetryHeight { defaultSymmetrySide };
     std::atomic<int> symmetryAcrossDots { defaultEdgeDots }, symmetryUpDots { defaultEdgeDots };
-    std::atomic<bool> symmetryEdgeNearest { false };
+    std::atomic<bool> symmetryEdgeNearest { false }, symmetryParallel { false };
+    std::atomic<float> symmetryParallelGap { defaultParallelGap };
     std::atomic<float> edgeNearestX { 0.5f }; // across, where the line's dot played at this cycle's start
     std::atomic<int> symmetryGroups { 1 };
     std::atomic<float> boxX { 0.5f }, boxY { 0.5f }, boxWidth { 0.6f }, boxHeight { 0.4f }, boxPadding { defaultBoxPadding };

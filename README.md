@@ -81,7 +81,10 @@ loads the VST3 to EQ everything the Mac plays.
   the corners. They play row by row from the top, left to right. **Nearest** (under them) plays only the three dots in the top and bottom
   rows nearest where the line's dot is across, following it as it moves; the sides between always play, and
   the rest show faint. Each cycle goes along the top row's three, the line's dot, then the rows below, the columns fixed
-  for the cycle by where that dot plays. It needs the line on. **2 groups** (beside **1 group**, at the field's left) makes it two groups
+  for the cycle by where that dot plays. **Parallel** (under Nearest) puts the dots along two lines either side of
+  the straight line instead of round the rectangle: each as long as the line, **gap** away from it, turning and
+  moving with it, with as many dots as **top**. Each cycle plays the three on one nearest the line's dot, the line's
+  dot, then the three on the other; a dot off the field is silent. It needs the line on. **2 groups** (beside **1 group**, at the field's left) makes it two groups
   of four instead: a rectangle you put anywhere on the left (drag inside it to move it, a corner to resize it from the
   opposite one, or the arrow keys to move it) and its mirror image on the right, across the middle. They play in
   mirrored pairs, each dot then its twin, so On each's Row is a pair. **Radial** puts 3 to 8 dots (**Radial** slider
