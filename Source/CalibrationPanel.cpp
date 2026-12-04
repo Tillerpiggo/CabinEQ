@@ -481,6 +481,27 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryFiveButton);
+    symmetryRoundsButton.setTooltip ("Its dots louder for one round, then quieter for three, over and over, as if they came forward and went back. "
+                                     "The line's dot plays and moves every round all the same.");
+    symmetryRoundsButton.setClickingTogglesState (false);
+    symmetryRoundsButton.onClick = [this]
+    {
+        CalibrationSettings::setSymmetryRounds (processor.parameters.state, player, ! player.isSymmetryRounds(), player.getSymmetryRoundsDb());
+        refreshSpots();
+        repaint();
+    };
+    symmetryRoundsDbSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    symmetryRoundsDbSlider.setRange (0.0, CalibrationPlayer::maxRoundsDb, 0.5);
+    symmetryRoundsDbSlider.setValue (player.getSymmetryRoundsDb(), juce::dontSendNotification);
+    symmetryRoundsDbSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultRoundsDb);
+    symmetryRoundsDbSlider.textFromValueFunction = [] (double v) { return juce::String (v, std::abs (v - std::round (v)) < 0.01 ? 0 : 1) + " dB 3D"; };
+    symmetryRoundsDbSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
+    symmetryRoundsDbSlider.updateText();
+    symmetryRoundsDbSlider.setTooltip ("How much louder the louder round is, and how much quieter the three quieter ones. Double-click for 6 dB.");
+    symmetryRoundsDbSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setSymmetryRounds (processor.parameters.state, player, player.isSymmetryRounds(), (float) symmetryRoundsDbSlider.getValue());
+    };
     fiveSpreadSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     fiveSpreadSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 80, 20);
     fiveSpreadSlider.setRange (0.0, CalibrationPlayer::maxFiveSpreadDb, 0.5);
@@ -1040,7 +1061,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     for (auto* child : std::initializer_list<juce::Component*> { &symmetrySquareButton, &symmetryLineOnlyButton, &symmetryFiveButton, &symmetryCentreButton, &symmetryLineButton,
                                                                  &symmetryLineCircleButton, &symmetryLineWaveButton, &symmetryLineAcrossButton, &symmetryMirrorButton,
                                                                  &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider, &edgeNearestButton,
-                                                                 &edgeParallelButton, &edgeParallelGapSlider })
+                                                                 &edgeParallelButton, &edgeParallelGapSlider, &symmetryRoundsButton, &symmetryRoundsDbSlider })
         symmetryColumnContent.addChildComponent (child);
     for (auto& button : symmetryGroupButtons)
         symmetryColumnContent.addChildComponent (button);
@@ -1372,6 +1393,8 @@ void CalibrationPanel::layoutSymmetrySliders()
         place (edgeNearestButton, false);
         place (edgeParallelButton, false);
         place (edgeParallelGapSlider, true);
+        place (symmetryRoundsButton, false);
+        place (symmetryRoundsDbSlider, true);
     }
     auto strip = symmetryBottom;
     juce::Array<juce::Slider*> shown;
@@ -2167,6 +2190,10 @@ void CalibrationPanel::refreshSpots()
     backBoxDbSlider.setValue (player.getSymmetryBackBoxDb(), juce::dontSendNotification);
     symmetryLineDbSlider.setVisible (symmetry && player.isSymmetryLineOn());
     symmetryLineDbSlider.updateText(); // 5 dots: its centre's
+    symmetryRoundsButton.setVisible (symmetry && player.getSymmetryGroups() == 1);
+    symmetryRoundsButton.setToggleState (player.isSymmetryRounds(), juce::dontSendNotification);
+    symmetryRoundsDbSlider.setVisible (symmetry && player.getSymmetryGroups() == 1 && player.isSymmetryRounds());
+    symmetryRoundsDbSlider.setValue (player.getSymmetryRoundsDb(), juce::dontSendNotification);
     fiveSpreadSlider.setVisible (five);
     fiveSpreadSlider.setValue (player.getFiveSpreadDb(), juce::dontSendNotification);
     symmetryLineDbSlider.setValue (player.getSymmetryLineDb(), juce::dontSendNotification);

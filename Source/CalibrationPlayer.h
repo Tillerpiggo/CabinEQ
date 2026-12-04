@@ -578,6 +578,15 @@ public:
     {
         return (symmetryEdgeNearest.load() || isSymmetryParallelActive()) && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryLineOn.load();
     }
+    /// One group in 3D: its dots louder for one round, then quieter for three, by this much either way; the line's dot
+    /// plays and moves every round all the same
+    static constexpr float maxRoundsDb = 24.0f, defaultRoundsDb = 6.0f;
+    void setSymmetryRounds (bool on) { symmetryRounds = on; }
+    bool isSymmetryRounds() const noexcept { return symmetryRounds.load(); }
+    void setSymmetryRoundsDb (float db) { symmetryRoundsDb = juce::jlimit (0.0f, maxRoundsDb, db); }
+    float getSymmetryRoundsDb() const noexcept { return symmetryRoundsDb.load(); }
+    /// Which of the four rounds it's on, 0 the louder one
+    int getSymmetryRound() const noexcept { return symmetryRoundShown.load(); }
     /// 5 dots: how much louder the dot before its centre is, and how much quieter the one after, both on the same spot
     static constexpr float maxFiveSpreadDb = 18.0f, defaultFiveSpreadDb = 6.0f;
     void setFiveSpreadDb (float db) { fiveSpreadDb = juce::jlimit (0.0f, maxFiveSpreadDb, db); }
@@ -1821,6 +1830,22 @@ private:
         }
 
         // Symmetry's line: when a new cycle starts, its dot plays first, then takes a step
+        // One group in 3D: a round louder, then three quieter
+        if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryRounds.load())
+        {
+            if (roundsLastPosition >= 0 && burst.position < roundsLastPosition)
+                roundsAt = (roundsAt + 1) % 4;
+            roundsLastPosition = burst.position;
+            symmetryRoundShown = roundsAt;
+            if (burst.position < getSymmetryShapeCount() && symmetryCentre.load() != 2)
+                burst.levelDb += roundsAt == 0 ? symmetryRoundsDb.load() : -symmetryRoundsDb.load();
+        }
+        else
+        {
+            roundsAt = 0;
+            roundsLastPosition = -1;
+        }
+
         // 5 dots: a louder dot on the centre, the centre (one cycle, and a rest the next), then a quieter one
         if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 7)
         {
@@ -2449,6 +2474,10 @@ private:
     bool symmetryLineRising = true;    // audio thread
     int lastSymmetryPosition = -1;     // audio thread
     std::optional<Burst> pendingAfterLine; // audio thread
+    int roundsAt = 0, roundsLastPosition = -1; // audio thread: one group in 3D, which of its four rounds it's on
+    std::atomic<int> symmetryRoundShown { 0 };
+    std::atomic<bool> symmetryRounds { false };
+    std::atomic<float> symmetryRoundsDb { defaultRoundsDb };
     bool fiveCentreOnce = false;           // audio thread: 5 dots' centre plays once this cycle, then rests
     int fiveLastPosition = -1;
     std::atomic<bool> symmetryLineMirror { false };

@@ -184,6 +184,8 @@ private:
     juce::Slider backBoxDbSlider;       // the back box's corners
     juce::Slider edgeAcrossSlider, edgeUpSlider; // one group's dots along its top and bottom, and along its sides, corners counted
     juce::TextButton edgeParallelButton { "Parallel" }; // its dots along two lines either side of the line, not round the rectangle
+    juce::TextButton symmetryRoundsButton { "3D" };        // one group: a round louder, then three quieter
+    juce::Slider symmetryRoundsDbSlider;                 // by how much
     juce::Slider fiveSpreadSlider;                       // 5 dots: how much louder and quieter the two dots either side of its centre are
     juce::Slider edgeParallelGapSlider;                  // how far from the line they are
     juce::TextButton edgeNearestButton { "Nearest" }; // only the top and bottom's three columns nearest the line
