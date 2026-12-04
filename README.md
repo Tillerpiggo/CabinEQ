@@ -78,9 +78,9 @@ loads the VST3 to EQ everything the Mac plays.
   bottom, live as it plays; the arrow keys widen or narrow it and make it taller or shorter (Shift for small steps). Its
   size is kept separately from Drag's square. With 1 group, the two sliders in the left column set how many dots run
   along its top and bottom (**top**) and up its sides (**side**), the corners counted, 2 to 8 each: 2 and 2 is just
-  the corners. They play row by row from the top, left to right. **Nearest** (under them) plays only the two dots in the top and bottom
-  rows either side of where the line's dot is across, following it as it moves; the sides between always play, and
-  the rest show faint. Each cycle goes top left, top right, the line's dot, then the rows below, the columns fixed
+  the corners. They play row by row from the top, left to right. **Nearest** (under them) plays only the three dots in the top and bottom
+  rows nearest where the line's dot is across, following it as it moves; the sides between always play, and
+  the rest show faint. Each cycle goes along the top row's three, the line's dot, then the rows below, the columns fixed
   for the cycle by where that dot plays. It needs the line on. **2 groups** (beside **1 group**, at the field's left) makes it two groups
   of four instead: a rectangle you put anywhere on the left (drag inside it to move it, a corner to resize it from the
   opposite one, or the arrow keys to move it) and its mirror image on the right, across the middle. They play in

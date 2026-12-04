@@ -657,7 +657,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     edgeUpSlider.textFromValueFunction = [] (double v) { return juce::String ((int) v) + " side"; };
     edgeUpSlider.updateText();
     edgeUpSlider.setTooltip ("How many dots up each side, the corners counted. Double-click for 2, just the corners.");
-    edgeNearestButton.setTooltip ("In the top and bottom rows, only the two dots either side of where the line's dot is across, following it as it moves. Needs the line on.");
+    edgeNearestButton.setTooltip ("In the top and bottom rows, only the three dots nearest where the line's dot is across, following it as it moves. Needs the line on and more than 3 on top.");
     edgeNearestButton.setClickingTogglesState (false);
     edgeNearestButton.onClick = [this]
     {

@@ -558,13 +558,13 @@ public:
         else
             row = up - 1, column = juce::jlimit (0, across - 1, position - across - 2 * (up - 2));
     }
-    /// Nearest: in the top and bottom rows, only the two columns either side of where the line's dot is across: where it
+    /// Nearest: in the top and bottom rows, only the three columns nearest where the line's dot is across: where it
     /// played at the start of this cycle, so the top and bottom rows take the same two all through it
     void setSymmetryEdgeNearest (bool nearest) { symmetryEdgeNearest = nearest; }
     bool isSymmetryEdgeNearest() const noexcept { return symmetryEdgeNearest.load(); }
     bool isSymmetryEdgeNearestActive() const noexcept
     {
-        return symmetryEdgeNearest.load() && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryLineOn.load() && symmetryAcrossDots.load() > 2;
+        return symmetryEdgeNearest.load() && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryLineOn.load() && symmetryAcrossDots.load() > 3;
     }
     /// Whether a played position plays now: all do, but with Nearest on, the top and bottom rows' far columns
     bool symmetryPositionPlays (int position) const noexcept
@@ -578,8 +578,9 @@ public:
         const int across = symmetryAcrossDots.load();
         const float width = symmetryWidth.load();
         const float t = juce::jlimit (0.0f, 1.0f, (edgeNearestX.load() - (0.5f - 0.5f * width)) / width) * (float) (across - 1);
-        const int first = juce::jlimit (0, across - 2, (int) std::floor (t + 1.0e-3f)); // on a column, steadily the pair to its right
-        return column == first || column == first + 1;
+        // The nearest three: the nearest column and one either side, kept on the row at its ends; halfway between two, steadily the right one
+        const int first = juce::jlimit (0, across - 3, (int) std::floor (t + 0.5f + 1.0e-3f) - 1);
+        return column >= first && column <= first + 2;
     }
     /// Where one of one group's dots is
     juce::Point<float> symmetryEdgeDot (int position) const noexcept
