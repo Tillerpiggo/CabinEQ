@@ -266,7 +266,9 @@ loads the VST3 to EQ everything the Mac plays.
 - **Calibration, Triangle mode** (after 3 points): a triangle on the field (across is pan, up is height), played as
   six points clockwise, round and round: a corner, the middle of the edge after it, the next corner, and so on. Its
   sides are equal on the field. Drag inside it to move it; drag a corner to resize and turn it, the corner following
-  the mouse about the triangle's middle. The point that's playing lights up. Where it is, its size and its turn are
+  the mouse about the triangle's middle. **Alt-drag** tilts it in depth: up brings its top toward
+  you, right its right (to about 80 degrees, snapping to flat; double-click lays it flat). Tilted, it's narrower or
+  shorter on the field, and what's nearer is louder (18 dB a field) and drawn bigger. The point that's playing lights up. Where it is, its size and its turn are
   kept. It's `TriangleView.h`.
 - **Calibration, how 3 points and Triangle sound** (a row of controls in both): **Streams** (on to start) gives each
   point a noise and a filter of its own that never stop, so the filter's always settled, and the sequence only opens
