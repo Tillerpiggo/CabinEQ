@@ -188,6 +188,7 @@ private:
     juce::Slider symmetryRoundsDbSlider;                 // by how much
     juce::TextButton symmetrySlowButton { "Slow" };       // the dots (not the line's) at half speed, ringing longer
     juce::Slider symmetrySlowReleaseSlider;              // how many times as long their release is
+    juce::Slider symmetryLineHitsSlider;                 // how many times the line's dot hits each cycle
     juce::Slider fiveSpreadSlider;                       // 5 dots: how much louder and quieter the two dots either side of its centre are
     juce::Slider edgeParallelGapSlider;                  // how far from the line they are
     juce::TextButton edgeNearestButton { "Nearest" }; // only the top and bottom's three columns nearest the line

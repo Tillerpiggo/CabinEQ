@@ -481,7 +481,19 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryFiveButton);
-    symmetrySlowButton.setTooltip ("The dots, all but the line's, at half the speed: each takes two turns, and rings longer. The line's dot plays as it did.");
+    symmetryLineHitsSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    symmetryLineHitsSlider.setRange (1.0, CalibrationPlayer::maxLineHits, 1.0);
+    symmetryLineHitsSlider.setValue (player.getSymmetryLineHits(), juce::dontSendNotification);
+    symmetryLineHitsSlider.setDoubleClickReturnValue (true, 1.0);
+    symmetryLineHitsSlider.textFromValueFunction = [] (double v) { return juce::String ((int) v) + ((int) v == 1 ? " line hit" : " line hits"); };
+    symmetryLineHitsSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getIntValue(); };
+    symmetryLineHitsSlider.updateText();
+    symmetryLineHitsSlider.setTooltip ("How many times the line's dot hits each cycle, one after another, a step further each time. Double-click for 1.");
+    symmetryLineHitsSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setSymmetryLineHits (processor.parameters.state, player, (int) symmetryLineHitsSlider.getValue());
+    };
+    symmetrySlowButton.setTooltip ("The dots, all but the line's, at a quarter of the speed: each takes four turns, and rings longer. The line's dot plays as it did.");
     symmetrySlowButton.setClickingTogglesState (false);
     symmetrySlowButton.onClick = [this]
     {
@@ -496,7 +508,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     symmetrySlowReleaseSlider.textFromValueFunction = [] (double v) { return juce::String (v, std::abs (v - std::round (v)) < 0.01 ? 0 : 2) + "x release"; };
     symmetrySlowReleaseSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
     symmetrySlowReleaseSlider.updateText();
-    symmetrySlowReleaseSlider.setTooltip ("How many times as long the slow dots' release is as Release sets. Double-click for 3.");
+    symmetrySlowReleaseSlider.setTooltip ("How many times as long the slow dots' release is as Release sets. Double-click for 8.");
     symmetrySlowReleaseSlider.onValueChange = [this]
     {
         CalibrationSettings::setSymmetrySlow (processor.parameters.state, player, player.isSymmetrySlow(), (float) symmetrySlowReleaseSlider.getValue());
@@ -835,7 +847,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         return juce::String (v, v < 10.0 ? 1 : 0) + (player.isSymmetryLineCircle() ? "% of a turn" : player.hasSymmetryLineRect() ? "% of the way round" : "% a cycle");
     };
     symmetryLineStepSlider.updateText();
-    symmetryLineStepSlider.setTooltip ("How far the line's dot moves each cycle, as a share of the field's height (or width, across). Double-click for 5%.");
+    symmetryLineStepSlider.setTooltip ("How far the line's dot moves each hit, as a share of the line's own length, so a longer line takes no longer to cross. Double-click for 5%.");
     symmetryLineStepSlider.onValueChange = [this]
     {
         setSymmetryLine (player.isSymmetryLineOn(), player.getSymmetryLineLow(), player.getSymmetryLineHigh(), (float) symmetryLineStepSlider.getValue() / 100.0f);
@@ -1082,7 +1094,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
                                                                  &symmetryLineCircleButton, &symmetryLineWaveButton, &symmetryLineAcrossButton, &symmetryMirrorButton,
                                                                  &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider, &edgeNearestButton,
                                                                  &edgeParallelButton, &edgeParallelGapSlider, &symmetryRoundsButton, &symmetryRoundsDbSlider,
-                                                                 &symmetrySlowButton, &symmetrySlowReleaseSlider })
+                                                                 &symmetrySlowButton, &symmetrySlowReleaseSlider, &symmetryLineHitsSlider })
         symmetryColumnContent.addChildComponent (child);
     for (auto& button : symmetryGroupButtons)
         symmetryColumnContent.addChildComponent (button);
@@ -1420,11 +1432,13 @@ void CalibrationPanel::layoutSymmetrySliders()
         // Slow and its release, in every group: under whatever's lowest in the column
         int lowest = 0;
         for (auto* child : symmetryColumnContent.getChildren())
-            if (child->isVisible() && child != &symmetrySlowButton && child != &symmetrySlowReleaseSlider)
+            if (child->isVisible() && child != &symmetrySlowButton && child != &symmetrySlowReleaseSlider && child != &symmetryLineHitsSlider)
                 lowest = std::max (lowest, child->getBottom());
         symmetrySlowButton.setBounds (under.withY (lowest + 8));
         symmetrySlowReleaseSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, column.getWidth(), 14);
         symmetrySlowReleaseSlider.setBounds (column.withY (symmetrySlowButton.getBottom() + 4));
+        symmetryLineHitsSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, column.getWidth(), 14);
+        symmetryLineHitsSlider.setBounds (column.withY (symmetrySlowButton.getBottom() + (symmetrySlowReleaseSlider.isVisible() ? 36 : 4)));
     }
     auto strip = symmetryBottom;
     juce::Array<juce::Slider*> shown;
@@ -2228,6 +2242,8 @@ void CalibrationPanel::refreshSpots()
     symmetrySlowButton.setToggleState (player.isSymmetrySlow(), juce::dontSendNotification);
     symmetrySlowReleaseSlider.setVisible (symmetry && player.isSymmetrySlow());
     symmetrySlowReleaseSlider.setValue (player.getSymmetrySlowRelease(), juce::dontSendNotification);
+    symmetryLineHitsSlider.setVisible (symmetry && player.isSymmetryLineOn() && ! five);
+    symmetryLineHitsSlider.setValue (player.getSymmetryLineHits(), juce::dontSendNotification);
     fiveSpreadSlider.setVisible (five);
     fiveSpreadSlider.setValue (player.getFiveSpreadDb(), juce::dontSendNotification);
     symmetryLineDbSlider.setValue (player.getSymmetryLineDb(), juce::dontSendNotification);

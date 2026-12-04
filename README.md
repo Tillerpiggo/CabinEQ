@@ -77,8 +77,10 @@ loads the VST3 to EQ everything the Mac plays.
   pressing anywhere on the field to take the nearest, and the other three follow, mirrored left to right and top to
   bottom, live as it plays; the arrow keys widen or narrow it and make it taller or shorter (Shift for small steps). Its
   size is kept separately from Drag's square. **Slow** (at the bottom of the left column, in every group) plays the
-  dots, all but the line's, at half the speed, each taking two turns, with a release **x release** times as long; the
-  line's dot plays as it did. **3D** (in 1 group's column) plays its dots louder for one round, then
+  dots, all but the line's, at a quarter of the speed, each taking four turns, with a release **x release** times as long; the
+  line's dot plays as it did. **Line hits** (under Slow) is how many times the line's dot hits each cycle, one after
+  another, a step further each time; its Step is a share of the line's own length, so a longer line takes no longer
+  to cross. **3D** (in 1 group's column) plays its dots louder for one round, then
   quieter for three, by **dB 3D** either way, over and over; the line's dot plays and moves every round all the same.
   1 group's rectangle can also go anywhere: drag inside it, away from its
   corners, to move it; a corner, or outside it, still resizes it, about its own middle. With 1 group, the two sliders in the left column set how many dots run

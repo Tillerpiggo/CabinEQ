@@ -55,7 +55,7 @@ public:
     static constexpr int defaultRows = 3;
     static constexpr int defaultColumns = 5;
     static constexpr int maxDepth = 5;
-    static constexpr float minRate = 0.5f, maxRate = 64.0f, defaultRate = 2.5f; // bursts per second
+    static constexpr float minRate = 0.5f, maxRate = 128.0f, defaultRate = 2.5f; // bursts per second
     static constexpr float maxReleaseMs = 3000.0f, defaultReleaseMs = 1500.0f; // how long a burst takes to fade out (by 60 dB)
     static constexpr float maxAttackMs = 200.0f, defaultAttackMs = 4.0f; // how long a burst takes to reach full level
     static constexpr int maxSpots = 4;
@@ -578,8 +578,13 @@ public:
     {
         return (symmetryEdgeNearest.load() || isSymmetryParallelActive()) && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryLineOn.load();
     }
-    /// Slow: Symmetry's dots, all but the line's, at half the speed (each takes two turns) and with a release this many times as long
-    static constexpr float maxSlowRelease = 8.0f, defaultSlowRelease = 3.0f;
+    /// How many times the line's dot hits each cycle, one after another, moving a step each time
+    static constexpr int maxLineHits = 16;
+    void setSymmetryLineHits (int hits) { symmetryLineHits = juce::jlimit (1, maxLineHits, hits); }
+    int getSymmetryLineHits() const noexcept { return symmetryLineHits.load(); }
+    /// Slow: Symmetry's dots, all but the line's, at a quarter of the speed (each takes four turns) and with a release this many times as long
+    static constexpr float maxSlowRelease = 16.0f, defaultSlowRelease = 8.0f;
+    static constexpr int slowTurns = 4; // how many turns each of Slow's dots takes
     void setSymmetrySlow (bool slow) { symmetrySlow = slow; }
     bool isSymmetrySlow() const noexcept { return symmetrySlow.load(); }
     void setSymmetrySlowRelease (float times) { symmetrySlowRelease = juce::jlimit (1.0f, maxSlowRelease, times); }
@@ -1427,7 +1432,7 @@ public:
             {
                 nextIntervalTimes = 1;
                 trigger();
-                samplesUntilNext = interval * nextIntervalTimes; // Slow's dots take two turns each
+                samplesUntilNext = interval * nextIntervalTimes; // Slow's dots take four turns each
             }
             else if (samplesUntilNext > interval * nextIntervalTimes)
             {
@@ -1676,9 +1681,14 @@ private:
             return;
         }
 
+        // The line's dot hitting again first, if it hits more than once a cycle
+        const bool lineAgain = pendingAfterLine.has_value() && lineHitsLeft > 0 && modeNow == Mode::square && symmetryOn.load()
+                               && symmetryLineOn.load() && symmetryGroups.load() != 7;
+
         // A cycle's first burst, held back while the line's dot played: now it plays
-        if (pendingAfterLine.has_value())
+        if (pendingAfterLine.has_value() && ! lineAgain)
         {
+            lineHitsLeft = 0;
             burst = *pendingAfterLine;
             pendingAfterLine.reset();
             currentPosition = burst.position;
@@ -1687,7 +1697,12 @@ private:
             return;
         }
 
-        if (modeNow == Mode::sequence)
+        if (lineAgain)
+        {
+            burst = *pendingAfterLine; // still held, till the line's had its hits
+            pendingAfterLine.reset();
+        }
+        else if (modeNow == Mode::sequence)
         {
             // The bursts it's been given, in order, round and round
             const int length = sequenceLength.load();
@@ -1840,7 +1855,10 @@ private:
 
         // Symmetry's line: when a new cycle starts, its dot plays first, then takes a step
         // One group in 3D: a round louder, then three quieter
-        if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryRounds.load())
+        if (lineAgain)
+        {
+        }
+        else if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryRounds.load())
         {
             if (roundsLastPosition >= 0 && burst.position < roundsLastPosition)
                 roundsAt = (roundsAt + 1) % 4;
@@ -1895,8 +1913,8 @@ private:
                              : zigzag ? symmetryZigzagPoint (symmetryLineT) : symmetryLinePoint (symmetryLineY);
             // A new cycle: back to an earlier dot, or with just one dot a cycle, any dot after the first
             const bool newCycle = lastSymmetryPosition >= 0 && (burst.position < lastSymmetryPosition || getSymmetryCount() == 1);
-            bool linePlays = newCycle;
-            if (isSymmetryEdgeNearestActive() && symmetryCentre.load() != 2)
+            bool linePlays = newCycle || lineAgain;
+            if (! lineAgain && isSymmetryEdgeNearestActive() && symmetryCentre.load() != 2)
             {
                 // Nearest: the top row's two, the line's dot, then the rows below. The cycle's columns are the ones
                 // either side of where the line's dot will play in it, fixed as it starts; its first dot, picked
@@ -1923,6 +1941,7 @@ private:
             }
             if (linePlays)
             {
+                lineHitsLeft = lineAgain ? lineHitsLeft - 1 : symmetryLineHits.load() - 1; // how many more before the held one plays
                 pendingAfterLine = burst;
                 burst = {};
                 burst.position = getSymmetryCount();
@@ -1944,7 +1963,7 @@ private:
                 const bool mirror = symmetryLineMirror.load();
                 const int lineDot = burst.position;
                 const float lineLevel = burst.levelDb;
-                if (rect && symmetryGroups.load() != 5) // on its own, its corners are the shape's dots, played already
+                if (rect && symmetryGroups.load() != 5 && ! lineAgain) // on its own, its corners are the shape's dots, played already
                 {
                     const auto corners = getSymmetryRect();
                     burst = {};
@@ -1973,7 +1992,9 @@ private:
                 // (the zigzag's, along its edges)
                 const float flat = zigzag ? symmetryZigzagLength() : high - low;
                 const float depth = (highDb - lowDb) / depthDbPerField, length = std::sqrt (flat * flat + depth * depth);
-                const float stepT = length > 1.0e-4f ? step / length : 0.0f;
+                // Step is a share of the line, however long it is, so it's as many hits from end to end either way
+                juce::ignoreUnused (length);
+                const float stepT = step;
                 float next = symmetryLineT + (symmetryLineRising ? stepT : -stepT);
                 if (next > 1.0f) { next = std::max (0.0f, 2.0f - next); symmetryLineRising = false; }
                 if (next < 0.0f) { next = std::min (1.0f, -next); symmetryLineRising = true; }
@@ -2019,9 +2040,9 @@ private:
         voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
         voice->age = 0;
         voice->active = true;
-        // Symmetry's Slow: its dots, all but the line's, take two turns each and ring longer
+        // Symmetry's Slow: its dots, all but the line's, take four turns each and ring longer
         voice->slow = modeNow == Mode::square && symmetryOn.load() && symmetrySlow.load() && burst.position >= 0 && burst.position < getSymmetryCount();
-        nextIntervalTimes = voice->slow ? 2 : 1;
+        nextIntervalTimes = voice->slow ? slowTurns : 1;
     }
 
     /// How many rows there are to play, and how many places along each: a grid's or a square's own rows, and for
@@ -2490,6 +2511,8 @@ private:
     std::atomic<int> symmetryRoundShown { 0 };
     std::atomic<bool> symmetryRounds { false };
     std::atomic<float> symmetryRoundsDb { defaultRoundsDb };
+    int lineHitsLeft = 0;      // audio thread: how many more times the line's dot hits before the cycle goes on
+    std::atomic<int> symmetryLineHits { 1 };
     int nextIntervalTimes = 1; // audio thread: how many turns the burst just started takes
     std::atomic<bool> symmetrySlow { false };
     std::atomic<float> symmetrySlowRelease { defaultSlowRelease };
