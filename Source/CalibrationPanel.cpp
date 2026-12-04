@@ -481,6 +481,26 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryFiveButton);
+    symmetrySlowButton.setTooltip ("The dots, all but the line's, at half the speed: each takes two turns, and rings longer. The line's dot plays as it did.");
+    symmetrySlowButton.setClickingTogglesState (false);
+    symmetrySlowButton.onClick = [this]
+    {
+        CalibrationSettings::setSymmetrySlow (processor.parameters.state, player, ! player.isSymmetrySlow(), player.getSymmetrySlowRelease());
+        refreshSpots();
+        repaint();
+    };
+    symmetrySlowReleaseSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    symmetrySlowReleaseSlider.setRange (1.0, CalibrationPlayer::maxSlowRelease, 0.25);
+    symmetrySlowReleaseSlider.setValue (player.getSymmetrySlowRelease(), juce::dontSendNotification);
+    symmetrySlowReleaseSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultSlowRelease);
+    symmetrySlowReleaseSlider.textFromValueFunction = [] (double v) { return juce::String (v, std::abs (v - std::round (v)) < 0.01 ? 0 : 2) + "x release"; };
+    symmetrySlowReleaseSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
+    symmetrySlowReleaseSlider.updateText();
+    symmetrySlowReleaseSlider.setTooltip ("How many times as long the slow dots' release is as Release sets. Double-click for 3.");
+    symmetrySlowReleaseSlider.onValueChange = [this]
+    {
+        CalibrationSettings::setSymmetrySlow (processor.parameters.state, player, player.isSymmetrySlow(), (float) symmetrySlowReleaseSlider.getValue());
+    };
     symmetryRoundsButton.setTooltip ("Its dots louder for one round, then quieter for three, over and over, as if they came forward and went back. "
                                      "The line's dot plays and moves every round all the same.");
     symmetryRoundsButton.setClickingTogglesState (false);
@@ -1061,7 +1081,8 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     for (auto* child : std::initializer_list<juce::Component*> { &symmetrySquareButton, &symmetryLineOnlyButton, &symmetryFiveButton, &symmetryCentreButton, &symmetryLineButton,
                                                                  &symmetryLineCircleButton, &symmetryLineWaveButton, &symmetryLineAcrossButton, &symmetryMirrorButton,
                                                                  &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider, &edgeNearestButton,
-                                                                 &edgeParallelButton, &edgeParallelGapSlider, &symmetryRoundsButton, &symmetryRoundsDbSlider })
+                                                                 &edgeParallelButton, &edgeParallelGapSlider, &symmetryRoundsButton, &symmetryRoundsDbSlider,
+                                                                 &symmetrySlowButton, &symmetrySlowReleaseSlider })
         symmetryColumnContent.addChildComponent (child);
     for (auto& button : symmetryGroupButtons)
         symmetryColumnContent.addChildComponent (button);
@@ -1395,6 +1416,15 @@ void CalibrationPanel::layoutSymmetrySliders()
         place (edgeParallelGapSlider, true);
         place (symmetryRoundsButton, false);
         place (symmetryRoundsDbSlider, true);
+
+        // Slow and its release, in every group: under whatever's lowest in the column
+        int lowest = 0;
+        for (auto* child : symmetryColumnContent.getChildren())
+            if (child->isVisible() && child != &symmetrySlowButton && child != &symmetrySlowReleaseSlider)
+                lowest = std::max (lowest, child->getBottom());
+        symmetrySlowButton.setBounds (under.withY (lowest + 8));
+        symmetrySlowReleaseSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, column.getWidth(), 14);
+        symmetrySlowReleaseSlider.setBounds (column.withY (symmetrySlowButton.getBottom() + 4));
     }
     auto strip = symmetryBottom;
     juce::Array<juce::Slider*> shown;
@@ -2194,6 +2224,10 @@ void CalibrationPanel::refreshSpots()
     symmetryRoundsButton.setToggleState (player.isSymmetryRounds(), juce::dontSendNotification);
     symmetryRoundsDbSlider.setVisible (symmetry && player.getSymmetryGroups() == 1 && player.isSymmetryRounds());
     symmetryRoundsDbSlider.setValue (player.getSymmetryRoundsDb(), juce::dontSendNotification);
+    symmetrySlowButton.setVisible (symmetry);
+    symmetrySlowButton.setToggleState (player.isSymmetrySlow(), juce::dontSendNotification);
+    symmetrySlowReleaseSlider.setVisible (symmetry && player.isSymmetrySlow());
+    symmetrySlowReleaseSlider.setValue (player.getSymmetrySlowRelease(), juce::dontSendNotification);
     fiveSpreadSlider.setVisible (five);
     fiveSpreadSlider.setValue (player.getFiveSpreadDb(), juce::dontSendNotification);
     symmetryLineDbSlider.setValue (player.getSymmetryLineDb(), juce::dontSendNotification);

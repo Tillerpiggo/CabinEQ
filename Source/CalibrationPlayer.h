@@ -578,6 +578,12 @@ public:
     {
         return (symmetryEdgeNearest.load() || isSymmetryParallelActive()) && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryLineOn.load();
     }
+    /// Slow: Symmetry's dots, all but the line's, at half the speed (each takes two turns) and with a release this many times as long
+    static constexpr float maxSlowRelease = 8.0f, defaultSlowRelease = 3.0f;
+    void setSymmetrySlow (bool slow) { symmetrySlow = slow; }
+    bool isSymmetrySlow() const noexcept { return symmetrySlow.load(); }
+    void setSymmetrySlowRelease (float times) { symmetrySlowRelease = juce::jlimit (1.0f, maxSlowRelease, times); }
+    float getSymmetrySlowRelease() const noexcept { return symmetrySlowRelease.load(); }
     /// One group in 3D: its dots louder for one round, then quieter for three, by this much either way; the line's dot
     /// plays and moves every round all the same
     static constexpr float maxRoundsDb = 24.0f, defaultRoundsDb = 6.0f;
@@ -1400,6 +1406,7 @@ public:
         // The release falls 60 dB (6.9 time constants) in the time asked for; never faster than 1 ms, so "0" doesn't click
         const double releaseSeconds = std::max (0.001, (double) releaseMs.load() * 0.001);
         const float releaseCoefficient = (float) std::exp (-6.908 / (releaseSeconds * sampleRate));
+        const float slowReleaseCoefficient = (float) std::exp (-6.908 / (releaseSeconds * (double) symmetrySlowRelease.load() * sampleRate)); // Slow's dots ring longer
 
         for (int i = 0; i < buffer.getNumSamples(); ++i)
         {
@@ -1418,12 +1425,13 @@ public:
 
             if (isPlaying && ! holding && --samplesUntilNext <= 0)
             {
+                nextIntervalTimes = 1;
                 trigger();
-                samplesUntilNext = interval;
+                samplesUntilNext = interval * nextIntervalTimes; // Slow's dots take two turns each
             }
-            else if (samplesUntilNext > interval)
+            else if (samplesUntilNext > interval * nextIntervalTimes)
             {
-                samplesUntilNext = interval; // sped up mid-wait
+                samplesUntilNext = interval * nextIntervalTimes; // sped up mid-wait
             }
 
             float l = 0.0f, r = 0.0f;
@@ -1437,7 +1445,7 @@ public:
                 if (voice.age < attackSamples)
                     envelope = voice.peak * (float) voice.age / (float) attackSamples;
                 else
-                    envelope = (voice.peak *= releaseCoefficient);
+                    envelope = (voice.peak *= voice.slow ? slowReleaseCoefficient : releaseCoefficient);
                 ++voice.age;
 
                 if (voice.age > attackSamples && voice.peak < 1.0e-4f)
@@ -1632,6 +1640,7 @@ private:
         PinkNoise pink;
         size_t noiseIndex = 0;
         float peak = 0, leftGain = 0, rightGain = 0;
+        bool slow = false; // Symmetry's Slow: one of its dots, with the longer release
         Filter filter;
     };
 
@@ -2010,6 +2019,9 @@ private:
         voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
         voice->age = 0;
         voice->active = true;
+        // Symmetry's Slow: its dots, all but the line's, take two turns each and ring longer
+        voice->slow = modeNow == Mode::square && symmetryOn.load() && symmetrySlow.load() && burst.position >= 0 && burst.position < getSymmetryCount();
+        nextIntervalTimes = voice->slow ? 2 : 1;
     }
 
     /// How many rows there are to play, and how many places along each: a grid's or a square's own rows, and for
@@ -2478,6 +2490,9 @@ private:
     std::atomic<int> symmetryRoundShown { 0 };
     std::atomic<bool> symmetryRounds { false };
     std::atomic<float> symmetryRoundsDb { defaultRoundsDb };
+    int nextIntervalTimes = 1; // audio thread: how many turns the burst just started takes
+    std::atomic<bool> symmetrySlow { false };
+    std::atomic<float> symmetrySlowRelease { defaultSlowRelease };
     bool fiveCentreOnce = false;           // audio thread: 5 dots' centre plays once this cycle, then rests
     int fiveLastPosition = -1;
     std::atomic<bool> symmetryLineMirror { false };

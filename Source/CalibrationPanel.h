@@ -186,6 +186,8 @@ private:
     juce::TextButton edgeParallelButton { "Parallel" }; // its dots along two lines either side of the line, not round the rectangle
     juce::TextButton symmetryRoundsButton { "3D" };        // one group: a round louder, then three quieter
     juce::Slider symmetryRoundsDbSlider;                 // by how much
+    juce::TextButton symmetrySlowButton { "Slow" };       // the dots (not the line's) at half speed, ringing longer
+    juce::Slider symmetrySlowReleaseSlider;              // how many times as long their release is
     juce::Slider fiveSpreadSlider;                       // 5 dots: how much louder and quieter the two dots either side of its centre are
     juce::Slider edgeParallelGapSlider;                  // how far from the line they are
     juce::TextButton edgeNearestButton { "Nearest" }; // only the top and bottom's three columns nearest the line
