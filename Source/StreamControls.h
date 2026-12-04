@@ -30,7 +30,7 @@ public:
     StreamControls (CalibrationPlayer& p, juce::ValueTree s) : player (p), state (s)
     {
         streamsButton.setTooltip ("Each point has a noise and a filter of its own that never stop, and a smooth window opens on each in turn: "
-                                  "a point sounds the same however fast it goes. Off, each hit is a new burst, with the panel's attack and release.");
+                                  "it comes up in the panel's Attack time and fades over the rest of its window. Off, each hit is a new burst, with the panel's attack and release.");
         frozenButton.setTooltip ("A point's noise is the same stretch of noise every time its window opens, so it sounds exactly the same each time. "
                                  "Very fast, the repeating can buzz.");
         flutterButton.setTooltip ("Every point sounds at once, each swelling and fading at a rate of its own (3 to 17 times a second), "

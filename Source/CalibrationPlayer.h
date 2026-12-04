@@ -1653,12 +1653,18 @@ public:
                     stream.flutterPhase += rates[k] / (float) sampleRate;
                     if (stream.flutterPhase >= 1.0f)
                         stream.flutterPhase -= 1.0f;
-                    window = stream.twin ? 0.0f : 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * stream.flutterPhase);
+                    // Up in the attack's time (half its swell at most), down over the rest
+                    const float rise = std::min (0.5f, (float) attackSamples * rates[k] / (float) sampleRate);
+                    const float along = stream.flutterPhase < rise ? 0.5f * stream.flutterPhase / rise : 0.5f + 0.5f * (stream.flutterPhase - rise) / (1.0f - rise);
+                    window = stream.twin ? 0.0f : 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * along);
                 }
                 else if (stream.windowAge >= 0)
                 {
-                    // Open: a raised cosine, up and down again, from wherever it was if it's opened again before it shut
-                    const float along = (float) stream.windowAge / (float) stream.windowLength;
+                    // Open: up in the attack's time (half the window at most) and smoothly down over the rest, from wherever
+                    // it was if it's opened again before it shut
+                    const int rise = juce::jlimit (1, std::max (1, stream.windowLength / 2), attackSamples);
+                    const float along = stream.windowAge < rise ? 0.5f * (float) stream.windowAge / (float) rise
+                                                                : 0.5f + 0.5f * (float) (stream.windowAge - rise) / (float) std::max (1, stream.windowLength - rise);
                     window = std::max (0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * along), along < 0.5f ? stream.windowFloor * (1.0f - 2.0f * along) : 0.0f);
                     if (++stream.windowAge >= stream.windowLength)
                         stream.windowAge = -1;
