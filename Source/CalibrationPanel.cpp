@@ -462,7 +462,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     };
     addChildComponent (symmetrySquareButton);
     symmetryFiveButton.setTooltip ("A rectangle, anywhere and any shape, with a dot at its centre: top left, top right, the centre, bottom left, bottom right. "
-                                   "The centre plays once and rests one cycle, then three in a row the next: quieter, as it is, louder. "
+                                   "On the centre's spot: a louder dot, the centre (once and two rests one cycle, three in a row the next), then a quieter dot. "
                                    "Drag inside it to move it, a corner to resize it.");
     symmetryFiveButton.setClickingTogglesState (false);
     symmetryFiveButton.onClick = [this]
@@ -489,7 +489,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     fiveSpreadSlider.textFromValueFunction = [] (double v) { return juce::String (v, std::abs (v - std::round (v)) < 0.01 ? 0 : 1) + " dB spread"; };
     fiveSpreadSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
     fiveSpreadSlider.updateText();
-    fiveSpreadSlider.setTooltip ("The centre's three in a row: how much quieter the first is, and how much louder the last. Double-click for 6 dB.");
+    fiveSpreadSlider.setTooltip ("How much louder the dot before the centre is, and how much quieter the one after, both on the centre's spot. Double-click for 6 dB.");
     fiveSpreadSlider.onValueChange = [this] { CalibrationSettings::setFiveSpreadDb (processor.parameters.state, player, (float) fiveSpreadSlider.getValue()); };
     addChildComponent (fiveSpreadSlider);
     symmetryLineOnlyButton.setTooltip ("Just a line: its two ends play, then a dot a step further along it each cycle, back and forth. "

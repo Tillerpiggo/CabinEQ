@@ -566,7 +566,7 @@ public:
     {
         return (symmetryEdgeNearest.load() || isSymmetryParallelActive()) && symmetryOn.load() && symmetryGroups.load() == 1 && symmetryLineOn.load();
     }
-    /// 5 dots: how much quieter its centre's first hit of three is, and how much louder its last
+    /// 5 dots: how much louder the dot before its centre is, and how much quieter the one after, both on the same spot
     static constexpr float maxFiveSpreadDb = 18.0f, defaultFiveSpreadDb = 6.0f;
     void setFiveSpreadDb (float db) { fiveSpreadDb = juce::jlimit (0.0f, maxFiveSpreadDb, db); }
     float getFiveSpreadDb() const noexcept { return fiveSpreadDb.load(); }
@@ -701,7 +701,7 @@ public:
         if (symmetryGroups.load() == 6)
             return 2; // just the line: its two ends
         if (symmetryGroups.load() == 7)
-            return 7; // 5 dots: the top corners, the centre's three places in the rhythm, the bottom corners
+            return 9; // 5 dots: the top corners, the centre's louder dot, its own three places in the rhythm, its quieter dot, the bottom corners
         if (symmetryGroups.load() == 1)
             return 2 * symmetryAcrossDots.load() + 2 * (getSymmetryEdgeRows() - 2); // round its edges, or along the two lines
         return symmetryGroups.load() == 3 ? radialCount.load() : symmetryGroups.load() == 2 || hasSymmetryBackBox() ? 8 : 4;
@@ -1030,8 +1030,8 @@ public:
             return getSymmetryRect().dot (position); // just the rectangle: its corners are the shape
         if (symmetryGroups.load() == 6)
             return symmetryLinePoint (position == 0 ? symmetryLineLow.load() : symmetryLineHigh.load()); // just the line: its ends
-        if (symmetryGroups.load() == 7) // 5 dots: top left, top right, the centre three times over, bottom left, bottom right
-            return position < 2 ? getSymmetryRect().dot (position) : position < 5 ? juce::Point<float> (rectX.load(), rectY.load()) : getSymmetryRect().dot (position - 3);
+        if (symmetryGroups.load() == 7) // 5 dots: top left, top right, the centre's five places (louder, itself three times, quieter), bottom left, bottom right
+            return position < 2 ? getSymmetryRect().dot (position) : position < 7 ? juce::Point<float> (rectX.load(), rectY.load()) : getSymmetryRect().dot (position - 5);
         if (symmetryGroups.load() != 2)
             return symmetryEdgeDot (position);
         const auto left = getSymmetryPairSquare().dot (position / 2);
@@ -1806,18 +1806,18 @@ private:
         }
 
         // Symmetry's line: when a new cycle starts, its dot plays first, then takes a step
-        // 5 dots: its centre once and two rests one cycle; the next, three times in a row, quieter, as it is, then louder
+        // 5 dots: a louder dot on the centre, the centre (once and two rests one cycle, three times in a row the next), then a quieter one
         if (modeNow == Mode::square && symmetryOn.load() && symmetryGroups.load() == 7)
         {
             if (burst.position == 0 && fiveLastPosition != 0)
                 fiveCentreOnce = ! fiveCentreOnce;
             fiveLastPosition = burst.position;
-            if (fiveCentreOnce && (burst.position == 3 || burst.position == 4))
+            if (burst.position == 2)
+                burst.levelDb += fiveSpreadDb.load(); // the louder dot, on the same spot
+            else if (burst.position == 6)
+                burst.levelDb -= fiveSpreadDb.load(); // the quieter one
+            else if (fiveCentreOnce && (burst.position == 4 || burst.position == 5))
                 burst.levelDb = -200.0f; // the rests
-            else if (! fiveCentreOnce && burst.position == 2)
-                burst.levelDb -= fiveSpreadDb.load();
-            else if (! fiveCentreOnce && burst.position == 4)
-                burst.levelDb += fiveSpreadDb.load();
         }
 
         if (modeNow == Mode::square && symmetryOn.load() && symmetryLineOn.load() && symmetryGroups.load() != 7) // 5 dots has no line's dot
@@ -2068,7 +2068,7 @@ private:
             if (symmetryOn.load() && (symmetryCentre.load() == 0 || position < getSymmetryCentreStart()))
             {
                 burst.levelDb += hasSymmetryBackBox() && position >= 4 ? backBoxDb.load()
-                                : symmetryGroups.load() == 7 && position >= 2 && position <= 4 ? symmetryLineDb.load() // 5 dots' centre, at the line's level
+                                : symmetryGroups.load() == 7 && position >= 2 && position <= 6 ? symmetryLineDb.load() // 5 dots' centre, at the line's level
                                 : symmetryShapeDb.load();
                 if (symmetryGroups.load() == 6) // just the line: each end as far forward or back as it's set
                     burst.levelDb += position == 0 ? symmetryLineLowDb.load() : symmetryLineHighDb.load();
