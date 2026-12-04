@@ -462,7 +462,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     };
     addChildComponent (symmetrySquareButton);
     symmetryFiveButton.setTooltip ("A rectangle, anywhere and any shape, with a dot at its centre: top left, top right, the centre, bottom left, bottom right. "
-                                   "On the centre's spot: a louder dot, the centre (once and two rests one cycle, three in a row the next), then a quieter dot. "
+                                   "On the centre's spot: a louder dot, the centre (one cycle, a rest the next), then a quieter dot. "
                                    "Drag inside it to move it, a corner to resize it.");
     symmetryFiveButton.setClickingTogglesState (false);
     symmetryFiveButton.onClick = [this]
