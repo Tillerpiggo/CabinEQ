@@ -10,12 +10,11 @@
     isn't drawn. Next goes on to the next line; what you hear you put right
     on the curve yourself.
 
-    The lines are 50 of the straight lines of a grid of points 5 across (far
-    left, left, centre, right, far right), 4 up (bottom, low, high, top) and
-    3 deep (far, mid, near), on a stage that's pan across, height up (the low
-    cut) and depth (level: nearer is louder). They're in a set order, the one
-    that leaves the least distortion once the lines so far are all straight;
-    most are on the left side or cross the midline, the right being its mirror.
+    The lines are the ones FreeLineTests.h chooses: 50, each the line whose
+    passing takes the most expected distortion out of the whole space given
+    the ones before it, on a stage that's pan across, height up (the low cut)
+    and depth (level: nearer is louder). They're on the left or cross the
+    midline: Mirror plays a line's mirror image on the right instead.
 
     After the last it's the first again, another round: putting one line right
     can bend the ones before it.
@@ -27,6 +26,7 @@
 
 #include <JuceHeader.h>
 #include "CalibrationPlayer.h"
+#include "FreeLineTests.h"
 #include "Theme.h"
 
 class ThreePointView : public juce::Component
@@ -41,95 +41,40 @@ public:
     struct Step
     {
         Place first, last;
-        juce::String middle; // the halfway point's name
+        juce::String middle;  // the halfway point's name
+        float percentLeft;    // the distortion expected to be left once this line and all before it pass
     };
 
     static constexpr float low = 0.1f, high = 0.9f, mid = 0.5f;
     static constexpr float depthSpanDb = 12.0f; // from the far side to the near
 
-    /// One of the grid's points: 0 to 4 from the far left, 0 to 3 from the bottom, 0 to 2 from the far side
-    static Place place (int across, int up, int deep)
+    /// A point of the chooser's space (each of horizontal, height and depth from -1 to 1, -1 being near), on the stage
+    static Place place (const FreeLineTests::Point& point)
     {
-        static const char* const acrossNames[] { "Far left", "Left", "Centre", "Right", "Far right" };
-        static const char* const upNames[] { "bottom", "low", "high", "top" };
-        static const char* const deepNames[] { "far", "mid", "near" };
-        return { low + (high - low) * (float) across / 4.0f, low + (high - low) * (float) up / 3.0f, 0.5f * (float) deep,
-                 juce::String (acrossNames[across]) + " / " + upNames[up] + " / " + deepNames[deep] };
+        const auto number = [] (double v) { return juce::String (v, 2).trimCharactersAtEnd ("0").trimCharactersAtEnd ("."); };
+        return { low + (high - low) * 0.5f * (float) (point[0] + 1.0), low + (high - low) * 0.5f * (float) (point[1] + 1.0), 0.5f * (float) (1.0 - point[2]),
+                 "across " + number (point[0]) + ", up " + number (point[1]) + ", " + (point[2] < -0.5 ? "near" : point[2] > 0.5 ? "far" : "mid") };
     }
 
     static const std::vector<Step>& steps()
     {
         static const std::vector<Step> all = []
         {
-            // An end, the middle, the other end: each across, up, deep
-            static const int lines[][3][3] {
-            { { 1, 0, 0 }, { 2, 1, 1 }, { 3, 2, 2 } },
-            { { 1, 2, 0 }, { 2, 1, 0 }, { 3, 0, 0 } },
-            { { 1, 0, 2 }, { 2, 1, 1 }, { 3, 2, 0 } },
-            { { 1, 1, 0 }, { 1, 2, 1 }, { 1, 3, 2 } },
-            { { 1, 1, 2 }, { 2, 2, 1 }, { 3, 3, 0 } },
-            { { 0, 1, 0 }, { 2, 2, 0 }, { 4, 3, 0 } },
-            { { 0, 2, 2 }, { 2, 2, 1 }, { 4, 2, 0 } },
-            { { 0, 2, 1 }, { 1, 1, 1 }, { 2, 0, 1 } },
-            { { 0, 1, 2 }, { 1, 2, 2 }, { 2, 3, 2 } },
-            { { 0, 0, 0 }, { 1, 0, 1 }, { 2, 0, 2 } },
-            { { 0, 3, 2 }, { 2, 3, 1 }, { 4, 3, 0 } },
-            { { 0, 2, 2 }, { 2, 1, 2 }, { 4, 0, 2 } },
-            { { 0, 3, 2 }, { 1, 3, 1 }, { 2, 3, 0 } },
-            { { 0, 2, 2 }, { 1, 1, 2 }, { 2, 0, 2 } },
-            { { 0, 0, 0 }, { 0, 1, 0 }, { 0, 2, 0 } },
-            { { 0, 0, 0 }, { 0, 1, 1 }, { 0, 2, 2 } },
-            { { 0, 3, 0 }, { 1, 2, 1 }, { 2, 1, 2 } },
-            { { 0, 0, 2 }, { 0, 1, 1 }, { 0, 2, 0 } },
-            { { 0, 0, 2 }, { 2, 0, 1 }, { 4, 0, 0 } },
-            { { 1, 1, 2 }, { 2, 2, 2 }, { 3, 3, 2 } },
-            { { 0, 1, 0 }, { 0, 2, 1 }, { 0, 3, 2 } },
-            { { 0, 0, 2 }, { 1, 0, 1 }, { 2, 0, 0 } },
-            { { 0, 2, 0 }, { 1, 1, 0 }, { 2, 0, 0 } },
-            { { 0, 1, 2 }, { 1, 2, 1 }, { 2, 3, 0 } },
-            { { 0, 2, 0 }, { 1, 2, 0 }, { 2, 2, 0 } },
-            { { 0, 3, 0 }, { 1, 3, 0 }, { 2, 3, 0 } },
-            { { 0, 1, 2 }, { 0, 2, 1 }, { 0, 3, 0 } },
-            { { 0, 0, 2 }, { 1, 0, 2 }, { 2, 0, 2 } },
-            { { 0, 3, 2 }, { 1, 3, 2 }, { 2, 3, 2 } },
-            { { 0, 0, 0 }, { 1, 1, 0 }, { 2, 2, 0 } },
-            { { 0, 0, 2 }, { 0, 1, 2 }, { 0, 2, 2 } },
-            { { 1, 0, 2 }, { 1, 1, 2 }, { 1, 2, 2 } },
-            { { 0, 3, 2 }, { 2, 2, 1 }, { 4, 1, 0 } },
-            { { 0, 2, 2 }, { 2, 2, 2 }, { 4, 2, 2 } },
-            { { 0, 2, 0 }, { 2, 1, 0 }, { 4, 0, 0 } },
-            { { 0, 3, 2 }, { 2, 3, 2 }, { 4, 3, 2 } },
-            { { 1, 0, 0 }, { 1, 1, 1 }, { 1, 2, 2 } },
-            { { 0, 2, 0 }, { 1, 1, 1 }, { 2, 0, 2 } },
-            { { 1, 1, 0 }, { 1, 2, 0 }, { 1, 3, 0 } },
-            { { 0, 3, 2 }, { 1, 2, 2 }, { 2, 1, 2 } },
-            { { 0, 0, 0 }, { 1, 0, 0 }, { 2, 0, 0 } },
-            { { 0, 3, 0 }, { 2, 3, 0 }, { 4, 3, 0 } },
-            { { 1, 1, 0 }, { 2, 2, 1 }, { 3, 3, 2 } },
-            { { 0, 0, 2 }, { 2, 0, 2 }, { 4, 0, 2 } },
-            { { 0, 1, 0 }, { 0, 2, 0 }, { 0, 3, 0 } },
-            { { 0, 2, 2 }, { 1, 1, 1 }, { 2, 0, 0 } },
-            { { 0, 1, 0 }, { 2, 1, 0 }, { 4, 1, 0 } },
-            { { 0, 0, 2 }, { 1, 1, 1 }, { 2, 2, 0 } },
-            { { 1, 0, 2 }, { 2, 1, 2 }, { 3, 2, 2 } },
-            { { 0, 1, 2 }, { 2, 2, 1 }, { 4, 3, 0 } },
-            };
             std::vector<Step> made;
-            for (const auto& line : lines)
-                made.push_back ({ place (line[0][0], line[0][1], line[0][2]), place (line[2][0], line[2][1], line[2][2]),
-                                  place (line[1][0], line[1][1], line[1][2]).name });
+            for (const auto& test : FreeLineTests::choose().tests)
+                made.push_back ({ place (test.a), place (test.b), place (test.m).name, (float) test.percentLeft });
             return made;
         }();
         return all;
     }
 
     /// The four bursts a line plays, round and round: an end, the halfway point, the other end, the halfway point
-    static std::vector<CalibrationPlayer::SequenceBurst> bursts (const Step& step, const CalibrationPlayer::Heights& heights)
+    static std::vector<CalibrationPlayer::SequenceBurst> bursts (const Step& step, const CalibrationPlayer::Heights& heights, bool mirrored = false)
     {
         const auto burst = [&] (float across, float up, float deep)
         {
             CalibrationPlayer::SequenceBurst b;
-            b.pan = across;
+            b.pan = mirrored ? 1.0f - across : across;
             b.cutoff = CalibrationPlayer::Square::cutoffAt (up, heights);
             b.levelDb = -(1.0f - deep) * depthSpanDb;
             return b;
@@ -146,16 +91,19 @@ public:
         showButton.setClickingTogglesState (true);
         showButton.setTooltip ("Says which three points this line is. Off, you only hear it.");
         showButton.onClick = [this] { repaint(); };
+        mirrorButton.setClickingTogglesState (true);
+        mirrorButton.setTooltip ("Plays the line's mirror image, on the right, instead: each line stands for both.");
+        mirrorButton.onClick = [this] { apply(); repaint(); };
         backButton.setTooltip ("The line before");
         nextButton.setTooltip ("The next line. After the last, it's the first again: another round.");
-        for (auto* button : { &backButton, &nextButton, &showButton })
+        for (auto* button : { &backButton, &nextButton, &showButton, &mirrorButton })
             addAndMakeVisible (*button);
     }
 
     int getIndex() const noexcept { return index; }
 
     /// Gives the player this line's bursts. It starts from the line's first point.
-    void apply() { player.setSequence (bursts (steps()[(size_t) index], player.getHeights())); }
+    void apply() { player.setSequence (bursts (steps()[(size_t) index], player.getHeights(), mirrorButton.getToggleState())); }
 
     void goTo (int step)
     {
@@ -173,7 +121,8 @@ public:
         const auto& step = steps()[(size_t) index];
         g.setColour (Theme::accentBright);
         g.setFont (Theme::font (11.0f, true));
-        g.drawText ("LINE " + juce::String (index + 1) + " OF " + juce::String ((int) steps().size()) + (round > 1 ? "   ROUND " + juce::String (round) : juce::String()), area.removeFromTop (16), juce::Justification::centredLeft);
+        g.drawText ("LINE " + juce::String (index + 1) + " OF " + juce::String ((int) steps().size()) + (round > 1 ? "   ROUND " + juce::String (round) : juce::String())
+                        + "   " + juce::String (juce::roundToInt (step.percentLeft)) + "% OF THE DISTORTION LEFT ONCE IT PASSES", area.removeFromTop (16), juce::Justification::centredLeft);
         area.removeFromTop (6);
         g.setColour (Theme::text);
         g.setFont (Theme::font (14.0f, true));
@@ -187,7 +136,8 @@ public:
         {
             g.setColour (Theme::text);
             g.setFont (Theme::font (12.0f));
-            g.drawFittedText (step.first.name + "  -  " + step.middle + "  -  " + step.last.name, area.removeFromTop (18), juce::Justification::centredLeft, 1);
+            g.drawFittedText (step.first.name + "   |   " + step.middle + "   |   " + step.last.name + (mirrorButton.getToggleState() ? "   (mirrored: across the other way)" : ""),
+                              area.removeFromTop (18), juce::Justification::centredLeft, 1);
         }
     }
 
@@ -199,10 +149,12 @@ public:
         nextButton.setBounds (row.removeFromLeft (90));
         row.removeFromLeft (14);
         showButton.setBounds (row.removeFromLeft (70));
+        row.removeFromLeft (6);
+        mirrorButton.setBounds (row.removeFromLeft (70));
     }
 
 private:
     CalibrationPlayer& player;
     int index = 0, round = 1;
-    juce::TextButton backButton { "Back" }, nextButton { "Next" }, showButton { "Show" };
+    juce::TextButton backButton { "Back" }, nextButton { "Next" }, showButton { "Show" }, mirrorButton { "Mirror" };
 };

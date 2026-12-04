@@ -246,12 +246,16 @@ loads the VST3 to EQ everything the Mac plays.
   halfway along it, played an end, the middle, the other end, the middle, round and round. The line isn't drawn: you
   listen for whether the middle one sits on the straight line between the other two, halfway along, and put right
   what you hear on the curve yourself. **Next** goes on to the next line (and **Back** to the one before); **Show**
-  names the line's three points (across / up / deep). The lines are 50 of the straight lines of a grid of points 5
-  across (far left, left, centre, right, far right), 4 up (bottom, low, high, top) and 3 deep (far, mid, near), on a
-  stage from 10% to 90% across and up, and 12 dB deep (nearer is louder), in a set order: the one that leaves the least
-  distortion once the lines so far are all straight. Most are on the left side or cross the midline, the right being
-  its mirror. After the last it's the first again, another round, since putting one line right can bend the ones
-  before it. It's `ThreePointView.h`.
+  names the line's three points (across and up from -1 to 1, and near, mid or far), and **Mirror** plays the line's
+  mirror image on the right instead, as each line stands for both. The lines are chosen by `FreeLineTests.h`, a model
+  of how the heard space is warped (alike at points within 0.45 of half the stage's width of each other, growing with
+  depth, mirrored left to right, with any slide, turn, stretch or skew of the whole space costing nothing): from 790
+  candidate lines it takes, 50 times, the one whose passing leaves the least expected distortion in the whole space
+  given the ones before it, so the first n are an n-line list. The header says how much is expected to be left once a
+  line and all before it pass: 50% after 10, 27% after 20, 17% after 30, 10% after all 50 (the model's expectation,
+  not a measurement). The stage is from 10% to 90% across and up, and 12 dB deep (nearer is louder). After the last
+  line it's the first again, another round, since putting one right can bend the ones before it; a round that needs
+  nothing put right is the proof. It's `ThreePointView.h`.
 - **Calibration heights** (the Heights buttons beside the modes): how the low cuts are spaced between 20 Hz and
   20 kHz, wherever they come from a height: the grid's rows, up Drag mode's field, and the guided arrangements.
   **Log**, the default, is even in octaves (three rows: about 112 Hz, 632 Hz and 3.6 kHz). **Hz** is even in Hz
