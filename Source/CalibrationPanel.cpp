@@ -481,6 +481,18 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addChildComponent (symmetryFiveButton);
+    symmetryLinePerDotButton.setTooltip ("The line's hits after every one of the dots, not once a cycle: a dot, the line's hits, the next dot, the line's hits. "
+                                         "Turning it on with 1 line hit sets 8.");
+    symmetryLinePerDotButton.setClickingTogglesState (false);
+    symmetryLinePerDotButton.onClick = [this]
+    {
+        auto& state = processor.parameters.state;
+        CalibrationSettings::setSymmetryLinePerDot (state, player, ! player.isSymmetryLinePerDot());
+        if (player.isSymmetryLinePerDot() && player.getSymmetryLineHits() == 1)
+            CalibrationSettings::setSymmetryLineHits (state, player, 8); // a dot to every eight of the line's
+        refreshSpots();
+        repaint();
+    };
     symmetryLineHitsSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     symmetryLineHitsSlider.setRange (1.0, CalibrationPlayer::maxLineHits, 1.0);
     symmetryLineHitsSlider.setValue (player.getSymmetryLineHits(), juce::dontSendNotification);
@@ -1094,7 +1106,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
                                                                  &symmetryLineCircleButton, &symmetryLineWaveButton, &symmetryLineAcrossButton, &symmetryMirrorButton,
                                                                  &boxBackButton, &backBoxDbSlider, &edgeAcrossSlider, &edgeUpSlider, &edgeNearestButton,
                                                                  &edgeParallelButton, &edgeParallelGapSlider, &symmetryRoundsButton, &symmetryRoundsDbSlider,
-                                                                 &symmetrySlowButton, &symmetrySlowReleaseSlider, &symmetryLineHitsSlider })
+                                                                 &symmetrySlowButton, &symmetrySlowReleaseSlider, &symmetryLineHitsSlider, &symmetryLinePerDotButton })
         symmetryColumnContent.addChildComponent (child);
     for (auto& button : symmetryGroupButtons)
         symmetryColumnContent.addChildComponent (button);
@@ -1432,13 +1444,14 @@ void CalibrationPanel::layoutSymmetrySliders()
         // Slow and its release, in every group: under whatever's lowest in the column
         int lowest = 0;
         for (auto* child : symmetryColumnContent.getChildren())
-            if (child->isVisible() && child != &symmetrySlowButton && child != &symmetrySlowReleaseSlider && child != &symmetryLineHitsSlider)
+            if (child->isVisible() && child != &symmetrySlowButton && child != &symmetrySlowReleaseSlider && child != &symmetryLineHitsSlider && child != &symmetryLinePerDotButton)
                 lowest = std::max (lowest, child->getBottom());
         symmetrySlowButton.setBounds (under.withY (lowest + 8));
         symmetrySlowReleaseSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, column.getWidth(), 14);
         symmetrySlowReleaseSlider.setBounds (column.withY (symmetrySlowButton.getBottom() + 4));
         symmetryLineHitsSlider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, column.getWidth(), 14);
         symmetryLineHitsSlider.setBounds (column.withY (symmetrySlowButton.getBottom() + (symmetrySlowReleaseSlider.isVisible() ? 36 : 4)));
+        symmetryLinePerDotButton.setBounds (under.withY (symmetryLineHitsSlider.getBottom() + 4));
     }
     auto strip = symmetryBottom;
     juce::Array<juce::Slider*> shown;
@@ -2243,6 +2256,8 @@ void CalibrationPanel::refreshSpots()
     symmetrySlowReleaseSlider.setVisible (symmetry && player.isSymmetrySlow());
     symmetrySlowReleaseSlider.setValue (player.getSymmetrySlowRelease(), juce::dontSendNotification);
     symmetryLineHitsSlider.setVisible (symmetry && player.isSymmetryLineOn() && ! five);
+    symmetryLinePerDotButton.setVisible (symmetry && player.isSymmetryLineOn() && ! five);
+    symmetryLinePerDotButton.setToggleState (player.isSymmetryLinePerDot(), juce::dontSendNotification);
     symmetryLineHitsSlider.setValue (player.getSymmetryLineHits(), juce::dontSendNotification);
     fiveSpreadSlider.setVisible (five);
     fiveSpreadSlider.setValue (player.getFiveSpreadDb(), juce::dontSendNotification);

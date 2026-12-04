@@ -43,7 +43,7 @@ namespace CalibrationSettings
                                   idSymmetryHeight { "calibrationSymmetryHeight" }, idSymmetryGroups { "calibrationSymmetryGroups" },
                                   idSymmetryAcrossDots { "calibrationSymmetryAcrossDots" }, idSymmetryUpDots { "calibrationSymmetryUpDots" },
                                   idSymmetryX { "calibrationSymmetryX" }, idSymmetryY { "calibrationSymmetryY" },
-                                  idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" }, idFiveSpreadDb { "calibrationSymmetryFiveSpreadDb" }, idSymmetryLineHits { "calibrationSymmetryLineHits" },
+                                  idSymmetryEdgeNearest { "calibrationSymmetryEdgeNearest" }, idFiveSpreadDb { "calibrationSymmetryFiveSpreadDb" }, idSymmetryLineHits { "calibrationSymmetryLineHits" }, idSymmetryLinePerDot { "calibrationSymmetryLinePerDot" },
                                   idSymmetrySlow { "calibrationSymmetrySlow" }, idSymmetrySlowRelease { "calibrationSymmetrySlowRelease2" },
                                   idSymmetryRounds { "calibrationSymmetryRounds" }, idSymmetryRoundsDb { "calibrationSymmetryRoundsDb" },
                                   idSymmetryParallel { "calibrationSymmetryParallel" }, idSymmetryParallelGap { "calibrationSymmetryParallelGap" },
@@ -281,6 +281,11 @@ namespace CalibrationSettings
     {
         player.setSymmetryLineHits (hits);
         state.setProperty (idSymmetryLineHits, player.getSymmetryLineHits(), nullptr);
+    }
+    inline void setSymmetryLinePerDot (juce::ValueTree state, CalibrationPlayer& player, bool perDot)
+    {
+        player.setSymmetryLinePerDot (perDot);
+        state.setProperty (idSymmetryLinePerDot, perDot, nullptr);
     }
     inline void setFiveSpreadDb (juce::ValueTree state, CalibrationPlayer& player, float db)
     {
@@ -551,6 +556,7 @@ namespace CalibrationSettings
         player.setSymmetrySlow (state.getProperty (idSymmetrySlow, false));
         player.setSymmetrySlowRelease (state.getProperty (idSymmetrySlowRelease, CalibrationPlayer::defaultSlowRelease));
         player.setSymmetryLineHits (state.getProperty (idSymmetryLineHits, 1));
+        player.setSymmetryLinePerDot (state.getProperty (idSymmetryLinePerDot, false));
         player.setFiveSpreadDb (state.getProperty (idFiveSpreadDb, CalibrationPlayer::defaultFiveSpreadDb));
         player.setSymmetryParallelGap (state.getProperty (idSymmetryParallelGap, CalibrationPlayer::defaultParallelGap));
         player.setGridBackDb (state.getProperty (idGridBackDb, CalibrationPlayer::defaultGridBackDb));

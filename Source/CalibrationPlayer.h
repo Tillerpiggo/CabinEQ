@@ -582,6 +582,9 @@ public:
     static constexpr int maxLineHits = 16;
     void setSymmetryLineHits (int hits) { symmetryLineHits = juce::jlimit (1, maxLineHits, hits); }
     int getSymmetryLineHits() const noexcept { return symmetryLineHits.load(); }
+    /// Per dot: the line's hits come after every one of the dots, not once a cycle: a dot, the line's hits, the next dot, the line's hits
+    void setSymmetryLinePerDot (bool perDot) { symmetryLinePerDot = perDot; }
+    bool isSymmetryLinePerDot() const noexcept { return symmetryLinePerDot.load(); }
     /// Slow: Symmetry's dots, all but the line's, at a quarter of the speed (each takes four turns) and with a release this many times as long
     static constexpr float maxSlowRelease = 16.0f, defaultSlowRelease = 8.0f;
     static constexpr int slowTurns = 4; // how many turns each of Slow's dots takes
@@ -1939,6 +1942,8 @@ private:
                 const int across = symmetryAcrossDots.load();
                 linePlays = lastSymmetryPosition >= 0 && lastSymmetryPosition < across && burst.position >= across; // off the top row
             }
+            if (symmetryLinePerDot.load() && ! lineAgain)
+                linePlays = lastSymmetryPosition >= 0; // its hits after every dot, not just once a cycle
             if (linePlays)
             {
                 lineHitsLeft = lineAgain ? lineHitsLeft - 1 : symmetryLineHits.load() - 1; // how many more before the held one plays
@@ -2513,6 +2518,7 @@ private:
     std::atomic<float> symmetryRoundsDb { defaultRoundsDb };
     int lineHitsLeft = 0;      // audio thread: how many more times the line's dot hits before the cycle goes on
     std::atomic<int> symmetryLineHits { 1 };
+    std::atomic<bool> symmetryLinePerDot { false };
     int nextIntervalTimes = 1; // audio thread: how many turns the burst just started takes
     std::atomic<bool> symmetrySlow { false };
     std::atomic<float> symmetrySlowRelease { defaultSlowRelease };
