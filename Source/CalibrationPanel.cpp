@@ -333,7 +333,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         pointsView.apply();
     allButton.onClick = [this]
     {
-        player.setSelection ({});
+        player.setPickOrder ({});
         updateButtons();
     };
     allButton.setTooltip ("Go back to playing every position in turn");
@@ -374,8 +374,8 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         "On the graph, a column is one pan step down every spot.",
         "Every dot plays at one level (and its repeats), then every dot at the next level",
         "The grid's dots (or the picked ones) along the shortest way through them all, there and back. Each dot plays at every level (and its repeats) before the next.",
-        "The grid's picked dots in the order you picked them, round and round: click them in the order they should play. "
-        "Each plays at every level (and its repeats) before the next. With none picked, every dot as it's read."
+        "An order laid over the grid, round and round: click the dots in the order they should play, any dot as often as you like "
+        "(its numbers show under it). Right-click a dot to take its last one out; All clears it. With none, every dot as it's read."
     };
     const auto& units = depthUnitShown;
     for (size_t i = 0; i < depthUnitButtons.size(); ++i)
@@ -3130,6 +3130,30 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
     grabKeyboardFocus(); // so the arrow keys move the selection
     cursor = position;
 
+    // Picked: each click adds this dot to the end of the order, as many times as it's clicked; a right-click
+    // (or Ctrl-click) takes its last one back out
+    pickOrdering = player.getDepthUnit() == CalibrationPlayer::DepthUnit::picked;
+    if (pickOrdering)
+    {
+        auto order = player.getPickOrder();
+        if (event.mods.isPopupMenu())
+        {
+            const auto last = std::find (order.rbegin(), order.rend(), position);
+            if (last != order.rend())
+                order.erase (std::next (last).base());
+        }
+        else
+        {
+            order.push_back (position);
+        }
+        player.setPickOrder (order);
+        if (! player.isPlaying() && ! event.mods.isPopupMenu())
+            startPlaying();
+        updateButtons();
+        repaint();
+        return;
+    }
+
     // A click turns this position on or off, and dragging on from it does the same to each one it crosses.
     // With none on, they all play.
     auto selection = player.getSelection();
@@ -3482,6 +3506,8 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
     if (position < 0)
         return;
 
+    if (pickOrdering)
+        return; // an order's clicked in, one dot at a time
     cursor = position;
     auto selection = player.getSelection();
     const bool changed = dragAdds ? selection.insert (position).second : selection.erase (position) > 0;
@@ -3984,6 +4010,23 @@ void CalibrationPanel::paint (juce::Graphics& g)
         {
             g.setColour (Theme::text);
             g.drawEllipse (dot.expanded (3.0f), 1.5f);
+        }
+
+        // Picked: where it comes in the order, each time it does
+        if (player.getDepthUnit() == CalibrationPlayer::DepthUnit::picked)
+        {
+            const auto order = player.getPickOrder();
+            juce::StringArray places;
+            for (size_t i = 0; i < order.size(); ++i)
+                if (order[i] == position)
+                    places.add (juce::String ((int) i + 1));
+            if (! places.isEmpty())
+            {
+                g.setColour (Theme::text);
+                g.setFont (Theme::font (10.0f));
+                g.drawText (places.joinIntoString (" "), juce::Rectangle<float> (90.0f, 12.0f).withCentre ({ centre.x, centre.y + radius + 11.0f }),
+                            juce::Justification::centred, false);
+            }
         }
     }
 

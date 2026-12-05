@@ -1446,8 +1446,16 @@ public:
             pickOrder[i] = pickList[i];
         pickCount = (int) std::min (pickList.size(), pickOrder.size());
     }
-    /// The picked positions, in the order they were picked
+    /// The picked positions, in the order they play (a position can be there more than once)
     std::vector<int> getPickOrder() const { return pickList; }
+    /// Lays an order over the grid's dots, for Picked: any dot as many times as it's in there
+    void setPickOrder (std::vector<int> order)
+    {
+        if (order.size() > (size_t) maxGridPositions)
+            order.resize ((size_t) maxGridPositions);
+        pickList = std::move (order);
+        setSelection (std::set<int> (pickList.begin(), pickList.end()));
+    }
 
     std::set<int> getSelection() const
     {
