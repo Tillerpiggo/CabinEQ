@@ -1576,6 +1576,17 @@ void CabinPeqGraph::mouseDown (const juce::MouseEvent& event)
             lastDragPosition = event.position;
             dragDistance = {};
             bandsAtDragStart = selectedIds.count (band->id) > 0 ? getSelectedBands() : std::vector<Band> { *band };
+            // One of a pair on a sine that's playing: its twin's width goes with it
+            if (band->type != Band::Type::both && playingSineNear (xForFrequency (band->freq)).has_value())
+                for (const auto& other : bandProfile.getBands())
+                    if (other.id != band->id && other.type != Band::Type::both && other.type != band->type && std::abs (other.freq - band->freq) < 0.002f * band->freq
+                        && std::none_of (bandsAtDragStart.begin(), bandsAtDragStart.end(), [&other] (const Band& b) { return b.id == other.id; }))
+                    {
+                        bandsAtDragStart.push_back (other);
+                        sinePairLeft = band->type == Band::Type::left ? band->id : other.id;
+                        sinePairRight = band->type == Band::Type::left ? other.id : band->id;
+                        break;
+                    }
             hasBegunDragEdit = false;
             return;
         }
