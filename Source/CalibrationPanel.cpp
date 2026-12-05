@@ -327,7 +327,10 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     addChildComponent (pointsView);
     addChildComponent (triangleView);
     addChildComponent (angleView);
-    if (isAngleMode())
+    addChildComponent (finderView);
+    if (isFinderMode())
+        finderView.apply();
+    else if (isAngleMode())
         angleView.apply();
     else if (isTriangleMode())
         triangleView.apply();
@@ -1076,6 +1079,11 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
                                  "Next goes on to the next line, across, up and in depth.");
     pointsModeButton.setClickingTogglesState (false);
     addAndMakeVisible (pointsModeButton);
+    finderModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::finder); };
+    finderModeButton.setTooltip ("A frequency finder: five sine tones round a centre frequency, evenly spaced in log frequency, all in the middle. "
+                                 "It plays the top, the bottom, the one below the top, the one above the bottom, then the centre, round and round.");
+    finderModeButton.setClickingTogglesState (false);
+    addAndMakeVisible (finderModeButton);
     angleModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::angle); };
     angleModeButton.setTooltip ("A right angle on the field: two legs square to each other, as many points along each as you ask for, played from one end round the corner "
                                 "to the other and back. Drag the corner to move it, a leg's end to turn it and set that leg's length.");
@@ -2314,6 +2322,8 @@ void CalibrationPanel::setMode (CalibrationPlayer::Mode mode)
         triangleView.apply();
     if (mode == CalibrationPlayer::Mode::angle)
         angleView.apply();
+    if (mode == CalibrationPlayer::Mode::finder)
+        finderView.apply();
     refreshSpots();
     resized();
     repaint();
@@ -2325,8 +2335,10 @@ void CalibrationPanel::refreshSpots()
 {
     const bool spots = isShowingSpots(), square = isSquareMode(), guided = isGuidedMode(), range = isRangeMode(), line = isLineMode(),
                points = isPointsMode(), grid = ! spots && ! square && ! guided && ! range && ! line && ! points;
-    pointsModeButton.setToggleState (points && ! isTriangleMode() && ! isAngleMode(), juce::dontSendNotification);
-    pointsView.setVisible (points && ! isTriangleMode() && ! isAngleMode());
+    pointsModeButton.setToggleState (points && ! isTriangleMode() && ! isAngleMode() && ! isFinderMode(), juce::dontSendNotification);
+    pointsView.setVisible (points && ! isTriangleMode() && ! isAngleMode() && ! isFinderMode());
+    finderModeButton.setToggleState (isFinderMode(), juce::dontSendNotification);
+    finderView.setVisible (isFinderMode());
     angleModeButton.setToggleState (isAngleMode(), juce::dontSendNotification);
     angleView.setVisible (isAngleMode());
     triangleModeButton.setToggleState (isTriangleMode(), juce::dontSendNotification);
@@ -4119,7 +4131,7 @@ void CalibrationPanel::resized()
     {
         // The modes, a little narrower when it's tight, so the spacing and Pan still fit after them
         const std::pair<juce::TextButton*, int> modes[] { { &spotsModeButton, 70 }, { &gridModeButton, 46 }, { &squareModeButton, 48 }, { &symmetryModeButton, 72 },
-                                                          { &lineModeButton, 44 }, { &rangeModeButton, 54 }, { &guidedModeButton, 58 }, { &pointsModeButton, 62 }, { &triangleModeButton, 62 }, { &angleModeButton, 48 } };
+                                                          { &lineModeButton, 44 }, { &rangeModeButton, 54 }, { &guidedModeButton, 58 }, { &pointsModeButton, 62 }, { &triangleModeButton, 62 }, { &angleModeButton, 48 }, { &finderModeButton, 52 } };
         int wanted = 0;
         for (auto [button, width] : modes)
             wanted += width + 3;
@@ -4197,6 +4209,7 @@ void CalibrationPanel::resized()
     pointsView.setBounds (guidedView.getBounds());
     triangleView.setBounds (guidedView.getBounds());
     angleView.setBounds (guidedView.getBounds());
+    finderView.setBounds (guidedView.getBounds());
     {
         auto spots = area.withTrimmedRight (10);
         auto countRow = spots.removeFromTop (30);

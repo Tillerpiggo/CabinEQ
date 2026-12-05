@@ -290,6 +290,10 @@ loads the VST3 to EQ everything the Mac plays.
   a leg) to move it; drag a leg's end to turn it and set that leg's length, the end following the mouse and the other
   leg staying square to it. It's a right angle as it's drawn, whatever shape the field is. **Alt-drag** tilts it in depth, as the triangle: up brings what's above the corner toward you, right what's right of it; what's nearer is louder (18 dB a field height) and drawn bigger, and double-click lays it flat. The point that's playing
   lights up, and it's all kept. It has the same Streams controls as Triangle. It's `RightAngleView.h`.
+- **Calibration, Finder mode** (after Angle): a frequency finder. Five sine tones round a centre frequency, evenly spaced
+  in log frequency (the same ratio from each to the next), all in the middle. It plays the top one, the bottom one, the
+  one below the top, the one above the bottom, then the centre, round and round. Centre and Spacing (octaves from each
+  tone to the next) are under the view; how fast and how loud are the panel's Speed and Volume.
 - **Calibration, how 3 points and Triangle sound** (a row of controls in both): **Streams** (on to start) gives each
   point a noise and a filter of its own that never stop, so the filter's always settled, and the sequence only opens
   a smooth window on each in turn: up in the Attack's time (half the window at most) and smoothly down over the rest of it. Inside its band a point measures the same at 4 a second as at

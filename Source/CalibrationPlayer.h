@@ -61,7 +61,7 @@ public:
     static constexpr int maxSpots = 4;
     static constexpr int maxPanSteps = 5;
 
-    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5, points = 6, triangle = 7, angle = 8 }; // points: a sequence too, 3 points' own
+    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5, points = 6, triangle = 7, angle = 8, finder = 9 }; // points: a sequence too, 3 points' own
 
     /// Range mode: a range you choose, split into a bottom, a middle and a top, each a sharp band (48 dB an
     /// octave at both edges), played top to bottom, round and round, so everything it plays is inside the range.
@@ -1326,7 +1326,7 @@ public:
     /// together are about as loud as one. Not in guided mode, which plays its arrangements in turn.
     void setConstant (bool shouldHold)   { constant = shouldHold; }
     bool isConstant() const              { return constant.load(); }
-    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence && getMode() != Mode::points && getMode() != Mode::triangle && getMode() != Mode::angle; }
+    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence && getMode() != Mode::points && getMode() != Mode::triangle && getMode() != Mode::angle && getMode() != Mode::finder; }
     /// While holding, whether this position (as getCurrentPosition() would give it) is one of those playing
     bool isHeld (int position) const noexcept
     {
@@ -1542,7 +1542,8 @@ public:
         const std::vector<float>* tilted = isTilted() && ! tiltedNoise.empty() ? &tiltedNoise : nullptr;
 
         // The band pass, designed again when it's moved; its state carries on, so moving it doesn't click
-        const bool lowPassing = isLowPassing() && ! sineOn.load(), highPassing = isHighPassing() && ! sineOn.load(); // Sine: it's the sines' range instead
+        const bool sineNow = sineOn.load() || (Mode) mode.load() == Mode::finder;
+        const bool lowPassing = isLowPassing() && ! sineNow, highPassing = isHighPassing() && ! sineNow; // Sine: it's the sines' range instead
         if (lowPassing && lowPass.load() != designedLowPass)
         {
             designedLowPass = lowPass.load();
@@ -1982,7 +1983,7 @@ private:
                 burst = *pendingAfterLine; // still held, till the line's had its hits
             pendingAfterLine.reset();
         }
-        else if (modeNow == Mode::sequence || modeNow == Mode::points || modeNow == Mode::triangle || modeNow == Mode::angle)
+        else if (modeNow == Mode::sequence || modeNow == Mode::points || modeNow == Mode::triangle || modeNow == Mode::angle || modeNow == Mode::finder)
         {
             // The bursts it's been given, in order, round and round
             const int length = sequenceLength.load();
@@ -2684,7 +2685,13 @@ private:
 
         // Sine: a sine wave rather than noise, its frequency by its height: the band pass's two ends are the bottom
         // and the top of the field, with the heights spaced between them as they're set (a range band's is its middle)
-        if (sineOn.load())
+        if (modeNow == Mode::finder)
+        {
+            // The finder's tones: its bursts' frequencies, as they are
+            sound.sine = juce::jlimit (20.0, sampleRate * 0.45, burst.cutoff > 0.0 ? burst.cutoff : 20.0);
+            sound.peak = sineLevel * juce::Decibels::decibelsToGain (burst.levelDb);
+        }
+        else if (sineOn.load())
         {
             const double low = std::min ((double) highPass.load(), (double) lowPass.load()), high = std::max ((double) highPass.load(), (double) lowPass.load());
             const double along = burst.cutoff > 0.0 ? heightOfFrequency (burst.cutoff, heightsNow) : 0.0;
