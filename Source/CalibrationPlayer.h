@@ -1542,7 +1542,7 @@ public:
         const std::vector<float>* tilted = isTilted() && ! tiltedNoise.empty() ? &tiltedNoise : nullptr;
 
         // The band pass, designed again when it's moved; its state carries on, so moving it doesn't click
-        const bool lowPassing = isLowPassing(), highPassing = isHighPassing();
+        const bool lowPassing = isLowPassing() && ! sineOn.load(), highPassing = isHighPassing() && ! sineOn.load(); // Sine: it's the sines' range instead
         if (lowPassing && lowPass.load() != designedLowPass)
         {
             designedLowPass = lowPass.load();
@@ -2682,13 +2682,16 @@ private:
         sound.peak *= juce::Decibels::decibelsToGain (burstBoostDbPerOctave() * (float) std::log2 (std::max (20.0, cutoff) / 20.0));
         sound.peak *= juce::Decibels::decibelsToGain (burst.levelDb);
 
-        // Sine: a sine wave at its height's frequency (a band's middle), rather than noise from there up
+        // Sine: a sine wave rather than noise, its frequency by its height: the band pass's two ends are the bottom
+        // and the top of the field, with the heights spaced between them as they're set (a range band's is its middle)
         if (sineOn.load())
         {
+            const double low = std::min ((double) highPass.load(), (double) lowPass.load()), high = std::max ((double) highPass.load(), (double) lowPass.load());
+            const double along = burst.cutoff > 0.0 ? heightOfFrequency (burst.cutoff, heightsNow) : 0.0;
             const double frequency = burst.rangeBand.has_value() && burst.rangeBand->low > 0.0 && burst.rangeBand->top > 0.0 ? std::sqrt (burst.rangeBand->low * burst.rangeBand->top)
-                                   : burst.cutoff > 0.0 ? burst.cutoff : std::max (20.0, (double) heightsNow.bottom());
+                                   : high - low < 1.0 ? low : frequencyAtHeight (along, Heights (heightsNow.spacing, (float) low, (float) high));
             sound.sine = juce::jlimit (20.0, sampleRate * 0.45, frequency);
-            sound.peak = sineLevel * juce::Decibels::decibelsToGain (burstBoostDbPerOctave() * (float) std::log2 (sound.sine / 20.0)) * juce::Decibels::decibelsToGain (burst.levelDb);
+            sound.peak = sineLevel * juce::Decibels::decibelsToGain (burst.levelDb);
         }
         return sound;
     }

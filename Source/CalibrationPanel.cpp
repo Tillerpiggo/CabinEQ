@@ -372,7 +372,9 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     {
         player.setSine (sineButton.getToggleState());
         processor.parameters.state.setProperty (idSine, sineButton.getToggleState(), nullptr);
+        updateSineControls();
     };
+    updateSineControls();
     for (auto* button : { &playButton, &allButton, &closeButton, &constantButton, &depthReverseButton, &sineButton })
         addAndMakeVisible (button);
 
@@ -2681,9 +2683,25 @@ void CalibrationPanel::setTopEdge (CalibrationPlayer::TopEdge edge)
     lowPassSlider.updateText();
 }
 
+void CalibrationPanel::updateSineControls()
+{
+    // Sine: the band pass is the sines' range, bottom to top; the noise's own options (its slope, the top line,
+    // where its top is and how wide) aren't there
+    const bool sine = player.isSine();
+    for (auto* component : std::initializer_list<juce::Component*> { &slopeSlider, &slopeLabel, &topLineSlider, &topLineLabel, &lowPassSlider, &lowPassLabel,
+                                                                    &topEdgeButtons[0], &topEdgeButtons[1], &topEdgeButtons[2], &topEdgeButtons[3], &topEdgeButtons[4], &topEdgeButtons[5] })
+        component->setVisible (! sine);
+    bandPassLabel.setText (sine ? "Range" : "Band pass", juce::dontSendNotification);
+    bandPassSlider.setTooltip (sine ? "The sine waves' range: the left thumb is the frequency at the bottom of the field, the right the one at the top, the heights spaced between them"
+                                    : "A band pass on top of whatever the calibration's playing, 48 dB an octave at each end: the left thumb is its low cut, "
+                                      "the right its low-pass. All the way out at either end is off.");
+    updateBandPassText();
+    resized();
+}
+
 void CalibrationPanel::updateBandPassText()
 {
-    const bool high = player.isHighPassing(), low = player.isLowPassing();
+    const bool high = player.isHighPassing() || player.isSine(), low = player.isLowPassing() || player.isSine();
     bandPassText.setText (! high && ! low ? juce::String ("Off")
                           : (high ? Format::frequencyShort (player.getHighPass()) : juce::String ("20")) + " - "
                                 + (low ? Format::frequencyShort (player.getLowPass()) : juce::String ("20k")),
@@ -4147,6 +4165,9 @@ void CalibrationPanel::resized()
             for (auto& button : depthUnitButtons)
                 button.setBounds (row.removeFromLeft (each));
         }
+
+        if (! slider->isVisible() && (slider == &slopeSlider || slider == &topLineSlider || slider == &lowPassSlider))
+            continue; // Sine has none of these
 
         if (slider == &lowPassSlider && topEdgeButtons[0].isVisible())
         {
