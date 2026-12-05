@@ -294,7 +294,8 @@ loads the VST3 to EQ everything the Mac plays.
 - **Calibration, Finder mode** (after Angle): a frequency finder. Five sine tones round a centre frequency, evenly spaced
   in log frequency (the same ratio from each to the next), all in the middle. It plays the top one, the bottom one, the
   one below the top, the one above the bottom, then the centre, round and round. Centre and Spacing (octaves from each
-  tone to the next) are under the view; how fast and how loud are the panel's Speed and Volume.
+  tone to the next) are under the view; how fast and how loud are the panel's Speed and Volume. The Depth, Repeats and Floor work on
+  it too: the whole round at each level, or on each Dot, every tone at each level before the next.
 - **Bands on a sine**: while the calibration's playing sines (Sine, a Shift-clicked dot, or the Finder), pulling a new band
   out of the 0 dB line near one of them adds two narrow bands exactly on that sine instead, one for each ear. Dragging
   left moves the balance to the left ear and right to the right (one up as the other goes down), and up and down moves

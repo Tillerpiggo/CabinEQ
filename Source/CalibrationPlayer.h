@@ -2072,7 +2072,33 @@ private:
                 burst.cutoff = 0.0;
             burst.levelDb = sequenceLevelDb[index].load();
             currentPosition = (int) index;
-            sequenceIndex = ((int) index + 1) % length;
+            int next = ((int) index + 1) % length;
+            if (modeNow == Mode::finder)
+            {
+                // The finder's tones follow the depth: every tone at each level (and its repeats) before the next, on each
+                // Dot; otherwise the whole round at each level, quietest first (or loudest, reversed)
+                const int depthRuns = depth.load(), repeats = depthRepeats.load();
+                depthLevel = juce::jlimit (0, depthRuns - 1, depthLevel);
+                if (depthRuns > 1)
+                    burst.levelDb += floorDb.load() * (float) (depthReversed.load() ? depthLevel : depthRuns - 1 - depthLevel) / (float) (depthRuns - 1);
+                const bool each = (DepthUnit) depthUnit.load() == DepthUnit::dot;
+                if (each)
+                    next = (int) index;
+                if (each || next == 0)
+                {
+                    if (++depthRepeat >= repeats)
+                    {
+                        depthRepeat = 0;
+                        if (++depthLevel >= depthRuns)
+                        {
+                            depthLevel = 0;
+                            if (each)
+                                next = ((int) index + 1) % length;
+                        }
+                    }
+                }
+            }
+            sequenceIndex = next;
             sequenceProgress = ((juce::int64) playingGeneration << 32) | (juce::int64) (++sequencePlayed);
         }
         else
