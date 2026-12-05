@@ -1282,6 +1282,10 @@ public:
     }
     /// Noise first: before each sine, a burst of noise across the whole band pass, in the same place; the sine half a turn later
     void setNoiseFirst (bool on)        { noiseFirst = on; }
+    /// Repeat: each sine over and over through its turn, eight times as fast as the turns (and the noise before it) come
+    static constexpr int sineRepeats = 8;
+    void setSineRepeat (bool on)        { sineRepeat = on; }
+    bool isSineRepeat() const           { return sineRepeat.load(); }
     bool isNoiseFirst() const           { return noiseFirst.load(); }
     /// The sine frequencies it's playing: every one that's sounded in the last few seconds, lowest first
     std::vector<float> getSineFrequencies() const
@@ -1679,6 +1683,7 @@ public:
         // The release falls 60 dB (6.9 time constants) in the time asked for; never faster than 1 ms, so "0" doesn't click
         const double releaseSeconds = std::max (0.001, (double) releaseMs.load() * 0.001);
         const float releaseCoefficient = (float) std::exp (-6.908 / (releaseSeconds * sampleRate));
+        const float fastReleaseCoefficient = (float) std::exp (-6.908 * (double) sineRepeats / (releaseSeconds * sampleRate)); // a repeated sine's, as much shorter as it's faster
         const float slowReleaseCoefficient = (float) std::exp (-6.908 / (releaseSeconds * (double) symmetrySlowRelease.load() * sampleRate)); // Slow's dots ring longer
 
         for (int i = 0; i < buffer.getNumSamples(); ++i)
@@ -1717,7 +1722,7 @@ public:
                     const auto due = delayedSines[(size_t) d];
                     delayedSines[(size_t) d] = delayedSines[(size_t) --delayedCount];
                     const int turns = nextIntervalTimes;
-                    startVoice (due.mode, due.burst, true);
+                    startVoice (due.mode, due.burst, true, due.fast);
                     nextIntervalTimes = turns;
                 }
                 else
@@ -1737,7 +1742,7 @@ public:
                 if (voice.age < attackSamples)
                     envelope = voice.peak * (float) voice.age / (float) attackSamples;
                 else
-                    envelope = (voice.peak *= voice.slow ? slowReleaseCoefficient : releaseCoefficient);
+                    envelope = (voice.peak *= voice.fast ? fastReleaseCoefficient : voice.slow ? slowReleaseCoefficient : releaseCoefficient);
                 ++voice.age;
 
                 if (voice.age > attackSamples && voice.peak < 1.0e-4f)
@@ -1999,6 +2004,7 @@ private:
         size_t noiseIndex = 0;
         float peak = 0, leftGain = 0, rightGain = 0;
         bool slow = false; // Symmetry's Slow: one of its dots, with the longer release
+        bool fast = false; // a repeated sine, with the shorter one
         Filter filter;
     };
 
@@ -2544,7 +2550,7 @@ private:
     }
 
     /// A burst, in a voice of its own
-    void startVoice (Mode modeNow, const Burst& burst, bool afterNoise = false) noexcept
+    void startVoice (Mode modeNow, const Burst& burst, bool afterNoise = false, bool fast = false) noexcept
     {
         // Take a free voice, or the quietest one
         Voice* voice = &voices[0];
@@ -2555,13 +2561,29 @@ private:
         }
 
         auto sound = soundOf (modeNow, burst);
-        if (sound.sine > 0.0 && noiseFirst.load() && ! afterNoise && delayedCount < (int) delayedSines.size())
+        if (sound.sine > 0.0 && ! afterNoise)
         {
-            // Noise first: the sine's put off half a turn, and noise across the whole band pass plays now, where it'll be
-            delayedSines[(size_t) delayedCount++] = { burst, modeNow, std::max (1, (int) (0.5 * sampleRate / rate.load())) };
-            Burst noise = burst;
-            noise.rangeBand = BandEdges { highPass.load() > 20.5f ? (double) highPass.load() : 0.0, lowPass.load() < maxLowPass - 0.5f ? (double) lowPass.load() : 0.0 };
-            sound = soundOf (modeNow, noise, true);
+            // Repeat: the sine over and over through its turn, eight times as fast as the turns come
+            // Noise first: noise across the whole band pass plays now, where the sine will be, and the sine's put off:
+            // half a turn, or repeating, to the second of its eight
+            const bool noisy = noiseFirst.load(), repeating = sineRepeat.load();
+            const double turn = sampleRate / rate.load();
+            if (repeating)
+            {
+                for (int k = 1; k < sineRepeats && delayedCount < (int) delayedSines.size(); ++k)
+                    delayedSines[(size_t) delayedCount++] = { burst, modeNow, std::max (1, (int) (turn * (double) k / (double) sineRepeats)), true };
+                fast = ! noisy;
+            }
+            else if (noisy && delayedCount < (int) delayedSines.size())
+            {
+                delayedSines[(size_t) delayedCount++] = { burst, modeNow, std::max (1, (int) (0.5 * turn)), false };
+            }
+            if (noisy)
+            {
+                Burst noise = burst;
+                noise.rangeBand = BandEdges { highPass.load() > 20.5f ? (double) highPass.load() : 0.0, lowPass.load() < maxLowPass - 0.5f ? (double) lowPass.load() : 0.0 };
+                sound = soundOf (modeNow, noise, true);
+            }
         }
         voice->leftGain = sound.leftGain;
         voice->rightGain = sound.rightGain;
@@ -2573,6 +2595,7 @@ private:
         voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
         voice->age = 0;
         voice->active = true;
+        voice->fast = fast;
         // Symmetry's Slow: its dots, all but the line's, take four turns each and ring longer
         voice->slow = modeNow == Mode::square && symmetryOn.load() && symmetrySlow.load() && burst.position >= 0 && burst.position < getSymmetryCount();
         nextIntervalTimes = voice->slow ? slowTurns : 1;
@@ -2994,8 +3017,9 @@ private:
     std::atomic<bool> depthReversed { false };
     std::atomic<bool> sineOn { false };
     std::atomic<bool> noiseFirst { false };
-    struct DelayedSine { Burst burst; Mode mode = Mode::grid; int in = 0; };
-    std::array<DelayedSine, 16> delayedSines; // audio thread
+    std::atomic<bool> sineRepeat { false };
+    struct DelayedSine { Burst burst; Mode mode = Mode::grid; int in = 0; bool fast = false; };
+    std::array<DelayedSine, 64> delayedSines; // audio thread
     int delayedCount = 0;
     // The sines that have sounded, and when: for whoever wants to know what's playing
     struct SineHeard { std::atomic<float> frequency { 0.0f }; std::atomic<juce::int64> when { 0 }; };
