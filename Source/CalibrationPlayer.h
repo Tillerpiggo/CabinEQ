@@ -1287,6 +1287,16 @@ public:
         std::sort (frequencies.begin(), frequencies.end());
         return frequencies;
     }
+    /// A grid dot's own level, in steps of 6 dB up or down from the rest
+    static constexpr int minDotSteps = -8, maxDotSteps = 2;
+    static constexpr float dotStepDb = 6.0f;
+    void setDotSteps (int position, int steps)
+    {
+        if (position >= 0 && position < maxGridPositions)
+            dotSteps[(size_t) position] = juce::jlimit (minDotSteps, maxDotSteps, steps);
+    }
+    int getDotSteps (int position) const noexcept { return position >= 0 && position < maxGridPositions ? dotSteps[(size_t) position].load() : 0; }
+    float getDotLevelDb (int position) const noexcept { return dotStepDb * (float) getDotSteps (position); }
     /// The grid's dots that are the other way about: sines when the rest are noise, noise when the rest are sines
     void setSineSwapped (const std::set<int>& positions)
     {
@@ -2612,7 +2622,7 @@ private:
         {
             const int rows = numRows.load(), columns = numColumns.load();
             const bool behind = position >= rows * columns; // on the back layer
-            const float layerDb = behind ? gridBackDb.load() : 0.0f;
+            const float layerDb = (behind ? gridBackDb.load() : 0.0f) + (modeNow == Mode::grid ? getDotLevelDb (position) : 0.0f); // and the dot's own
             const int onLayer = position % (rows * columns);
             const int row = onLayer / columns, column = onLayer % columns;
             if (gridCellsOn.load())
@@ -2909,6 +2919,7 @@ private:
     // Which positions are picked out: a bit each, in words the audio thread can read without waiting
     static constexpr int selectionWords = (maxGridPositions + 63) / 64;
     std::array<std::atomic<juce::uint64>, (size_t) selectionWords> selected {};
+    std::array<std::atomic<int>, maxGridPositions> dotSteps {}; // each grid dot's own level, in 6 dB steps
     std::array<std::atomic<juce::uint64>, (size_t) selectionWords> sineSwapped {}; // the grid's dots that are sines among noise, or noise among sines
     std::atomic<float> level { juce::Decibels::decibelsToGain (-20.0f) };
     std::atomic<float> rate { defaultRate };

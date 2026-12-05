@@ -26,6 +26,7 @@ namespace
     const juce::Identifier idConstant { "calibrationConstant" };
     const juce::Identifier idSine { "calibrationSine" };
     const juce::Identifier idSineSwapped { "calibrationSineSwapped" };
+    const juce::Identifier idDotSteps { "calibrationDotSteps" };
     const juce::Identifier idDepthReversed { "calibrationDepthReversed" };
     const juce::Identifier idHighPass { "calibrationHighPass" };
     const juce::Identifier idLowPass { "calibrationLowPass" }, idTopEdge { "calibrationTopEdge2" }, // a new name: everyone starts at Slide
@@ -375,6 +376,9 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
                 swapped.insert (token.getIntValue());
         player.setSineSwapped (swapped);
     }
+    for (const auto& token : juce::StringArray::fromTokens (state.getProperty (idDotSteps, "").toString(), ",", ""))
+        if (token.containsChar (':'))
+            player.setDotSteps (token.upToFirstOccurrenceOf (":", false, false).getIntValue(), token.fromFirstOccurrenceOf (":", false, false).getIntValue());
     sineButton.setClickingTogglesState (true);
     sineButton.setToggleState (state.getProperty (idSine, false), juce::dontSendNotification);
     player.setSine (sineButton.getToggleState());
@@ -3188,19 +3192,15 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
     grabKeyboardFocus(); // so the arrow keys move the selection
     cursor = position;
 
-    // Shift-click: this dot a sine rather than noise (or, with Sine on, noise rather than a sine), and back
+    // Shift: dragged up or down, this dot's own level, 6 dB at a time; just clicked, it's a sine rather than noise
+    // (or, with Sine on, noise rather than a sine), and back
     sineClicking = event.mods.isShiftDown();
     if (sineClicking)
     {
-        auto swapped = player.getSineSwapped();
-        if (swapped.erase (position) == 0)
-            swapped.insert (position);
-        player.setSineSwapped (swapped);
-        juce::StringArray tokens;
-        for (int each : swapped)
-            tokens.add (juce::String (each));
-        processor.parameters.state.setProperty (idSineSwapped, tokens.joinIntoString (","), nullptr);
-        repaint();
+        shiftPosition = position;
+        shiftStartSteps = player.getDotSteps (position);
+        shiftStartY = event.position.y;
+        shiftDragged = false;
         return;
     }
 
@@ -3578,7 +3578,21 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
     if (position < 0)
         return;
 
-    if (pickOrdering || sineClicking)
+    if (sineClicking)
+    {
+        // A step for every 16 pixels up or down
+        const int steps = juce::jlimit (CalibrationPlayer::minDotSteps, CalibrationPlayer::maxDotSteps, shiftStartSteps + juce::roundToInt ((shiftStartY - event.position.y) / 16.0f));
+        if (std::abs (event.position.y - shiftStartY) > 6.0f)
+            shiftDragged = true;
+        if (shiftPosition >= 0 && steps != player.getDotSteps (shiftPosition))
+        {
+            player.setDotSteps (shiftPosition, steps);
+            saveDotSteps();
+            repaint();
+        }
+        return;
+    }
+    if (pickOrdering)
         return; // an order's clicked in, one dot at a time
     cursor = position;
     auto selection = player.getSelection();
@@ -3806,8 +3820,42 @@ bool CalibrationPanel::keyPressed (const juce::KeyPress& key)
     return true;
 }
 
+void CalibrationPanel::toggleSineSwapped (int position)
+{
+    auto swapped = player.getSineSwapped();
+    if (swapped.erase (position) == 0)
+        swapped.insert (position);
+    player.setSineSwapped (swapped);
+    juce::StringArray tokens;
+    for (int each : swapped)
+        tokens.add (juce::String (each));
+    processor.parameters.state.setProperty (idSineSwapped, tokens.joinIntoString (","), nullptr);
+}
+
+void CalibrationPanel::saveDotSteps()
+{
+    juce::StringArray tokens;
+    for (int position = 0; position < CalibrationPlayer::maxGridPositions; ++position)
+        if (const int steps = player.getDotSteps (position); steps != 0)
+            tokens.add (juce::String (position) + ":" + juce::String (steps));
+    processor.parameters.state.setProperty (idDotSteps, tokens.joinIntoString (","), nullptr);
+}
+
+juce::Colour CalibrationPanel::dotStepColour (int steps)
+{
+    // A colour to each level: louder is orange then red; quieter goes green, teal, blue, violet, pink, on down
+    static const float louder[] { 0.08f, 0.0f };
+    static const float quieter[] { 0.17f, 0.33f, 0.47f, 0.58f, 0.68f, 0.77f, 0.86f, 0.94f };
+    const float hue = steps > 0 ? louder[juce::jmin (steps, 2) - 1] : quieter[juce::jmin (-steps, 8) - 1];
+    return juce::Colour::fromHSV (hue, 0.7f, 0.92f, 1.0f);
+}
+
 void CalibrationPanel::mouseUp (const juce::MouseEvent&)
 {
+    if (sineClicking && ! shiftDragged && shiftPosition >= 0)
+        toggleSineSwapped (shiftPosition); // a Shift-click that wasn't a drag
+    sineClicking = false;
+    shiftPosition = -1;
     symmetryDragging = false;
     symmetryPairDrag = 0;
     boxDrag = 0;
@@ -4075,8 +4123,17 @@ void CalibrationPanel::paint (juce::Graphics& g)
             g.fillEllipse (dot.expanded (radius * 0.9f));
         }
 
-        g.setColour (isCurrent ? Theme::accentBright : position == hoverPosition ? Theme::textDim : Theme::raisedHover);
+        // Its own level, if it has one: a colour for each, brighter as it sounds, and how many dB over it
+        const int steps = player.getDotSteps (position);
+        g.setColour (steps != 0 ? dotStepColour (steps).withMultipliedBrightness (isCurrent ? 1.0f : position == hoverPosition ? 0.85f : 0.7f)
+                     : isCurrent ? Theme::accentBright : position == hoverPosition ? Theme::textDim : Theme::raisedHover);
         g.fillEllipse (dot);
+        if (steps != 0)
+        {
+            g.setColour (dotStepColour (steps));
+            g.setFont (Theme::font (9.5f));
+            g.drawText ((steps > 0 ? "+" : "") + juce::String (steps * 6), juce::Rectangle<float> (40.0f, 11.0f).withCentre ({ centre.x, centre.y - radius - 8.0f }), juce::Justification::centred, false);
+        }
 
         // The other layer's, playing here, as a faint ring
         if (other != 0 && ! isCurrent && isSounding (position + other))
