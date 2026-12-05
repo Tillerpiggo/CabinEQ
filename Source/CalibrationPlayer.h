@@ -1273,8 +1273,8 @@ public:
     /// What the depth works on: what plays at each level in turn before the next thing does. A dot, a row
     /// (for spots, a spot across its pan steps), a column (which goes column by column, down each, instead of
     /// row by row; for spots, a pan step down every spot), or the whole cycle of every position.
-    enum class DepthUnit { dot = 0, row = 1, cycle = 2, column = 3, path = 4 }; // path: the grid's dots along the shortest way through them all, there and back
-    void setDepthUnit (DepthUnit unit)  { depthUnit = juce::jlimit (0, 4, (int) unit); }
+    enum class DepthUnit { dot = 0, row = 1, cycle = 2, column = 3, path = 4, picked = 5 }; // path: the grid's dots along the shortest way through them all, there and back
+    void setDepthUnit (DepthUnit unit)  { depthUnit = juce::jlimit (0, 5, (int) unit); }
     DepthUnit getDepthUnit() const      { return (DepthUnit) depthUnit.load(); }
 
     /// How many times that plays at each level before it goes up one
@@ -1435,7 +1435,19 @@ public:
                 bits[(size_t) position / 64] |= (juce::uint64) 1 << (position % 64);
         for (size_t word = 0; word < bits.size(); ++word)
             selected[word] = bits[word];
+
+        // The order they were picked in, for Picked: those no longer picked dropped, new ones added at the end
+        pickList.erase (std::remove_if (pickList.begin(), pickList.end(), [&] (int position) { return positions.count (position) == 0; }), pickList.end());
+        for (int position : positions)
+            if (position >= 0 && position < maxGridPositions && std::find (pickList.begin(), pickList.end(), position) == pickList.end())
+                pickList.push_back (position);
+        pickCount = 0; // nothing's read from a half-written list
+        for (size_t i = 0; i < pickList.size() && i < pickOrder.size(); ++i)
+            pickOrder[i] = pickList[i];
+        pickCount = (int) std::min (pickList.size(), pickOrder.size());
     }
+    /// The picked positions, in the order they were picked
+    std::vector<int> getPickOrder() const { return pickList; }
 
     std::set<int> getSelection() const
     {
@@ -1985,15 +1997,33 @@ private:
 
             // Path (the grid's): the shortest way through all its dots (or the picked ones), there and back, the
             // ends once each way; each dot at every level, and its repeats, before the next
-            const bool pathPlays = modeNow == Mode::grid && unit == DepthUnit::path;
+            // Picked: the picked dots in the order they were picked, round and round
+            const bool pickedPlays = modeNow == Mode::grid && unit == DepthUnit::picked;
+            const bool pathPlays = (modeNow == Mode::grid && unit == DepthUnit::path) || pickedPlays;
             if (pathPlays)
             {
                 juce::uint64 key = (juce::uint64) rowCount * 1000003u + (juce::uint64) rowLength * 10007u + (juce::uint64) numRows.load() * 131u + (anySelected ? 1u : 0u);
                 for (const auto& word : selected)
                     key = key * 6364136223846793005ULL + word.load() + 1442695040888963407ULL;
+                const int picks = pickedPlays ? pickCount.load() : 0;
+                for (int i = 0; i < picks; ++i)
+                    key = key * 6364136223846793005ULL + (juce::uint64) pickOrder[(size_t) i].load() + 99991u;
+                key = key * 31u + (pickedPlays ? 7u : 3u);
                 if (key != gridPathKey)
                 {
                     gridPathKey = key;
+                    if (pickedPlays)
+                    {
+                        // As they were picked; with none picked, every dot as it's read
+                        gridPathLength = 0;
+                        for (int i = 0; i < picks; ++i)
+                            if (const int position = pickOrder[(size_t) i].load(); position < rowCount * rowLength)
+                                gridPath[(size_t) gridPathLength++] = position;
+                        if (gridPathLength == 0)
+                            for (int position = 0; position < std::min (rowCount * rowLength, maxGridPositions); ++position)
+                                gridPath[(size_t) gridPathLength++] = position;
+                    }
+                    else
                     buildGridPath (rowCount, rowLength, anySelected);
                     gridPathAt = 0;
                     gridPathForward = true;
@@ -2020,7 +2050,11 @@ private:
                         if (++depthLevel >= depthRuns)
                         {
                             depthLevel = 0;
-                            if (gridPathLength > 1)
+                            if (pickedPlays)
+                            {
+                                gridPathAt = (gridPathAt + 1) % std::max (1, gridPathLength); // round again from the first picked
+                            }
+                            else if (gridPathLength > 1)
                             {
                                 if (gridPathForward && gridPathAt >= gridPathLength - 1)
                                     gridPathForward = false; // turning back at its end
@@ -2932,6 +2966,9 @@ private:
     int gridPathLength = 0, gridPathAt = 0;
     bool gridPathForward = true, gridPathStarted = false;
     juce::uint64 gridPathKey = 0;
+    std::vector<int> pickList; // message thread: the picked positions in the order they were picked
+    std::array<std::atomic<int>, maxGridPositions> pickOrder {};
+    std::atomic<int> pickCount { 0 };
 
     /// Audio thread, when the grid or what's picked on it changes: the shortest way through all its dots (or the
     /// picked ones). With ten or fewer, every way is tried, so it's the shortest there is. With more: from the first,
