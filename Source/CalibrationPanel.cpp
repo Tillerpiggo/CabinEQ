@@ -25,6 +25,7 @@ namespace
     const juce::Identifier idDepthUnit { "calibrationDepthUnit" };
     const juce::Identifier idConstant { "calibrationConstant" };
     const juce::Identifier idSine { "calibrationSine" };
+    const juce::Identifier idSineSwapped { "calibrationSineSwapped" };
     const juce::Identifier idDepthReversed { "calibrationDepthReversed" };
     const juce::Identifier idHighPass { "calibrationHighPass" };
     const juce::Identifier idLowPass { "calibrationLowPass" }, idTopEdge { "calibrationTopEdge2" }, // a new name: everyone starts at Slide
@@ -367,10 +368,17 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         player.setDepthReversed (depthReverseButton.getToggleState());
         processor.parameters.state.setProperty (idDepthReversed, depthReverseButton.getToggleState(), nullptr);
     };
+    {
+        std::set<int> swapped;
+        for (const auto& token : juce::StringArray::fromTokens (state.getProperty (idSineSwapped, "").toString(), ",", ""))
+            if (token.isNotEmpty())
+                swapped.insert (token.getIntValue());
+        player.setSineSwapped (swapped);
+    }
     sineButton.setClickingTogglesState (true);
     sineButton.setToggleState (state.getProperty (idSine, false), juce::dontSendNotification);
     player.setSine (sineButton.getToggleState());
-    sineButton.setTooltip ("Sine: each dot plays a sine wave at its height's frequency, rather than noise from there up");
+    sineButton.setTooltip ("Sine: each dot plays a sine wave at its height's frequency, rather than noise from there up. Shift-click a dot on the grid to turn just that one the other way about.");
     sineButton.onClick = [this]
     {
         player.setSine (sineButton.getToggleState());
@@ -3180,6 +3188,22 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
     grabKeyboardFocus(); // so the arrow keys move the selection
     cursor = position;
 
+    // Shift-click: this dot a sine rather than noise (or, with Sine on, noise rather than a sine), and back
+    sineClicking = event.mods.isShiftDown();
+    if (sineClicking)
+    {
+        auto swapped = player.getSineSwapped();
+        if (swapped.erase (position) == 0)
+            swapped.insert (position);
+        player.setSineSwapped (swapped);
+        juce::StringArray tokens;
+        for (int each : swapped)
+            tokens.add (juce::String (each));
+        processor.parameters.state.setProperty (idSineSwapped, tokens.joinIntoString (","), nullptr);
+        repaint();
+        return;
+    }
+
     // Picked: each click adds this dot to the end of the order, as many times as it's clicked; a right-click
     // (or Ctrl-click) takes it out entirely
     pickOrdering = player.getDepthUnit() == CalibrationPlayer::DepthUnit::picked;
@@ -3554,7 +3578,7 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
     if (position < 0)
         return;
 
-    if (pickOrdering)
+    if (pickOrdering || sineClicking)
         return; // an order's clicked in, one dot at a time
     cursor = position;
     auto selection = player.getSelection();
@@ -4065,6 +4089,27 @@ void CalibrationPanel::paint (juce::Graphics& g)
         {
             g.setColour (Theme::text);
             g.drawEllipse (dot.expanded (3.0f), 1.5f);
+        }
+
+        // One that's the other way about: a wave across it if it's a sine among noise, a bar if it's noise among sines
+        if (player.isSineSwapped (position))
+        {
+            g.setColour (Theme::sidebar);
+            if (player.isSine())
+            {
+                g.fillRect (juce::Rectangle<float> (radius * 1.2f, 2.0f).withCentre (centre));
+            }
+            else
+            {
+                juce::Path wave;
+                for (int i = 0; i <= 12; ++i)
+                {
+                    const float along = (float) i / 12.0f;
+                    const juce::Point<float> at { centre.x + radius * 1.3f * (along - 0.5f), centre.y - radius * 0.45f * std::sin (juce::MathConstants<float>::twoPi * along) };
+                    if (i == 0) wave.startNewSubPath (at); else wave.lineTo (at);
+                }
+                g.strokePath (wave, juce::PathStrokeType (1.5f));
+            }
         }
 
         // Picked: where it comes in the order, each time it does

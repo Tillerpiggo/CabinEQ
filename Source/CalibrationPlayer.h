@@ -1274,6 +1274,28 @@ public:
     void setSine (bool on)              { sineOn = on; }
     bool isSine() const                 { return sineOn.load(); }
     static constexpr float sineLevel = 0.25f; // a sine's, at full volume
+    /// The grid's dots that are the other way about: sines when the rest are noise, noise when the rest are sines
+    void setSineSwapped (const std::set<int>& positions)
+    {
+        std::array<juce::uint64, selectionWords> bits {};
+        for (int position : positions)
+            if (position >= 0 && position < selectionWords * 64)
+                bits[(size_t) position / 64] |= (juce::uint64) 1 << (position % 64);
+        for (size_t word = 0; word < bits.size(); ++word)
+            sineSwapped[word] = bits[word];
+    }
+    bool isSineSwapped (int position) const noexcept
+    {
+        return position >= 0 && position < selectionWords * 64 && ((sineSwapped[(size_t) position / 64].load() >> (position % 64)) & 1) != 0;
+    }
+    std::set<int> getSineSwapped() const
+    {
+        std::set<int> positions;
+        for (int position = 0; position < maxGridPositions; ++position)
+            if (isSineSwapped (position))
+                positions.insert (position);
+        return positions;
+    }
     /// The depth's levels loudest first, down to the floor, rather than up from it
     void setDepthReversed (bool on)     { depthReversed = on; }
     bool isDepthReversed() const        { return depthReversed.load(); }
@@ -2691,7 +2713,7 @@ private:
             sound.sine = juce::jlimit (20.0, sampleRate * 0.45, burst.cutoff > 0.0 ? burst.cutoff : 20.0);
             sound.peak = sineLevel * juce::Decibels::decibelsToGain (burst.levelDb);
         }
-        else if (sineOn.load())
+        else if (sineOn.load() != (modeNow == Mode::grid && ! constant.load() && isSineSwapped (burst.position))) // not held: a row's all share a band
         {
             const double low = std::min ((double) highPass.load(), (double) lowPass.load()), high = std::max ((double) highPass.load(), (double) lowPass.load());
             const double along = burst.cutoff > 0.0 ? heightOfFrequency (burst.cutoff, heightsNow) : 0.0;
@@ -2869,6 +2891,7 @@ private:
     // Which positions are picked out: a bit each, in words the audio thread can read without waiting
     static constexpr int selectionWords = (maxGridPositions + 63) / 64;
     std::array<std::atomic<juce::uint64>, (size_t) selectionWords> selected {};
+    std::array<std::atomic<juce::uint64>, (size_t) selectionWords> sineSwapped {}; // the grid's dots that are sines among noise, or noise among sines
     std::atomic<float> level { juce::Decibels::decibelsToGain (-20.0f) };
     std::atomic<float> rate { defaultRate };
     std::atomic<float> releaseMs { defaultReleaseMs }, attackMs { defaultAttackMs };

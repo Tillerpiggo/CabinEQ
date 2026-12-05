@@ -279,6 +279,7 @@ private:
     int hoverPosition = -1, shownPosition = -1;
     int cursor = -1; // where the arrow keys move from: the last position clicked or moved to
     bool dragAdds = true; // whether dragging across positions selects them or unselects them
+    bool sineClicking = false; // a Shift-click, turning a dot from noise to a sine or back: not a drag
     bool pickOrdering = false; // Picked: clicks add to the order rather than turn dots on and off
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CalibrationPanel)
