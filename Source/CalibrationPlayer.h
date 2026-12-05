@@ -49,7 +49,7 @@
 class CalibrationPlayer
 {
 public:
-    static constexpr int maxRows = 12;
+    static constexpr int maxRows = 24;
     static constexpr int maxColumns = 36;
     static constexpr int maxGridPositions = 2 * maxRows * maxColumns; // both layers
     static constexpr int defaultRows = 3;
