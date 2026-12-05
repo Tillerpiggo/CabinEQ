@@ -1270,6 +1270,9 @@ public:
     }
 
     void setDepth (int newDepth)        { depth = juce::jlimit (1, maxDepth, newDepth); }
+    /// The depth's levels loudest first, down to the floor, rather than up from it
+    void setDepthReversed (bool on)     { depthReversed = on; }
+    bool isDepthReversed() const        { return depthReversed.load(); }
     /// What the depth works on: what plays at each level in turn before the next thing does. A dot, a row
     /// (for spots, a spot across its pan steps), a column (which goes column by column, down each, instead of
     /// row by row; for spots, a pan step down every spot), or the whole cycle of every position.
@@ -2079,7 +2082,7 @@ private:
                 burst = burstAt (modeNow, position, gridCells ? seqGridDot : position % rowLength);
                 currentPosition = burst.position;
                 if (depthRuns > 1)
-                    burst.levelDb += floorDb.load() * (float) (depthRuns - 1 - depthLevel) / (float) (depthRuns - 1);
+                    burst.levelDb += floorDb.load() * (float) (depthReversed.load() ? depthLevel : depthRuns - 1 - depthLevel) / (float) (depthRuns - 1);
                 seqRow = seqColumn = -1; // so the other orders start afresh after it
             }
             else
@@ -2189,7 +2192,7 @@ private:
 
             // Quietest first: each level is a step up, from the floor to full level
             if (depthRuns > 1)
-                burst.levelDb += floorDb.load() * (float) (depthRuns - 1 - depthLevel) / (float) (depthRuns - 1);
+                burst.levelDb += floorDb.load() * (float) (depthReversed.load() ? depthLevel : depthRuns - 1 - depthLevel) / (float) (depthRuns - 1);
             } // the other orders
         }
 
@@ -2831,6 +2834,7 @@ private:
     std::atomic<float> rate { defaultRate };
     std::atomic<float> releaseMs { defaultReleaseMs }, attackMs { defaultAttackMs };
     std::atomic<float> floorDb { defaultFloorDb };
+    std::atomic<bool> depthReversed { false };
     std::atomic<float> slope { defaultDbPerOctave }, topLine { defaultDbPerOctave };
 
     // The tilted noise the audio thread plays, and the next one, made on the message thread

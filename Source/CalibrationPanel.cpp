@@ -24,6 +24,7 @@ namespace
     const juce::Identifier idRepeats { "calibrationDepthRepeats" };
     const juce::Identifier idDepthUnit { "calibrationDepthUnit" };
     const juce::Identifier idConstant { "calibrationConstant" };
+    const juce::Identifier idDepthReversed { "calibrationDepthReversed" };
     const juce::Identifier idHighPass { "calibrationHighPass" };
     const juce::Identifier idLowPass { "calibrationLowPass" }, idTopEdge { "calibrationTopEdge2" }, // a new name: everyone starts at Slide
                            idBandOctaves { "calibrationBandOctaves" }, idTiltRange { "calibrationTiltRange" }, idWindowWidth { "calibrationWindowWidth" }, idBandMels { "calibrationBandMels" };
@@ -353,7 +354,16 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
 
-    for (auto* button : { &playButton, &allButton, &closeButton, &constantButton })
+    depthReverseButton.setClickingTogglesState (true);
+    depthReverseButton.setToggleState (state.getProperty (idDepthReversed, false), juce::dontSendNotification);
+    player.setDepthReversed (depthReverseButton.getToggleState());
+    depthReverseButton.setTooltip ("Reverse: the depth's levels loudest first, a level quieter each time, from the volume down to the floor");
+    depthReverseButton.onClick = [this]
+    {
+        player.setDepthReversed (depthReverseButton.getToggleState());
+        processor.parameters.state.setProperty (idDepthReversed, depthReverseButton.getToggleState(), nullptr);
+    };
+    for (auto* button : { &playButton, &allButton, &closeButton, &constantButton, &depthReverseButton })
         addAndMakeVisible (button);
 
     // How many times a row plays at each depth level
@@ -2694,7 +2704,7 @@ void CalibrationPanel::updateDepthControls()
     // Constant holds everything at full level, with no envelope, so none of the timing or levels mean anything.
     const bool guided = isGuidedMode(), constant = constantButton.getToggleState() && ! guided;
     constantButton.setEnabled (! guided);
-    for (auto* component : std::initializer_list<juce::Component*> { &depthSlider, &depthLabel, &repeatsSlider, &repeatsLabel, &depthUnitLabel,
+    for (auto* component : std::initializer_list<juce::Component*> { &depthSlider, &depthLabel, &depthReverseButton, &repeatsSlider, &repeatsLabel, &depthUnitLabel,
                                                                     &depthUnitButtons[0], &depthUnitButtons[1], &depthUnitButtons[2], &depthUnitButtons[3], &depthUnitButtons[4], &depthUnitButtons[5] })
         component->setEnabled (! guided && ! constant);
     for (auto* component : std::initializer_list<juce::Component*> { &speedSlider, &speedLabel, &attackSlider, &attackLabel, &releaseSlider, &releaseLabel })
@@ -4143,6 +4153,8 @@ void CalibrationPanel::resized()
         label->setBounds (row.removeFromLeft (64));
         if (slider == &bandPassSlider)
             bandPassText.setBounds (row.removeFromRight (76));
+        if (slider == &depthSlider)
+            depthReverseButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         slider->setBounds (row.withSizeKeepingCentre (row.getWidth(), std::min (28, rowHeight)));
     }
 

@@ -68,6 +68,7 @@ private:
     CalibrationPlayer& player;
 
     juce::TextButton playButton { "Play" }, allButton { "Play all" }, closeButton { "Hide" };
+    juce::TextButton depthReverseButton { "Rev" }; // the depth's levels loudest first
     juce::TextButton constantButton { "Hold" }; // everything at once, held, rather than bursts in turn
     std::array<bool, CalibrationPlayer::maxGridPositions> shownHeld {};
     /// Whether a position's lit: the one playing, or with Constant, any it's holding
