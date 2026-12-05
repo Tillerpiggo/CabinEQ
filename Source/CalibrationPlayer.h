@@ -1274,6 +1274,19 @@ public:
     void setSine (bool on)              { sineOn = on; }
     bool isSine() const                 { return sineOn.load(); }
     static constexpr float sineLevel = 0.25f; // a sine's, at full volume
+    /// The sine frequencies it's playing: every one that's sounded in the last few seconds, lowest first
+    std::vector<float> getSineFrequencies() const
+    {
+        std::vector<float> frequencies;
+        if (! playing.load())
+            return frequencies;
+        const auto now = sineClock.load();
+        for (const auto& heard : sinesHeard)
+            if (const float frequency = heard.frequency.load(); frequency > 0.0f && now - heard.when.load() < (juce::int64) (4.0 * sampleRate))
+                frequencies.push_back (frequency);
+        std::sort (frequencies.begin(), frequencies.end());
+        return frequencies;
+    }
     /// The grid's dots that are the other way about: sines when the rest are noise, noise when the rest are sines
     void setSineSwapped (const std::set<int>& positions)
     {
@@ -1546,6 +1559,7 @@ public:
             return;
         }
 
+        sineClock += buffer.getNumSamples();
         const int numChannels = buffer.getNumChannels();
         auto* left = buffer.getWritePointer (0);
         auto* right = buffer.getWritePointer (numChannels > 1 ? 1 : 0);
@@ -1611,6 +1625,8 @@ public:
                     burst.levelDb = levelDb;
                     const auto sound = soundOf ((Mode) mode.load(), burst);
                     stream.filter.design (sound, sampleRate); // its state carries on
+                    if (sound.sine > 0.0)
+                        noteSine (sound.sine);
                     stream.targetLeft = sound.leftGain * sound.peak;
                     stream.targetRight = sound.rightGain * sound.peak;
                 }
@@ -2480,6 +2496,8 @@ private:
         voice->peak = sound.peak;
         voice->filter = {}; // a new burst, from silence
         voice->filter.design (sound, sampleRate);
+        if (sound.sine > 0.0)
+            noteSine (sound.sine);
         voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
         voice->age = 0;
         voice->active = true;
@@ -2898,6 +2916,25 @@ private:
     std::atomic<float> floorDb { defaultFloorDb };
     std::atomic<bool> depthReversed { false };
     std::atomic<bool> sineOn { false };
+    // The sines that have sounded, and when: for whoever wants to know what's playing
+    struct SineHeard { std::atomic<float> frequency { 0.0f }; std::atomic<juce::int64> when { 0 }; };
+    std::array<SineHeard, 48> sinesHeard;
+    std::atomic<juce::int64> sineClock { 0 };
+    int sineHeardNext = 0; // audio thread
+    void noteSine (double frequency) noexcept
+    {
+        const auto now = sineClock.load();
+        for (auto& heard : sinesHeard)
+            if (std::abs (heard.frequency.load() - (float) frequency) < 0.0005f * (float) frequency)
+            {
+                heard.when = now;
+                return;
+            }
+        auto& heard = sinesHeard[(size_t) sineHeardNext];
+        sineHeardNext = (sineHeardNext + 1) % (int) sinesHeard.size();
+        heard.frequency = (float) frequency;
+        heard.when = now;
+    }
     std::atomic<float> slope { defaultDbPerOctave }, topLine { defaultDbPerOctave };
 
     // The tilted noise the audio thread plays, and the next one, made on the message thread

@@ -531,6 +531,43 @@ void CabinPeqGraph::beginEdit (const juce::String& name, bool coalesce)
     lastCoalescedEditTime = now;
 }
 
+std::optional<float> CabinPeqGraph::playingSineNear (float x) const
+{
+    std::optional<float> nearest;
+    float distance = 16.0f; // pixels
+    for (float frequency : processor.getCalibration().getSineFrequencies())
+        if (const float away = std::abs (xForFrequency (frequency) - x); away < distance)
+        {
+            distance = away;
+            nearest = frequency;
+        }
+    return nearest;
+}
+
+bool CabinPeqGraph::startSinePair (float frequency)
+{
+    beginEdit ("Add sine bands");
+    auto p = profile();
+    int ids[2] { -1, -1 };
+    for (int ear = 0; ear < 2; ++ear)
+    {
+        Band band;
+        band.shape = Band::Shape::peak;
+        band.freq = juce::jlimit (minFrequency, maxFrequency, frequency);
+        band.ampl = 0.0f;
+        band.setQ (sinePairQ);
+        band.type = ear == 0 ? Band::Type::left : Band::Type::right;
+        ids[ear] = p.addBand (band);
+    }
+    refresh();
+    if (ids[0] < 0 || ids[1] < 0)
+        return false;
+    sinePairLeft = ids[0];
+    sinePairRight = ids[1];
+    setSelection ({ ids[0], ids[1] }, ids[0]);
+    return true;
+}
+
 int CabinPeqGraph::addBandAt (juce::Point<float> position, Band::Shape shape)
 {
     Band band;
@@ -1451,6 +1488,7 @@ void CabinPeqGraph::mouseDown (const juce::MouseEvent& event)
     const bool repeatsAnAdd = isRepeatClick && bandAddedByLastClick >= 0 && bandProfile.getBandWithId (bandAddedByLastClick).has_value();
     if (! repeatsAnAdd)
         bandAddedByLastClick = -1;
+    sinePairLeft = sinePairRight = -1;
 
     // Calibration spots' chips, and the frequency axis along the bottom
     if (! event.mods.isPopupMenu())
@@ -1546,6 +1584,24 @@ void CabinPeqGraph::mouseDown (const juce::MouseEvent& event)
             setSelection ({ band->id }, band->id);
         else
             setSelection (selectedIds, band->id);
+
+        // One of a pair on a sine that's playing (its twin the other ear's, at the same frequency): the pair again
+        if (band->type != Band::Type::both && playingSineNear (xForFrequency (band->freq)).has_value())
+            for (const auto& other : bandProfile.getBands())
+                if (other.id != band->id && other.type != Band::Type::both && other.type != band->type && std::abs (other.freq - band->freq) < 0.002f * band->freq)
+                {
+                    sinePairLeft = band->type == Band::Type::left ? band->id : other.id;
+                    sinePairRight = band->type == Band::Type::left ? other.id : band->id;
+                    setSelection ({ sinePairLeft, sinePairRight }, band->id);
+                    break;
+                }
+    }
+    else if (const auto sine = (hoverIsNearZeroLine || isNearZeroLine (event.position)) ? playingSineNear (event.position.x) : std::nullopt)
+    {
+        // On a sine the calibration's playing: two narrow bands there, one for each ear, and keep dragging them
+        if (! startSinePair (*sine))
+            return;
+        bandAddedByLastClick = sinePairLeft;
     }
     else if (hoverIsNearZeroLine || isNearZeroLine (event.position))
     {
@@ -1836,6 +1892,22 @@ void CabinPeqGraph::mouseDrag (const juce::MouseEvent& event)
     const auto plot = getPlotArea();
     const float octavesPerPixel = std::log2 (viewHigh / viewLow) / plot.getWidth();
     const float dbPerPixel = (dbForY (0.0f) - dbForY (1.0f));
+
+    // A sine's pair stays on its sine: sideways is the balance between the ears, toward the side it's dragged
+    if (sinePairLeft >= 0 && sinePairRight >= 0)
+    {
+        std::vector<Band> moved;
+        for (auto band : bandsAtDragStart)
+        {
+            if (band.id != sinePairLeft && band.id != sinePairRight)
+                continue;
+            const float toRight = 0.5f * distance.x * dbPerPixel; // half each: a pixel's as many dB between them as it is up and down
+            band.ampl = juce::jlimit (Band::minGain, Band::maxGain, band.ampl + distance.y * -dbPerPixel + (band.id == sinePairRight ? toRight : -toRight));
+            moved.push_back (band);
+        }
+        updateBands (moved);
+        return;
+    }
 
     std::vector<Band> moved;
     for (auto band : bandsAtDragStart)

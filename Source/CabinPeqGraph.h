@@ -182,6 +182,12 @@ private:
     juce::Rectangle<float> marquee;
     std::set<int> selectionBeforeMarquee;
     int bandAddedByLastClick = -1;
+    // A pair of narrow bands on a sine the calibration's playing, one for each ear: dragged sideways, the balance
+    // between the ears moves that way; up and down, both together
+    int sinePairLeft = -1, sinePairRight = -1;
+    static constexpr float sinePairQ = 12.0f;
+    std::optional<float> playingSineNear (float x) const; // the nearest of the calibration's sines, if one's close
+    bool startSinePair (float frequency);
     float rangeAtDragStart = 30.0f;
     int shiftClickedId = -1;        // a shift-click on this band that hasn't turned into a drag yet
     bool hasBegunDragEdit = false;
