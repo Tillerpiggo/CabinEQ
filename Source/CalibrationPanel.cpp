@@ -375,7 +375,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         "Every dot plays at one level (and its repeats), then every dot at the next level",
         "The grid's dots (or the picked ones) along the shortest way through them all, there and back. Each dot plays at every level (and its repeats) before the next.",
         "An order laid over the grid, round and round: click the dots in the order they should play, any dot as often as you like "
-        "(its numbers show under it). Right-click a dot to take its last one out; All clears it. With none, every dot as it's read."
+        "(its numbers show under it). Right-click a dot to take it out; Delete (or Play all) clears it. With none, every dot as it's read."
     };
     const auto& units = depthUnitShown;
     for (size_t i = 0; i < depthUnitButtons.size(); ++i)
@@ -3131,16 +3131,14 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
     cursor = position;
 
     // Picked: each click adds this dot to the end of the order, as many times as it's clicked; a right-click
-    // (or Ctrl-click) takes its last one back out
+    // (or Ctrl-click) takes it out entirely
     pickOrdering = player.getDepthUnit() == CalibrationPlayer::DepthUnit::picked;
     if (pickOrdering)
     {
         auto order = player.getPickOrder();
         if (event.mods.isPopupMenu())
         {
-            const auto last = std::find (order.rbegin(), order.rend(), position);
-            if (last != order.rend())
-                order.erase (std::next (last).base());
+            order.erase (std::remove (order.begin(), order.end(), position), order.end()); // out of it entirely
         }
         else
         {
@@ -3520,6 +3518,13 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
 
 bool CalibrationPanel::keyPressed (const juce::KeyPress& key)
 {
+    // Delete clears the grid's picked dots (and their order) entirely
+    if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && mode() == CalibrationPlayer::Mode::grid)
+    {
+        player.setPickOrder ({});
+        updateButtons();
+        return true;
+    }
     if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode())
         return false;
 
