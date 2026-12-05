@@ -70,6 +70,7 @@ private:
 
     juce::TextButton playButton { "Play" }, allButton { "Play all" }, closeButton { "Hide" };
     juce::TextButton depthReverseButton { "Rev" }; // the depth's levels loudest first
+    juce::TextButton noiseFirstButton { "Noise" }; // before each sine, noise across the band pass
     juce::TextButton sineButton { "Sine" }; // sine waves rather than noise
     juce::TextButton constantButton { "Hold" }; // everything at once, held, rather than bursts in turn
     std::array<bool, CalibrationPlayer::maxGridPositions> shownHeld {};

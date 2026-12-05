@@ -1274,6 +1274,9 @@ public:
     void setSine (bool on)              { sineOn = on; }
     bool isSine() const                 { return sineOn.load(); }
     static constexpr float sineLevel = 0.25f; // a sine's, at full volume
+    /// Noise first: before each sine, a burst of noise across the whole band pass, in the same place; the sine half a turn later
+    void setNoiseFirst (bool on)        { noiseFirst = on; }
+    bool isNoiseFirst() const           { return noiseFirst.load(); }
     /// The sine frequencies it's playing: every one that's sounded in the last few seconds, lowest first
     std::vector<float> getSineFrequencies() const
     {
@@ -1696,6 +1699,25 @@ public:
             else if (samplesUntilNext > interval * nextIntervalTimes)
             {
                 samplesUntilNext = interval * nextIntervalTimes; // sped up mid-wait
+            }
+
+            // Noise first: the sines that were put off, as their turns come
+            if (! isPlaying)
+                delayedCount = 0;
+            for (int d = 0; d < delayedCount;)
+            {
+                if (--delayedSines[(size_t) d].in <= 0)
+                {
+                    const auto due = delayedSines[(size_t) d];
+                    delayedSines[(size_t) d] = delayedSines[(size_t) --delayedCount];
+                    const int turns = nextIntervalTimes;
+                    startVoice (due.mode, due.burst, true);
+                    nextIntervalTimes = turns;
+                }
+                else
+                {
+                    ++d;
+                }
             }
 
             float l = 0.0f, r = 0.0f;
@@ -2490,7 +2512,7 @@ private:
     }
 
     /// A burst, in a voice of its own
-    void startVoice (Mode modeNow, const Burst& burst) noexcept
+    void startVoice (Mode modeNow, const Burst& burst, bool afterNoise = false) noexcept
     {
         // Take a free voice, or the quietest one
         Voice* voice = &voices[0];
@@ -2500,7 +2522,15 @@ private:
             if (candidate.peak < voice->peak) voice = &candidate;
         }
 
-        const auto sound = soundOf (modeNow, burst);
+        auto sound = soundOf (modeNow, burst);
+        if (sound.sine > 0.0 && noiseFirst.load() && ! afterNoise && delayedCount < (int) delayedSines.size())
+        {
+            // Noise first: the sine's put off half a turn, and noise across the whole band pass plays now, where it'll be
+            delayedSines[(size_t) delayedCount++] = { burst, modeNow, std::max (1, (int) (0.5 * sampleRate / rate.load())) };
+            Burst noise = burst;
+            noise.rangeBand = BandEdges { highPass.load() > 20.5f ? (double) highPass.load() : 0.0, lowPass.load() < maxLowPass - 0.5f ? (double) lowPass.load() : 0.0 };
+            sound = soundOf (modeNow, noise, true);
+        }
         voice->leftGain = sound.leftGain;
         voice->rightGain = sound.rightGain;
         voice->peak = sound.peak;
@@ -2680,7 +2710,7 @@ private:
     }
 
     /// What a burst sounds like: into each ear by the pan law, its band, and its level
-    Sound soundOf (Mode modeNow, Burst burst) const noexcept
+    Sound soundOf (Mode modeNow, Burst burst, bool asNoise = false) const noexcept
     {
         Sound sound;
         double cutoff = burst.cutoff;
@@ -2735,7 +2765,11 @@ private:
 
         // Sine: a sine wave rather than noise, its frequency by its height: the band pass's two ends are the bottom
         // and the top of the field, with the heights spaced between them as they're set (a range band's is its middle)
-        if (modeNow == Mode::finder)
+        if (asNoise)
+        {
+            // noise whatever it'd be: what plays before a sine
+        }
+        else if (modeNow == Mode::finder)
         {
             // The finder's tones: its bursts' frequencies, as they are
             sound.sine = juce::jlimit (20.0, sampleRate * 0.45, burst.cutoff > 0.0 ? burst.cutoff : 20.0);
@@ -2927,6 +2961,10 @@ private:
     std::atomic<float> floorDb { defaultFloorDb };
     std::atomic<bool> depthReversed { false };
     std::atomic<bool> sineOn { false };
+    std::atomic<bool> noiseFirst { false };
+    struct DelayedSine { Burst burst; Mode mode = Mode::grid; int in = 0; };
+    std::array<DelayedSine, 16> delayedSines; // audio thread
+    int delayedCount = 0;
     // The sines that have sounded, and when: for whoever wants to know what's playing
     struct SineHeard { std::atomic<float> frequency { 0.0f }; std::atomic<juce::int64> when { 0 }; };
     std::array<SineHeard, 48> sinesHeard;

@@ -25,6 +25,7 @@ namespace
     const juce::Identifier idDepthUnit { "calibrationDepthUnit" };
     const juce::Identifier idConstant { "calibrationConstant" };
     const juce::Identifier idSine { "calibrationSine" };
+    const juce::Identifier idNoiseFirst { "calibrationNoiseFirst" };
     const juce::Identifier idSineSwapped { "calibrationSineSwapped" };
     const juce::Identifier idDotSteps { "calibrationDotSteps" };
     const juce::Identifier idDepthReversed { "calibrationDepthReversed" };
@@ -379,6 +380,17 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     for (const auto& token : juce::StringArray::fromTokens (state.getProperty (idDotSteps, "").toString(), ",", ""))
         if (token.containsChar (':'))
             player.setDotSteps (token.upToFirstOccurrenceOf (":", false, false).getIntValue(), token.fromFirstOccurrenceOf (":", false, false).getIntValue());
+    noiseFirstButton.setClickingTogglesState (true);
+    noiseFirstButton.setToggleState (state.getProperty (idNoiseFirst, false), juce::dontSendNotification);
+    player.setNoiseFirst (noiseFirstButton.getToggleState());
+    noiseFirstButton.setTooltip ("Noise first: right before each sine tone, a burst of noise across the whole range (the band pass's two thumbs) plays in the same place, "
+                                 "and the tone follows half a turn later");
+    noiseFirstButton.onClick = [this]
+    {
+        player.setNoiseFirst (noiseFirstButton.getToggleState());
+        processor.parameters.state.setProperty (idNoiseFirst, noiseFirstButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (noiseFirstButton);
     sineButton.setClickingTogglesState (true);
     sineButton.setToggleState (state.getProperty (idSine, false), juce::dontSendNotification);
     player.setSine (sineButton.getToggleState());
@@ -4299,7 +4311,10 @@ void CalibrationPanel::resized()
         if (slider == &bandPassSlider)
             bandPassText.setBounds (row.removeFromRight (76));
         if (slider == &volumeSlider)
+        {
             sineButton.setBounds (row.removeFromRight (44).withTrimmedLeft (4).withSizeKeepingCentre (40, std::min (24, rowHeight - 2)));
+            noiseFirstButton.setBounds (row.removeFromRight (48).withTrimmedLeft (4).withSizeKeepingCentre (44, std::min (24, rowHeight - 2)));
+        }
         if (slider == &depthSlider)
             depthReverseButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         slider->setBounds (row.withSizeKeepingCentre (row.getWidth(), std::min (28, rowHeight)));
