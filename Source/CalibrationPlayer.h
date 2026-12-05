@@ -1273,7 +1273,13 @@ public:
     /// Sine waves, each at its height's frequency, rather than noise
     void setSine (bool on)              { sineOn = on; }
     bool isSine() const                 { return sineOn.load(); }
-    static constexpr float sineLevel = 0.25f; // a sine's, at full volume
+    static constexpr float sineLevel = 0.25f; // a sine's at 100 Hz, at full volume
+    /// How loud a sine at this frequency is: falling away up the spectrum at the Slope's rate (-4.5 dB an octave, as it comes),
+    /// as the noise does, from what it is at 100 Hz, and never past full scale
+    float sineGain (double frequency) const noexcept
+    {
+        return std::min (1.0f, sineLevel * juce::Decibels::decibelsToGain (getSlope() * (float) std::log2 (std::max (20.0, frequency) / 100.0)));
+    }
     /// Noise first: before each sine, a burst of noise across the whole band pass, in the same place; the sine half a turn later
     void setNoiseFirst (bool on)        { noiseFirst = on; }
     bool isNoiseFirst() const           { return noiseFirst.load(); }
@@ -2799,7 +2805,7 @@ private:
         {
             // The finder's tones: its bursts' frequencies, as they are
             sound.sine = juce::jlimit (20.0, sampleRate * 0.45, burst.cutoff > 0.0 ? burst.cutoff : 20.0);
-            sound.peak = sineLevel * juce::Decibels::decibelsToGain (burst.levelDb);
+            sound.peak = sineGain (sound.sine) * juce::Decibels::decibelsToGain (burst.levelDb);
         }
         else if (sineOn.load() != (modeNow == Mode::grid && ! constant.load() && isSineSwapped (burst.position))) // not held: a row's all share a band
         {
@@ -2808,7 +2814,7 @@ private:
             const double frequency = burst.rangeBand.has_value() && burst.rangeBand->low > 0.0 && burst.rangeBand->top > 0.0 ? std::sqrt (burst.rangeBand->low * burst.rangeBand->top)
                                    : high - low < 1.0 ? low : frequencyAtHeight (along, Heights (heightsNow.spacing, (float) low, (float) high));
             sound.sine = juce::jlimit (20.0, sampleRate * 0.45, frequency);
-            sound.peak = sineLevel * juce::Decibels::decibelsToGain (burst.levelDb);
+            sound.peak = sineGain (sound.sine) * juce::Decibels::decibelsToGain (burst.levelDb);
         }
         return sound;
     }
