@@ -508,7 +508,7 @@ public:
     /// Keeps it a sensible size and wholly on the field
     void setSquare (Square square)
     {
-        square.size = square.size <= 2 ? 2 : 3;
+        square.size = juce::jlimit (1, 3, square.size); // 1: a single dot, at its middle
         if (square.line)
         {
             // Pointing somewhere, and as long as still fits on the field however it points

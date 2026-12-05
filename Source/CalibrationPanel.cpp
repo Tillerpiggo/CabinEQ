@@ -997,12 +997,13 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     squareModeButton.setTooltip ("A square of dots you drag anywhere: across is from your left ear to your right, and up is a higher low cut");
     for (size_t i = 0; i < squareSizeButtons.size(); ++i)
     {
-        const bool isLine = i == 2;
-        const int size = isLine ? 3 : (int) i + 2;
+        const bool isLine = i == 3;
+        const int size = isLine ? 3 : (int) i + 1;
         auto& button = squareSizeButtons[i];
         button.setButtonText (isLine ? juce::String ("3D") : juce::String (size) + " x " + juce::String (size));
         button.setTooltip (isLine ? juce::String ("A line of three dots, its ends and its middle, that you turn about in three dimensions: "
                                                   "drag the field around it to turn it. Turned toward you is louder, away quieter.")
+                                  : size == 1 ? juce::String ("A single dot, at the middle of the square")
                                   : juce::String (size * size) + " dots, " + juce::String (size) + " along each side");
         button.onClick = [this, size, isLine]
         {
@@ -2534,7 +2535,7 @@ void CalibrationPanel::refreshSpots()
         squareLevelSliders[0].setValue (player.isSquareTravelling() ? player.getSquarePathStartDb() : player.getSquareLevel(), juce::dontSendNotification);
         squareLevelSliders[1].setValue (player.getSquarePathEndDb(), juce::dontSendNotification);
         layoutSquareLevels();
-        squareSizeButtons[i].setToggleState (i == 2 ? shape.line : ! shape.line && shape.size == (int) i + 2, juce::dontSendNotification);
+        squareSizeButtons[i].setToggleState (i == 3 ? shape.line : ! shape.line && shape.size == (int) i + 1, juce::dontSendNotification);
     }
     for (int i = 0; i < (int) spotCountButtons.size(); ++i)
     {
@@ -4444,7 +4445,7 @@ void CalibrationPanel::resized()
         if (player.isGridBackOn())
             gridBackDbSlider.setBounds (strip);
     }
-    squarePathButton.setBounds (squareSizeButtons[2].getBounds().translated (0, 36)); // under the shapes
+    squarePathButton.setBounds (squareSizeButtons[3].getBounds().translated (0, 36)); // under the shapes
     layoutSquareLevels();
     {
         // The ends' levels, side by side under Glide and Steps, captioned under the field
