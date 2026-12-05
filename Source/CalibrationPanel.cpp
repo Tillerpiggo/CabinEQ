@@ -24,6 +24,7 @@ namespace
     const juce::Identifier idRepeats { "calibrationDepthRepeats" };
     const juce::Identifier idDepthUnit { "calibrationDepthUnit" };
     const juce::Identifier idConstant { "calibrationConstant" };
+    const juce::Identifier idSine { "calibrationSine" };
     const juce::Identifier idDepthReversed { "calibrationDepthReversed" };
     const juce::Identifier idHighPass { "calibrationHighPass" };
     const juce::Identifier idLowPass { "calibrationLowPass" }, idTopEdge { "calibrationTopEdge2" }, // a new name: everyone starts at Slide
@@ -363,7 +364,16 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         player.setDepthReversed (depthReverseButton.getToggleState());
         processor.parameters.state.setProperty (idDepthReversed, depthReverseButton.getToggleState(), nullptr);
     };
-    for (auto* button : { &playButton, &allButton, &closeButton, &constantButton, &depthReverseButton })
+    sineButton.setClickingTogglesState (true);
+    sineButton.setToggleState (state.getProperty (idSine, false), juce::dontSendNotification);
+    player.setSine (sineButton.getToggleState());
+    sineButton.setTooltip ("Sine: each dot plays a sine wave at its height's frequency, rather than noise from there up");
+    sineButton.onClick = [this]
+    {
+        player.setSine (sineButton.getToggleState());
+        processor.parameters.state.setProperty (idSine, sineButton.getToggleState(), nullptr);
+    };
+    for (auto* button : { &playButton, &allButton, &closeButton, &constantButton, &depthReverseButton, &sineButton })
         addAndMakeVisible (button);
 
     // How many times a row plays at each depth level
@@ -4153,6 +4163,8 @@ void CalibrationPanel::resized()
         label->setBounds (row.removeFromLeft (64));
         if (slider == &bandPassSlider)
             bandPassText.setBounds (row.removeFromRight (76));
+        if (slider == &volumeSlider)
+            sineButton.setBounds (row.removeFromRight (44).withTrimmedLeft (4).withSizeKeepingCentre (40, std::min (24, rowHeight - 2)));
         if (slider == &depthSlider)
             depthReverseButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         slider->setBounds (row.withSizeKeepingCentre (row.getWidth(), std::min (28, rowHeight)));

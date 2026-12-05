@@ -1270,6 +1270,10 @@ public:
     }
 
     void setDepth (int newDepth)        { depth = juce::jlimit (1, maxDepth, newDepth); }
+    /// Sine waves, each at its height's frequency, rather than noise
+    void setSine (bool on)              { sineOn = on; }
+    bool isSine() const                 { return sineOn.load(); }
+    static constexpr float sineLevel = 0.25f; // a sine's, at full volume
     /// The depth's levels loudest first, down to the floor, rather than up from it
     void setDepthReversed (bool on)     { depthReversed = on; }
     bool isDepthReversed() const        { return depthReversed.load(); }
@@ -1677,7 +1681,7 @@ public:
                 {
                     noise = voice.pink.next();
                 }
-                const float sample = voice.filter.process (noise);
+                const float sample = voice.filter.process (voice.filter.sine ? 1.0f : noise);
                 l += sample * envelope * voice.leftGain;
                 r += sample * envelope * voice.rightGain;
             }
@@ -1697,7 +1701,7 @@ public:
                 {
                     noise = stream.pink.next();
                 }
-                const float sample = stream.filter.process (noise);
+                const float sample = stream.filter.process (stream.filter.sine ? 1.0f : noise);
                 float window = 0.0f;
                 if (fluttering)
                 {
@@ -1756,6 +1760,8 @@ public:
                         value = noise.pink.next();
                     }
                     auto& band = heldBands[(size_t) noise.band];
+                    if (band.ears[0].sine)
+                        value = 1.0f; // a row's all the one sine
                     band.left += value * noise.leftGain;
                     band.right += value * noise.rightGain;
                 }
@@ -1847,12 +1853,15 @@ private:
         float leftGain = 0, rightGain = 0, peak = 1;
         double cutoff = 0.0, top = 0.0;
         std::optional<double> tilt; // Tilt's slope, if it's tilted
+        double sine = 0.0; // Sine: the one frequency it plays, rather than noise in a band
     };
 
     /// A burst's band: a sharp low cut, Tilt's shelves, and a sharp low-pass, whichever it has
     struct Filter
     {
         bool bandLimited = false, topLimited = false, tilted = false;
+        bool sine = false; // a sine wave, rather than what's put through it: what's put in is how loud
+        double sinePhase = 0.0, sineStep = 0.0;
         std::array<Biquad, 4> stages; // an 8th-order Butterworth high-pass, for a sharp cut
         std::array<Biquad, tiltSections> tiltStages; // Tilt's shelves
         std::array<Biquad, 4> topStages; // a sharp low-pass, when it's a band
@@ -1860,6 +1869,10 @@ private:
         /// New coefficients; the state carries on, so redesigning one that's playing doesn't click
         void design (const Sound& sound, double rate) noexcept
         {
+            sine = sound.sine > 0.0;
+            sineStep = juce::MathConstants<double>::twoPi * sound.sine / rate; // its phase carries on
+            if (sine)
+                return;
             bandLimited = sound.cutoff > 0.0;
             if (bandLimited)
                 for (size_t i = 0; i < stages.size(); ++i)
@@ -1879,6 +1892,13 @@ private:
 
         float process (float x) noexcept
         {
+            if (sine)
+            {
+                const float value = x * (float) std::sin (sinePhase);
+                if ((sinePhase += sineStep) >= juce::MathConstants<double>::twoPi)
+                    sinePhase -= juce::MathConstants<double>::twoPi;
+                return value;
+            }
             if (bandLimited)
                 for (auto& stage : stages)
                     x = stage.process (x);
@@ -2661,6 +2681,15 @@ private:
         // Up (or down) for every octave this burst's lowest frequency is above 20 Hz, to put it on the top line
         sound.peak *= juce::Decibels::decibelsToGain (burstBoostDbPerOctave() * (float) std::log2 (std::max (20.0, cutoff) / 20.0));
         sound.peak *= juce::Decibels::decibelsToGain (burst.levelDb);
+
+        // Sine: a sine wave at its height's frequency (a band's middle), rather than noise from there up
+        if (sineOn.load())
+        {
+            const double frequency = burst.rangeBand.has_value() && burst.rangeBand->low > 0.0 && burst.rangeBand->top > 0.0 ? std::sqrt (burst.rangeBand->low * burst.rangeBand->top)
+                                   : burst.cutoff > 0.0 ? burst.cutoff : std::max (20.0, (double) heightsNow.bottom());
+            sound.sine = juce::jlimit (20.0, sampleRate * 0.45, frequency);
+            sound.peak = sineLevel * juce::Decibels::decibelsToGain (burstBoostDbPerOctave() * (float) std::log2 (sound.sine / 20.0)) * juce::Decibels::decibelsToGain (burst.levelDb);
+        }
         return sound;
     }
 
@@ -2707,7 +2736,7 @@ private:
                 auto& band = heldBands[(size_t) row];
                 if (! bandDesigned)
                 {
-                    const bool changed = ! band.active || band.designed.cutoff != sound.cutoff || band.designed.top != sound.top || band.designed.tilt != sound.tilt;
+                    const bool changed = ! band.active || band.designed.sine != sound.sine || band.designed.cutoff != sound.cutoff || band.designed.top != sound.top || band.designed.tilt != sound.tilt;
                     if (! band.active)
                         band.ears = {}; // starting from silence
                     if (changed)
@@ -2835,6 +2864,7 @@ private:
     std::atomic<float> releaseMs { defaultReleaseMs }, attackMs { defaultAttackMs };
     std::atomic<float> floorDb { defaultFloorDb };
     std::atomic<bool> depthReversed { false };
+    std::atomic<bool> sineOn { false };
     std::atomic<float> slope { defaultDbPerOctave }, topLine { defaultDbPerOctave };
 
     // The tilted noise the audio thread plays, and the next one, made on the message thread
