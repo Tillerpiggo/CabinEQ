@@ -1273,12 +1273,17 @@ public:
     /// Sine waves, each at its height's frequency, rather than noise
     void setSine (bool on)              { sineOn = on; }
     bool isSine() const                 { return sineOn.load(); }
+    /// The sines' peaks, in dB up or down from where they'd be against the noise's
+    static constexpr float maxSineDb = 24.0f;
+    void setSineDb (float db)           { sineDb = juce::jlimit (-maxSineDb, maxSineDb, db); }
+    float getSineDb() const             { return sineDb.load(); }
     static constexpr float sineLevel = 0.25f; // a sine's at 100 Hz, at full volume
     /// How loud a sine at this frequency is: falling away up the spectrum at the Top line's rate (-4.5 dB an octave, as it comes),
     /// as the noise's bursts do, from what it is at 100 Hz, and never past full scale
     float sineGain (double frequency) const noexcept
     {
-        return std::min (1.0f, sineLevel * juce::Decibels::decibelsToGain (-getTopLine() * (float) std::log2 (std::max (20.0, frequency) / 100.0)));
+        return std::min (1.0f, sineLevel * juce::Decibels::decibelsToGain (-getTopLine() * (float) std::log2 (std::max (20.0, frequency) / 100.0)))
+             * juce::Decibels::decibelsToGain (sineDb.load());
     }
     /// Noise first: before each sine, a burst of noise across the whole band pass, in the same place; the sine half a turn later
     void setNoiseFirst (bool on)        { noiseFirst = on; }
@@ -3039,6 +3044,7 @@ private:
     std::atomic<bool> sineOn { false };
     std::atomic<bool> noiseFirst { false };
     std::atomic<bool> noiseOnce { false };
+    std::atomic<float> sineDb { 0.0f };
     bool cycleFirstSet = false; // Once: the cycle's first sine, to know it by when it comes round
     int cycleFirstPosition = -1, cycleFirstHits = 0;
     float cycleFirstLevelDb = 0.0f;

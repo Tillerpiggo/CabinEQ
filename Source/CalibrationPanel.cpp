@@ -27,6 +27,7 @@ namespace
     const juce::Identifier idSine { "calibrationSine" };
     const juce::Identifier idNoiseFirst { "calibrationNoiseFirst" };
     const juce::Identifier idNoiseOnce { "calibrationNoiseOnce" };
+    const juce::Identifier idSineDb { "calibrationSineDb" };
     const juce::Identifier idSineRepeat { "calibrationSineRepeat" };
     const juce::Identifier idSineSwapped { "calibrationSineSwapped" };
     const juce::Identifier idDotSteps { "calibrationDotSteps" };
@@ -220,6 +221,11 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
                  (double) state.getProperty (idFloor, CalibrationPlayer::defaultFloorDb));
     floorSlider.textFromValueFunction = [] (double v) { return juce::String ((int) v) + " dB"; };
     setUpLabel (floorLabel, "Floor");
+    setUpSlider (sineDbSlider, juce::Slider::LinearHorizontal, -CalibrationPlayer::maxSineDb, CalibrationPlayer::maxSineDb, 0.5, (double) state.getProperty (idSineDb, 0.0));
+    sineDbSlider.textFromValueFunction = [] (double v) { return (v > 0.0 ? "+" : "") + juce::String (v, 1) + " dB"; };
+    sineDbSlider.setDoubleClickReturnValue (true, 0.0);
+    sineDbSlider.setTooltip ("The sine tones' peak level against the noise's: dB up or down from where they come. Double-click for 0.");
+    setUpLabel (sineDbLabel, "Sine dB");
 
     // The noise the bursts are made of: how fast each falls away, and how fast their bottom edges fall from one to the next
     for (auto [slider, label, name, id] : { std::tuple { &slopeSlider, &slopeLabel, "Slope", idSlope }, std::tuple { &topLineSlider, &topLineLabel, "Top line", idTopLine } })
@@ -294,12 +300,13 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     slopeSlider.setTooltip ("How fast each burst falls away above its lowest frequency, in dB an octave. -3 is pink noise. Double-click for -4.5.");
     topLineSlider.setTooltip ("How fast the bursts' bottom edges fall from one burst to the next: each burst's volume is set to put it on this line. "
                               "The same as the slope means every burst plays at the same level. Double-click for -4.5.");
-    for (auto* slider : { &volumeSlider, &depthSlider, &speedSlider, &releaseSlider, &attackSlider, &floorSlider })
+    for (auto* slider : { &volumeSlider, &depthSlider, &speedSlider, &releaseSlider, &attackSlider, &floorSlider, &sineDbSlider })
         slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
     speedSlider.updateText();
     releaseSlider.updateText();
     attackSlider.updateText();
     floorSlider.updateText();
+    sineDbSlider.updateText();
     setUpLabel (releaseLabel, "Release");
     setUpLabel (volumeLabel, "Volume");
     setUpLabel (depthLabel, "Depth");
@@ -2813,6 +2820,7 @@ void CalibrationPanel::applySettings()
     player.setLevelDb ((float) volumeSlider.getValue());
     player.setDepth ((int) depthSlider.getValue());
     player.setFloorDb ((float) floorSlider.getValue());
+    player.setSineDb ((float) sineDbSlider.getValue());
     player.setDepthRepeats ((int) repeatsSlider.getValue());
     updateDepthControls();
     player.setRate ((float) speedSlider.getValue());
@@ -2843,6 +2851,7 @@ void CalibrationPanel::applySettings()
     state.setProperty (idLevel, volumeSlider.getValue(), nullptr);
     state.setProperty (idDepth, (int) depthSlider.getValue(), nullptr);
     state.setProperty (idFloor, floorSlider.getValue(), nullptr);
+    state.setProperty (idSineDb, sineDbSlider.getValue(), nullptr);
     state.setProperty (idRepeats, (int) repeatsSlider.getValue(), nullptr);
     state.setProperty (idSpeed, speedSlider.getValue(), nullptr);
     state.setProperty (idRelease, releaseSlider.getValue(), nullptr);
@@ -4298,7 +4307,7 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
                                                                     { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
