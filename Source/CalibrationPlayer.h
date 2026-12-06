@@ -1287,6 +1287,8 @@ public:
     void setSineRepeat (bool on)        { sineRepeat = on; }
     bool isSineRepeat() const           { return sineRepeat.load(); }
     bool isNoiseFirst() const           { return noiseFirst.load(); }
+    void setNoiseOnce (bool on)         { noiseOnce = on; }
+    bool isNoiseOnce() const            { return noiseOnce.load(); }
     /// The sine frequencies it's playing: every one that's sounded in the last few seconds, lowest first
     std::vector<float> getSineFrequencies() const
     {
@@ -1714,7 +1716,10 @@ public:
 
             // Noise first: the sines that were put off, as their turns come
             if (! isPlaying)
+            {
                 delayedCount = 0;
+                cycleFirstSet = false;
+            }
             for (int d = 0; d < delayedCount;)
             {
                 if (--delayedSines[(size_t) d].in <= 0)
@@ -2566,7 +2571,23 @@ private:
             // Repeat: the sine over and over through its turn, eight times as fast as the turns come
             // Noise first: noise across the whole band pass plays now, where the sine will be, and the sine's put off:
             // half a turn, or repeating, to the second of its eight
-            const bool noisy = noiseFirst.load(), repeating = sineRepeat.load();
+            // Once: the noise only before the cycle's first sine, which is the one that comes round again: the same
+            // dot at the same level (or, its level since changed, the same dot enough times over)
+            bool cycleStart = true;
+            if (cycleFirstSet)
+            {
+                cycleStart = false;
+                if (burst.position == cycleFirstPosition)
+                    cycleStart = std::abs (burst.levelDb - cycleFirstLevelDb) < 0.01f || ++cycleFirstHits > 32;
+            }
+            if (cycleStart)
+            {
+                cycleFirstSet = true;
+                cycleFirstPosition = burst.position;
+                cycleFirstLevelDb = burst.levelDb;
+                cycleFirstHits = 0;
+            }
+            const bool noisy = noiseFirst.load() && (cycleStart || ! noiseOnce.load()), repeating = sineRepeat.load();
             const double turn = sampleRate / rate.load();
             if (repeating)
             {
@@ -3017,6 +3038,10 @@ private:
     std::atomic<bool> depthReversed { false };
     std::atomic<bool> sineOn { false };
     std::atomic<bool> noiseFirst { false };
+    std::atomic<bool> noiseOnce { false };
+    bool cycleFirstSet = false; // Once: the cycle's first sine, to know it by when it comes round
+    int cycleFirstPosition = -1, cycleFirstHits = 0;
+    float cycleFirstLevelDb = 0.0f;
     std::atomic<bool> sineRepeat { false };
     struct DelayedSine { Burst burst; Mode mode = Mode::grid; int in = 0; bool fast = false; };
     std::array<DelayedSine, 64> delayedSines; // audio thread

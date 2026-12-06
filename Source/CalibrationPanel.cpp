@@ -26,6 +26,7 @@ namespace
     const juce::Identifier idConstant { "calibrationConstant" };
     const juce::Identifier idSine { "calibrationSine" };
     const juce::Identifier idNoiseFirst { "calibrationNoiseFirst" };
+    const juce::Identifier idNoiseOnce { "calibrationNoiseOnce" };
     const juce::Identifier idSineRepeat { "calibrationSineRepeat" };
     const juce::Identifier idSineSwapped { "calibrationSineSwapped" };
     const juce::Identifier idDotSteps { "calibrationDotSteps" };
@@ -403,6 +404,16 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idNoiseFirst, noiseFirstButton.getToggleState(), nullptr);
     };
     addAndMakeVisible (noiseFirstButton);
+    noiseOnceButton.setClickingTogglesState (true);
+    noiseOnceButton.setToggleState (state.getProperty (idNoiseOnce, false), juce::dontSendNotification);
+    player.setNoiseOnce (noiseOnceButton.getToggleState());
+    noiseOnceButton.setTooltip ("Once: with Noise on, the noise plays only before the first sine tone of each cycle, not before every one");
+    noiseOnceButton.onClick = [this]
+    {
+        player.setNoiseOnce (noiseOnceButton.getToggleState());
+        processor.parameters.state.setProperty (idNoiseOnce, noiseOnceButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (noiseOnceButton);
     sineButton.setClickingTogglesState (true);
     sineButton.setToggleState (state.getProperty (idSine, false), juce::dontSendNotification);
     player.setSine (sineButton.getToggleState());
@@ -4327,6 +4338,7 @@ void CalibrationPanel::resized()
         {
             sineButton.setBounds (row.removeFromRight (44).withTrimmedLeft (4).withSizeKeepingCentre (40, std::min (24, rowHeight - 2)));
             noiseFirstButton.setBounds (row.removeFromRight (48).withTrimmedLeft (4).withSizeKeepingCentre (44, std::min (24, rowHeight - 2)));
+            noiseOnceButton.setBounds (row.removeFromRight (44).withTrimmedLeft (4).withSizeKeepingCentre (40, std::min (24, rowHeight - 2)));
             sineRepeatButton.setBounds (row.removeFromRight (32).withTrimmedLeft (4).withSizeKeepingCentre (28, std::min (24, rowHeight - 2)));
         }
         if (slider == &depthSlider)
