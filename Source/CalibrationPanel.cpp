@@ -4302,7 +4302,7 @@ void CalibrationPanel::resized()
                                                                     { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
-    const int rowHeight = std::min (30, controls.getHeight() / ((int) rows.size() + 1)); // and what the depth works on
+    const int rowHeight = std::min (30, controls.getHeight() / ((int) rows.size() + 2)); // and what the depth works on, and the sine's row
     for (auto [slider, label] : rows)
     {
         if (slider == &floorSlider)
@@ -4334,16 +4334,19 @@ void CalibrationPanel::resized()
         label->setBounds (row.removeFromLeft (64));
         if (slider == &bandPassSlider)
             bandPassText.setBounds (row.removeFromRight (76));
-        if (slider == &volumeSlider)
-        {
-            sineButton.setBounds (row.removeFromRight (44).withTrimmedLeft (4).withSizeKeepingCentre (40, std::min (24, rowHeight - 2)));
-            noiseFirstButton.setBounds (row.removeFromRight (48).withTrimmedLeft (4).withSizeKeepingCentre (44, std::min (24, rowHeight - 2)));
-            noiseOnceButton.setBounds (row.removeFromRight (44).withTrimmedLeft (4).withSizeKeepingCentre (40, std::min (24, rowHeight - 2)));
-            sineRepeatButton.setBounds (row.removeFromRight (32).withTrimmedLeft (4).withSizeKeepingCentre (28, std::min (24, rowHeight - 2)));
-        }
         if (slider == &depthSlider)
             depthReverseButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         slider->setBounds (row.withSizeKeepingCentre (row.getWidth(), std::min (28, rowHeight)));
+        if (slider == &volumeSlider)
+        {
+            // Sine | Noise | Once | x8, a row of their own under the volume
+            auto sineRow = controls.removeFromTop (rowHeight);
+            sineRow.removeFromLeft (64);
+            sineRow = sineRow.withSizeKeepingCentre (sineRow.getWidth(), std::min (24, rowHeight - 2)).withTrimmedRight (2);
+            const int each = sineRow.getWidth() / 4;
+            for (auto* button : { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton })
+                button->setBounds (sineRow.removeFromLeft (each).reduced (1, 0));
+        }
     }
 
     // Spots mode: how many, the pan range, and which one's playing
