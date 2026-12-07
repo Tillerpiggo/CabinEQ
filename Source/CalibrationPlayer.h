@@ -1343,6 +1343,8 @@ public:
     void setGlide (bool on)             { glideOn = on; }
     bool isGlide() const                { return glideOn.load(); }
     void setGlideSeconds (float s)      { glideSeconds = juce::jlimit (0.05f, 120.0f, s); } // from one dot to the other
+    /// A second sine gliding with it, this many octaves above; 0 for the one alone
+    void setGlideGap (float octaves)    { glideGap = juce::jlimit (0.0f, 4.0f, octaves); }
     /// 1k: before each sine, a 1000 Hz tone in the same place across, to hear the one against the other; it takes the noise's place
     static constexpr double referenceHz = 1000.0;
     void setSineReference (bool on)     { sineReference = on; }
@@ -1983,6 +1985,13 @@ public:
                         const float peak = sineGain (frequency, glideLevelDb) * juce::Decibels::decibelsToGain (glideLevelDb);
                         glideLeft = toLeft * peak;
                         glideRight = toRight * peak;
+                        // The second, that far above it, in the same place
+                        const float gap = glideGap.load();
+                        const double second = std::min (sampleRate * 0.45, frequency * std::exp2 ((double) gap));
+                        const float peak2 = gap > 0.0f ? sineGain (second, glideLevelDb) * juce::Decibels::decibelsToGain (glideLevelDb) : 0.0f;
+                        glideOscStep2 = juce::MathConstants<double>::twoPi * second / sampleRate;
+                        glideLeft2 = toLeft * peak2;
+                        glideRight2 = toRight * peak2;
                     }
                 }
                 glideEnvelope += ((glideActive ? 1.0f : 0.0f) - glideEnvelope) * glideSmoothing;
@@ -1991,6 +2000,14 @@ public:
                     glideOscPhase -= juce::MathConstants<double>::twoPi;
                 l += value * glideLeft;
                 r += value * glideRight;
+                if (glideLeft2 != 0.0f || glideRight2 != 0.0f)
+                {
+                    const float value2 = (float) std::sin (glideOscPhase2) * glideEnvelope;
+                    if ((glideOscPhase2 += glideOscStep2) >= juce::MathConstants<double>::twoPi)
+                        glideOscPhase2 -= juce::MathConstants<double>::twoPi;
+                    l += value2 * glideLeft2;
+                    r += value2 * glideRight2;
+                }
             }
 
             if (highPassing)
@@ -3319,7 +3336,9 @@ private:
     std::atomic<bool> sineLoudness { false };
     std::atomic<bool> sineReference { false };
     std::atomic<bool> glideOn { false };
-    std::atomic<float> glideSeconds { 3.0f };
+    std::atomic<float> glideSeconds { 3.0f }, glideGap { 0.0f };
+    double glideOscPhase2 = 0.0, glideOscStep2 = 0.0; // the second sine's
+    float glideLeft2 = 0.0f, glideRight2 = 0.0f;
     // audio thread
     bool glideActive = false;
     Burst glideFrom, glideTo;

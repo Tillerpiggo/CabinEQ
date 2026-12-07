@@ -77,8 +77,8 @@ private:
     juce::Label sidePanLabel, sideGapLabel;
     juce::TextButton noiseFiveButton { "x5" }; // the noise before a sine as five bursts at once, evenly across the field
     juce::TextButton glideButton { "On" }; // one sine that never stops, sliding between two picked dots, noise under it at each turn
-    juce::Slider glideSlider;
-    juce::Label glideLabel;
+    juce::Slider glideSlider, glideGapSlider;
+    juce::Label glideLabel, glideGapLabel;
     juce::TextButton sineReferenceButton { "1k" }; // dragging a band on the graph plays 1000 Hz, noise, its own tone, noise
     juce::Slider comparePanSlider;
     juce::Label comparePanLabel;

@@ -33,6 +33,7 @@ namespace
     const juce::Identifier idComparePan { "calibrationComparePan" };
     const juce::Identifier idGlide { "calibrationGlide" };
     const juce::Identifier idGlideSeconds { "calibrationGlideSeconds" };
+    const juce::Identifier idGlideGap { "calibrationGlideGap" };
     const juce::Identifier idNoiseFive { "calibrationNoiseFive" };
     const juce::Identifier idNoiseSides { "calibrationNoiseSides" };
     const juce::Identifier idSidePan { "calibrationSidePan" };
@@ -252,6 +253,11 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     glideSlider.setDoubleClickReturnValue (true, 3.0);
     glideSlider.setTooltip ("Glide: how long the sine takes to slide from one of its two dots to the other. Double-click for 3 s.");
     setUpLabel (glideLabel, "Glide");
+    setUpSlider (glideGapSlider, juce::Slider::LinearHorizontal, 0.0, 2.0, 0.01, (double) state.getProperty (idGlideGap, 0.0));
+    glideGapSlider.textFromValueFunction = [] (double v) { return v <= 0.0 ? juce::String ("1 sine") : juce::String (v, 2) + " oct"; };
+    glideGapSlider.setDoubleClickReturnValue (true, 0.0);
+    glideGapSlider.setTooltip ("Glide's second sine: one that glides along with the first, this many octaves above it, in the same place. At 0 there's just the one. Double-click for 0.");
+    setUpLabel (glideGapLabel, "Glide gap");
     glideButton.setClickingTogglesState (true);
     glideButton.setToggleState (state.getProperty (idGlide, false), juce::dontSendNotification);
     player.setGlide (glideButton.getToggleState());
@@ -369,13 +375,14 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     slopeSlider.setTooltip ("How fast each burst falls away above its lowest frequency, in dB an octave. -3 is pink noise. Double-click for -4.5.");
     topLineSlider.setTooltip ("How fast the bursts' bottom edges fall from one burst to the next: each burst's volume is set to put it on this line. "
                               "The same as the slope means every burst plays at the same level. Double-click for -4.5.");
-    for (auto* slider : { &volumeSlider, &depthSlider, &speedSlider, &releaseSlider, &attackSlider, &floorSlider, &sineDbSlider, &sidePanSlider, &sideGapSlider, &glideSlider, &comparePanSlider })
+    for (auto* slider : { &volumeSlider, &depthSlider, &speedSlider, &releaseSlider, &attackSlider, &floorSlider, &sineDbSlider, &sidePanSlider, &sideGapSlider, &glideSlider, &glideGapSlider, &comparePanSlider })
         slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
     speedSlider.updateText();
     releaseSlider.updateText();
     attackSlider.updateText();
     floorSlider.updateText();
     sineDbSlider.updateText();
+    glideGapSlider.updateText();
     comparePanSlider.updateText();
     glideSlider.updateText();
     sidePanSlider.updateText();
@@ -2943,6 +2950,7 @@ void CalibrationPanel::applySettings()
     player.setSineDb ((float) sineDbSlider.getValue());
     player.setComparePan ((float) comparePanSlider.getValue());
     player.setGlideSeconds ((float) glideSlider.getValue());
+    player.setGlideGap ((float) glideGapSlider.getValue());
     player.setSidePan ((float) sidePanSlider.getValue());
     player.setSideGapMs ((float) sideGapSlider.getValue());
     player.setDepthRepeats ((int) repeatsSlider.getValue());
@@ -2979,6 +2987,7 @@ void CalibrationPanel::applySettings()
     state.setProperty (idSineDb, sineDbSlider.getValue(), nullptr);
     state.setProperty (idComparePan, comparePanSlider.getValue(), nullptr);
     state.setProperty (idGlideSeconds, glideSlider.getValue(), nullptr);
+    state.setProperty (idGlideGap, glideGapSlider.getValue(), nullptr);
     state.setProperty (idSidePan, sidePanSlider.getValue(), nullptr);
     state.setProperty (idSideGap, sideGapSlider.getValue(), nullptr);
     state.setProperty (idRepeats, (int) repeatsSlider.getValue(), nullptr);
@@ -4436,7 +4445,7 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
                                                                     { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
