@@ -1301,6 +1301,9 @@ public:
     bool isNoiseSides() const           { return noiseSides.load(); }
     void setSidePan (float distance)    { sidePan = juce::jlimit (0.01f, 0.5f, distance); } // of the field's width
     void setSideGapMs (float ms)        { sideGapMs = juce::jlimit (5.0f, 1000.0f, ms); }   // from one hit to the next
+    /// Five: the noise before a sine is five bursts at once, evenly across the field from the far left to the far right
+    void setNoiseFive (bool on)         { noiseFive = on; }
+    bool isNoiseFive() const            { return noiseFive.load(); }
     void setNoiseOnce (bool on)         { noiseOnce = on; }
     bool isNoiseOnce() const            { return noiseOnce.load(); }
     /// The sine frequencies it's playing: every one that's sounded in the last few seconds, lowest first
@@ -2662,7 +2665,7 @@ private:
                 // Sides: after the last of its hits
                 const float pan = burst.pan, away = sidePan.load();
                 const int hits = 1 + (pan - away >= -0.001f ? 1 : 0) + (pan + away <= 1.001f ? 1 : 0);
-                const double wait = noiseSides.load() ? std::max (0.5 * turn, (double) hits * 0.001 * (double) sideGapMs.load() * sampleRate) : 0.5 * turn;
+                const double wait = noiseSides.load() && ! noiseFive.load() ? std::max (0.5 * turn, (double) hits * 0.001 * (double) sideGapMs.load() * sampleRate) : 0.5 * turn;
                 delayedSines[(size_t) delayedCount++] = { burst, modeNow, std::max (1, (int) wait), false };
             }
             if (noisy && chordMember)
@@ -2671,7 +2674,18 @@ private:
             {
                 Burst noise = burst;
                 noise.rangeBand = BandEdges { highPass.load() > 20.5f ? (double) highPass.load() : 0.0, lowPass.load() < maxLowPass - 0.5f ? (double) lowPass.load() : 0.0 };
-                if (noiseSides.load())
+                if (noiseFive.load())
+                {
+                    // Five at once, evenly across: the middle one's this voice, the others each their own
+                    for (const float pan : { 0.0f, 0.25f, 0.75f, 1.0f })
+                    {
+                        Burst across = noise;
+                        across.pan = pan;
+                        startVoice (modeNow, across, true, false, true);
+                    }
+                    noise.pan = 0.5f;
+                }
+                else if (noiseSides.load())
                 {
                     // Left, where it is, right: the first now, the others a gap apart
                     const float away = sidePan.load();
@@ -3129,6 +3143,7 @@ private:
     std::atomic<bool> sineOn { false };
     std::atomic<bool> noiseFirst { false };
     std::atomic<bool> noiseOnce { false };
+    std::atomic<bool> noiseFive { false };
     std::atomic<bool> noiseSides { false };
     std::atomic<float> sidePan { 0.1f }, sideGapMs { 80.0f };
     std::atomic<bool> sineChord { false };

@@ -27,6 +27,7 @@ namespace
     const juce::Identifier idSine { "calibrationSine" };
     const juce::Identifier idNoiseFirst { "calibrationNoiseFirst" };
     const juce::Identifier idNoiseOnce { "calibrationNoiseOnce" };
+    const juce::Identifier idNoiseFive { "calibrationNoiseFive" };
     const juce::Identifier idNoiseSides { "calibrationNoiseSides" };
     const juce::Identifier idSidePan { "calibrationSidePan" };
     const juce::Identifier idSideGap { "calibrationSideGap" };
@@ -251,6 +252,17 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idNoiseSides, noiseSidesButton.getToggleState(), nullptr);
     };
     addAndMakeVisible (noiseSidesButton);
+    noiseFiveButton.setClickingTogglesState (true);
+    noiseFiveButton.setToggleState (state.getProperty (idNoiseFive, false), juce::dontSendNotification);
+    player.setNoiseFive (noiseFiveButton.getToggleState());
+    noiseFiveButton.setTooltip ("x5: with Noise on, the noise before a sine tone is five bursts at once, evenly across the field from the far left to the far right, "
+                                "rather than one where the tone is. It takes x3's place while it's on.");
+    noiseFiveButton.onClick = [this]
+    {
+        player.setNoiseFive (noiseFiveButton.getToggleState());
+        processor.parameters.state.setProperty (idNoiseFive, noiseFiveButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (noiseFiveButton);
 
     // The noise the bursts are made of: how fast each falls away, and how fast their bottom edges fall from one to the next
     for (auto [slider, label, name, id] : { std::tuple { &slopeSlider, &slopeLabel, "Slope", idSlope }, std::tuple { &topLineSlider, &topLineLabel, "Top line", idTopLine } })
@@ -4384,6 +4396,8 @@ void CalibrationPanel::resized()
         label->setBounds (row.removeFromLeft (64));
         if (slider == &bandPassSlider)
             bandPassText.setBounds (row.removeFromRight (76));
+        if (slider == &sideGapSlider)
+            noiseFiveButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &sidePanSlider)
             noiseSidesButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &depthSlider)
