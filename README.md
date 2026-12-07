@@ -69,6 +69,7 @@ loads the VST3 to EQ everything the Mac plays.
   Sine on the row under the volume (each dot a sine wave rather than noise, its level falling away up the spectrum at the Top line's rate, -4.5 dB an octave as it comes, level with what it was at 100 Hz, its frequency by its height: the band pass becomes Range, its two thumbs the frequencies at the bottom and the top of the field, and the slope, top line, Top and Width go; Shift-click a dot on the grid to turn just that one from noise into a sine, or with Sine on from a sine into noise, and again to turn it back; Shift-drag a dot up or down to set its own level, 6 dB at a time from +12 down to -48, each level its own colour with the dB over the dot),
   Noise beside Sine (right before each sine tone, a burst of noise across the whole range, the band pass's two thumbs, in the same place, the tone half a turn later),
   Sine dB under them (the sine tones' peaks against the noise's, 24 dB up or down, 0 to start),
+  Chord at the end of that row (on the grid, the picked sine tones in one column all at once, in the turn of the topmost of them, rather than one after another),
   Once beside Noise (the noise only before the first sine tone of each cycle, not before every one),
   x8 beside Once (each sine tone over and over through its turn, eight times as fast as the turns, and the noise, come),
   Rev beside the depth (its levels loudest first, down to the floor, rather than up from it),

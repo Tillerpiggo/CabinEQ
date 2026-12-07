@@ -1292,6 +1292,9 @@ public:
     void setSineRepeat (bool on)        { sineRepeat = on; }
     bool isSineRepeat() const           { return sineRepeat.load(); }
     bool isNoiseFirst() const           { return noiseFirst.load(); }
+    /// Chord: the picked sines of a column all at once, in the turn of the first of them, rather than one after another
+    void setSineChord (bool on)         { sineChord = on; }
+    bool isSineChord() const            { return sineChord.load(); }
     void setNoiseOnce (bool on)         { noiseOnce = on; }
     bool isNoiseOnce() const            { return noiseOnce.load(); }
     /// The sine frequencies it's playing: every one that's sounded in the last few seconds, lowest first
@@ -2556,6 +2559,46 @@ private:
             }
             return;
         }
+
+        // Chord: a column's picked sines all sound in the turn of the first of them, and the others' own turns are passed over
+        if (modeNow == Mode::grid && sineChord.load() && ! constant.load() && ! gridCellsOn.load() && burst.position >= 0 && isSelected (burst.position))
+        {
+            const auto [rowCount, rowLength] = layout (modeNow);
+            const int count = std::min (rowCount * rowLength, maxGridPositions), column = burst.position % std::max (1, rowLength);
+            auto sounds = [&] (int position) { return isSelected (position) && sineOn.load() != isSineSwapped (position); };
+            if (sounds (burst.position))
+            {
+                int first = -1, members = 0;
+                for (int position = column; position < count; position += std::max (1, rowLength))
+                    if (sounds (position))
+                    {
+                        if (first < 0) first = position;
+                        ++members;
+                    }
+                if (members > 1 && burst.position != first && ++chordSkips < 4096)
+                {
+                    trigger(); // on to whatever's next
+                    return;
+                }
+                chordSkips = 0;
+                startVoice (modeNow, burst);
+                if (members > 1)
+                {
+                    const float depthDb = burst.levelDb - burstAt (modeNow, burst.position, column).levelDb; // as far up from the floor
+                    chordMember = true;
+                    for (int position = first + rowLength; position < count; position += rowLength)
+                        if (sounds (position))
+                        {
+                            auto other = burstAt (modeNow, position, column);
+                            other.levelDb += depthDb;
+                            startVoice (modeNow, other);
+                        }
+                    chordMember = false;
+                }
+                return;
+            }
+        }
+        chordSkips = 0;
         startVoice (modeNow, burst);
     }
 
@@ -2563,12 +2606,16 @@ private:
     void startVoice (Mode modeNow, const Burst& burst, bool afterNoise = false, bool fast = false) noexcept
     {
         // Take a free voice, or the quietest one
-        Voice* voice = &voices[0];
-        for (auto& candidate : voices)
+        auto freeVoice = [this]
         {
-            if (! candidate.active) { voice = &candidate; break; }
-            if (candidate.peak < voice->peak) voice = &candidate;
-        }
+            Voice* found = &voices[0];
+            for (auto& candidate : voices)
+            {
+                if (! candidate.active) { found = &candidate; break; }
+                if (candidate.peak < found->peak) found = &candidate;
+            }
+            return found;
+        };
 
         auto sound = soundOf (modeNow, burst);
         if (sound.sine > 0.0 && ! afterNoise)
@@ -2579,20 +2626,23 @@ private:
             // Once: the noise only before the cycle's first sine, which is the one that comes round again: the same
             // dot at the same level (or, its level since changed, the same dot enough times over)
             bool cycleStart = true;
-            if (cycleFirstSet)
+            if (chordMember)
+                cycleStart = false;
+            else if (cycleFirstSet)
             {
                 cycleStart = false;
                 if (burst.position == cycleFirstPosition)
                     cycleStart = std::abs (burst.levelDb - cycleFirstLevelDb) < 0.01f || ++cycleFirstHits > 32;
             }
-            if (cycleStart)
+            if (cycleStart && ! chordMember)
             {
                 cycleFirstSet = true;
                 cycleFirstPosition = burst.position;
                 cycleFirstLevelDb = burst.levelDb;
                 cycleFirstHits = 0;
             }
-            const bool noisy = noiseFirst.load() && (cycleStart || ! noiseOnce.load()), repeating = sineRepeat.load();
+            const bool noisy = chordMember ? lastNoisy : noiseFirst.load() && (cycleStart || ! noiseOnce.load()), repeating = sineRepeat.load();
+            lastNoisy = noisy;
             const double turn = sampleRate / rate.load();
             if (repeating)
             {
@@ -2604,6 +2654,8 @@ private:
             {
                 delayedSines[(size_t) delayedCount++] = { burst, modeNow, std::max (1, (int) (0.5 * turn)), false };
             }
+            if (noisy && chordMember)
+                return; // the first of the chord's played the noise
             if (noisy)
             {
                 Burst noise = burst;
@@ -2611,6 +2663,7 @@ private:
                 sound = soundOf (modeNow, noise, true);
             }
         }
+        auto* voice = freeVoice();
         voice->leftGain = sound.leftGain;
         voice->rightGain = sound.rightGain;
         voice->peak = sound.peak;
@@ -3044,6 +3097,9 @@ private:
     std::atomic<bool> sineOn { false };
     std::atomic<bool> noiseFirst { false };
     std::atomic<bool> noiseOnce { false };
+    std::atomic<bool> sineChord { false };
+    bool chordMember = false, lastNoisy = false; // a chord's other sines take the first's noise, and its timing
+    int chordSkips = 0;
     std::atomic<float> sineDb { 0.0f };
     bool cycleFirstSet = false; // Once: the cycle's first sine, to know it by when it comes round
     int cycleFirstPosition = -1, cycleFirstHits = 0;

@@ -71,6 +71,7 @@ private:
     juce::TextButton playButton { "Play" }, allButton { "Play all" }, closeButton { "Hide" };
     juce::TextButton depthReverseButton { "Rev" }; // the depth's levels loudest first
     juce::TextButton sineRepeatButton { "x8" }; // each sine repeated through its turn
+    juce::TextButton sineChordButton { "Chord" }; // a column's picked sines all at once
     juce::TextButton noiseOnceButton { "Once" }; // that noise only before the first sine of each cycle
     juce::TextButton noiseFirstButton { "Noise" }; // before each sine, noise across the band pass
     juce::TextButton sineButton { "Sine" }; // sine waves rather than noise

@@ -27,6 +27,7 @@ namespace
     const juce::Identifier idSine { "calibrationSine" };
     const juce::Identifier idNoiseFirst { "calibrationNoiseFirst" };
     const juce::Identifier idNoiseOnce { "calibrationNoiseOnce" };
+    const juce::Identifier idSineChord { "calibrationSineChord" };
     const juce::Identifier idSineDb { "calibrationSineDb" };
     const juce::Identifier idSineRepeat { "calibrationSineRepeat" };
     const juce::Identifier idSineSwapped { "calibrationSineSwapped" };
@@ -421,6 +422,16 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idNoiseOnce, noiseOnceButton.getToggleState(), nullptr);
     };
     addAndMakeVisible (noiseOnceButton);
+    sineChordButton.setClickingTogglesState (true);
+    sineChordButton.setToggleState (state.getProperty (idSineChord, false), juce::dontSendNotification);
+    player.setSineChord (sineChordButton.getToggleState());
+    sineChordButton.setTooltip ("Chord: on the grid, the picked sine tones in one column all play at once, in the turn of the topmost of them, rather than one after another");
+    sineChordButton.onClick = [this]
+    {
+        player.setSineChord (sineChordButton.getToggleState());
+        processor.parameters.state.setProperty (idSineChord, sineChordButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (sineChordButton);
     sineButton.setClickingTogglesState (true);
     sineButton.setToggleState (state.getProperty (idSine, false), juce::dontSendNotification);
     player.setSine (sineButton.getToggleState());
@@ -4352,8 +4363,8 @@ void CalibrationPanel::resized()
             auto sineRow = controls.removeFromTop (rowHeight);
             sineRow.removeFromLeft (64);
             sineRow = sineRow.withSizeKeepingCentre (sineRow.getWidth(), std::min (24, rowHeight - 2)).withTrimmedRight (2);
-            const int each = sineRow.getWidth() / 4;
-            for (auto* button : { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton })
+            const int each = sineRow.getWidth() / 5;
+            for (auto* button : { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton })
                 button->setBounds (sineRow.removeFromLeft (each).reduced (1, 0));
         }
     }
