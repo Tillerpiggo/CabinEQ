@@ -551,6 +551,21 @@ void CabinPeqGraph::updateCompare()
         for (const auto& band : bandProfile.getBands())
             if (band.id == bandsAtDragStart.front().id)
                 frequency = band.freq;
+    if (dragMode == DragMode::points && ! pointsAtDragStart.empty())
+    {
+        // The curve's points: the one under the mouse, where the drag's taken it
+        const float octavesPerPixel = std::log2 (viewHigh / viewLow) / getPlotArea().getWidth();
+        float nearest = 1.0e9f;
+        for (const auto& point : pointsAtDragStart)
+        {
+            const float moved = juce::jlimit (CurvePoint::minFreq, CurvePoint::maxFreq, point.freq * std::pow (2.0f, dragDistance.x * octavesPerPixel));
+            if (const float away = std::abs (xForFrequency (moved) - lastDragPosition.x); away < nearest)
+            {
+                nearest = away;
+                frequency = moved;
+            }
+        }
+    }
     processor.getCalibration().setCompare (frequency);
 }
 
@@ -1723,6 +1738,7 @@ void CabinPeqGraph::curveMouseDown (const juce::MouseEvent& event)
     lastDragPosition = event.position;
     dragDistance = {};
     pointsAtDragStart = getSelectedPoints();
+    updateCompare();
     repaint();
 }
 
