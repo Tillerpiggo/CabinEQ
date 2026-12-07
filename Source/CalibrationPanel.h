@@ -76,6 +76,9 @@ private:
     juce::Slider sidePanSlider, sideGapSlider;
     juce::Label sidePanLabel, sideGapLabel;
     juce::TextButton noiseFiveButton { "x5" }; // the noise before a sine as five bursts at once, evenly across the field
+    juce::TextButton glideButton { "On" }; // one sine that never stops, sliding between two picked dots, noise under it at each turn
+    juce::Slider glideSlider;
+    juce::Label glideLabel;
     juce::TextButton noiseOnceButton { "Once" }; // that noise only before the first sine of each cycle
     juce::TextButton noiseFirstButton { "Noise" }; // before each sine, noise across the band pass
     juce::TextButton sineButton { "Sine" }; // sine waves rather than noise

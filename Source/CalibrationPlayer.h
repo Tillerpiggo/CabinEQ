@@ -1304,6 +1304,11 @@ public:
     /// Five: the noise before a sine is five bursts at once, evenly across the field from the far left to the far right
     void setNoiseFive (bool on)         { noiseFive = on; }
     bool isNoiseFive() const            { return noiseFive.load(); }
+    /// Glide: on the grid, with two dots picked (or more: the first and the last), one sine that never stops, sliding from
+    /// one to the other and back, its pitch, its place and its level; and at each turn, noise across the band pass where it is
+    void setGlide (bool on)             { glideOn = on; }
+    bool isGlide() const                { return glideOn.load(); }
+    void setGlideSeconds (float s)      { glideSeconds = juce::jlimit (0.05f, 120.0f, s); } // from one dot to the other
     void setNoiseOnce (bool on)         { noiseOnce = on; }
     bool isNoiseOnce() const            { return noiseOnce.load(); }
     /// The sine frequencies it's playing: every one that's sounded in the last few seconds, lowest first
@@ -1590,7 +1595,7 @@ public:
         const bool holding = isHolding();
         if (holding || heldCount > 0)
             updateHeld (holding);
-        bool anyVoice = heldCount > 0;
+        bool anyVoice = heldCount > 0 || glideEnvelope > 1.0e-4f;
         for (const auto& voice : voices)
             anyVoice |= voice.active;
         if (! isPlaying && ! anyVoice)
@@ -1620,7 +1625,31 @@ public:
         const std::vector<float>* tilted = isTilted() && ! tiltedNoise.empty() ? &tiltedNoise : nullptr;
 
         // The band pass, designed again when it's moved; its state carries on, so moving it doesn't click
-        const bool sineNow = sineOn.load() || (Mode) mode.load() == Mode::finder;
+        // Glide: its two ends, as they are now
+        glideActive = false;
+        if (isPlaying && glideOn.load() && (Mode) mode.load() == Mode::grid && ! holding)
+        {
+            const auto [glideRows, glideLength] = layout (Mode::grid);
+            int first = -1, last = -1;
+            for (int position = 0; position < std::min (glideRows * glideLength, maxGridPositions); ++position)
+                if (isSelected (position))
+                {
+                    if (first < 0) first = position;
+                    last = position;
+                }
+            if (first >= 0 && last != first)
+            {
+                glideFrom = burstAt (Mode::grid, first, first % std::max (1, glideLength));
+                glideTo = burstAt (Mode::grid, last, last % std::max (1, glideLength));
+                glideFromHz = soundOf (Mode::grid, glideFrom, false, true).sine;
+                glideToHz = soundOf (Mode::grid, glideTo, false, true).sine;
+                glideActive = glideFromHz > 0.0 && glideToHz > 0.0;
+            }
+        }
+        const double glideStep = 1.0 / (std::max (0.05, (double) glideSeconds.load()) * sampleRate);
+        const float glideSmoothing = 1.0f - (float) std::exp (-1.0 / (0.015 * sampleRate)); // 15 ms in and out, no attack to speak of
+
+        const bool sineNow = sineOn.load() || (Mode) mode.load() == Mode::finder || glideActive;
         const bool lowPassing = isLowPassing() && ! sineNow, highPassing = isHighPassing() && ! sineNow; // Sine: it's the sines' range instead
         if (lowPassing && lowPass.load() != designedLowPass)
         {
@@ -1878,6 +1907,36 @@ public:
                 }
             }
 
+            // Glide: the one sine, always sounding, wherever it's got to between its two dots
+            if (glideActive || glideEnvelope > 1.0e-4f)
+            {
+                if (glideActive)
+                {
+                    glidePhase += glideStep;
+                    if (glidePhase >= 2.0)
+                        glidePhase -= 2.0;
+                    if (--glideUpdateIn <= 0)
+                    {
+                        glideUpdateIn = 16;
+                        const double along = glidePhase < 1.0 ? glidePhase : 2.0 - glidePhase;
+                        const double frequency = glideFromHz * std::pow (glideToHz / glideFromHz, along);
+                        glidePan = glideFrom.pan + (glideTo.pan - glideFrom.pan) * (float) along;
+                        glideLevelDb = glideFrom.levelDb + (glideTo.levelDb - glideFrom.levelDb) * (float) along;
+                        glideOscStep = juce::MathConstants<double>::twoPi * frequency / sampleRate;
+                        const auto [toLeft, toRight] = panGains (spacedPan (glidePan, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
+                        const float peak = sineGain (frequency) * juce::Decibels::decibelsToGain (glideLevelDb);
+                        glideLeft = toLeft * peak;
+                        glideRight = toRight * peak;
+                    }
+                }
+                glideEnvelope += ((glideActive ? 1.0f : 0.0f) - glideEnvelope) * glideSmoothing;
+                const float value = (float) std::sin (glideOscPhase) * glideEnvelope;
+                if ((glideOscPhase += glideOscStep) >= juce::MathConstants<double>::twoPi)
+                    glideOscPhase -= juce::MathConstants<double>::twoPi;
+                l += value * glideLeft;
+                r += value * glideRight;
+            }
+
             if (highPassing)
             {
                 for (auto& stage : highPassStages[0])
@@ -2052,6 +2111,18 @@ private:
     {
         const auto modeNow = (Mode) mode.load();
         Burst burst;
+
+        // Glide: no dots in turn, just noise across the band pass under the sine, where it is now
+        if (glideActive && modeNow == Mode::grid)
+        {
+            burst.pan = juce::jlimit (0.0f, 1.0f, glidePan);
+            burst.levelDb = glideLevelDb;
+            burst.rangeBand = BandEdges { highPass.load() > 20.5f ? (double) highPass.load() : 0.0, lowPass.load() < maxLowPass - 0.5f ? (double) lowPass.load() : 0.0 };
+            currentPosition = -1;
+            noteSine (glideOscStep * sampleRate / juce::MathConstants<double>::twoPi);
+            startVoice (modeNow, burst, true, false, true);
+            return;
+        }
 
         // What the line plays after its first: its mirror twin, the rectangle's other corners and its dot
         if (extraNext < extraCount)
@@ -2890,7 +2961,7 @@ private:
     }
 
     /// What a burst sounds like: into each ear by the pan law, its band, and its level
-    Sound soundOf (Mode modeNow, Burst burst, bool asNoise = false) const noexcept
+    Sound soundOf (Mode modeNow, Burst burst, bool asNoise = false, bool asSine = false) const noexcept
     {
         Sound sound;
         double cutoff = burst.cutoff;
@@ -2955,7 +3026,7 @@ private:
             sound.sine = juce::jlimit (20.0, sampleRate * 0.45, burst.cutoff > 0.0 ? burst.cutoff : 20.0);
             sound.peak = sineGain (sound.sine) * juce::Decibels::decibelsToGain (burst.levelDb);
         }
-        else if (sineOn.load() != (modeNow == Mode::grid && ! constant.load() && isSineSwapped (burst.position))) // not held: a row's all share a band
+        else if (asSine || sineOn.load() != (modeNow == Mode::grid && ! constant.load() && isSineSwapped (burst.position))) // not held: a row's all share a band
         {
             const double low = std::min ((double) highPass.load(), (double) lowPass.load()), high = std::max ((double) highPass.load(), (double) lowPass.load());
             const double along = burst.cutoff > 0.0 ? heightOfFrequency (burst.cutoff, heightsNow) : 0.0;
@@ -3143,6 +3214,14 @@ private:
     std::atomic<bool> sineOn { false };
     std::atomic<bool> noiseFirst { false };
     std::atomic<bool> noiseOnce { false };
+    std::atomic<bool> glideOn { false };
+    std::atomic<float> glideSeconds { 3.0f };
+    // audio thread
+    bool glideActive = false;
+    Burst glideFrom, glideTo;
+    double glideFromHz = 0.0, glideToHz = 0.0, glidePhase = 0.0, glideOscPhase = 0.0, glideOscStep = 0.0;
+    float glideEnvelope = 0.0f, glideLeft = 0.0f, glideRight = 0.0f, glidePan = 0.5f, glideLevelDb = 0.0f;
+    int glideUpdateIn = 0;
     std::atomic<bool> noiseFive { false };
     std::atomic<bool> noiseSides { false };
     std::atomic<float> sidePan { 0.1f }, sideGapMs { 80.0f };

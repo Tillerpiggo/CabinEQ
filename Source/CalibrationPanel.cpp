@@ -27,6 +27,8 @@ namespace
     const juce::Identifier idSine { "calibrationSine" };
     const juce::Identifier idNoiseFirst { "calibrationNoiseFirst" };
     const juce::Identifier idNoiseOnce { "calibrationNoiseOnce" };
+    const juce::Identifier idGlide { "calibrationGlide" };
+    const juce::Identifier idGlideSeconds { "calibrationGlideSeconds" };
     const juce::Identifier idNoiseFive { "calibrationNoiseFive" };
     const juce::Identifier idNoiseSides { "calibrationNoiseSides" };
     const juce::Identifier idSidePan { "calibrationSidePan" };
@@ -231,6 +233,23 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     sineDbSlider.setDoubleClickReturnValue (true, 0.0);
     sineDbSlider.setTooltip ("The sine tones' peak level against the noise's: dB up or down from where they come. Double-click for 0.");
     setUpLabel (sineDbLabel, "Sine dB");
+    setUpSlider (glideSlider, juce::Slider::LinearHorizontal, 0.1, 30.0, 0.1, (double) state.getProperty (idGlideSeconds, 3.0));
+    glideSlider.setSkewFactorFromMidPoint (3.0);
+    glideSlider.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " s"; };
+    glideSlider.setDoubleClickReturnValue (true, 3.0);
+    glideSlider.setTooltip ("Glide: how long the sine takes to slide from one of its two dots to the other. Double-click for 3 s.");
+    setUpLabel (glideLabel, "Glide");
+    glideButton.setClickingTogglesState (true);
+    glideButton.setToggleState (state.getProperty (idGlide, false), juce::dontSendNotification);
+    player.setGlide (glideButton.getToggleState());
+    glideButton.setTooltip ("Glide: on the grid, with two dots picked (of more, the first and the last), one sine tone that never stops, sliding from one to the other and back: "
+                            "its pitch, its place across and its level. At each turn (the Speed's), a burst of noise across the band pass plays under it, where it is.");
+    glideButton.onClick = [this]
+    {
+        player.setGlide (glideButton.getToggleState());
+        processor.parameters.state.setProperty (idGlide, glideButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (glideButton);
     setUpSlider (sidePanSlider, juce::Slider::LinearHorizontal, 0.01, 0.5, 0.01, (double) state.getProperty (idSidePan, 0.1));
     sidePanSlider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; };
     sidePanSlider.setDoubleClickReturnValue (true, 0.1);
@@ -337,13 +356,14 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     slopeSlider.setTooltip ("How fast each burst falls away above its lowest frequency, in dB an octave. -3 is pink noise. Double-click for -4.5.");
     topLineSlider.setTooltip ("How fast the bursts' bottom edges fall from one burst to the next: each burst's volume is set to put it on this line. "
                               "The same as the slope means every burst plays at the same level. Double-click for -4.5.");
-    for (auto* slider : { &volumeSlider, &depthSlider, &speedSlider, &releaseSlider, &attackSlider, &floorSlider, &sineDbSlider, &sidePanSlider, &sideGapSlider })
+    for (auto* slider : { &volumeSlider, &depthSlider, &speedSlider, &releaseSlider, &attackSlider, &floorSlider, &sineDbSlider, &sidePanSlider, &sideGapSlider, &glideSlider })
         slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
     speedSlider.updateText();
     releaseSlider.updateText();
     attackSlider.updateText();
     floorSlider.updateText();
     sineDbSlider.updateText();
+    glideSlider.updateText();
     sidePanSlider.updateText();
     sideGapSlider.updateText();
     setUpLabel (releaseLabel, "Release");
@@ -2870,6 +2890,7 @@ void CalibrationPanel::applySettings()
     player.setDepth ((int) depthSlider.getValue());
     player.setFloorDb ((float) floorSlider.getValue());
     player.setSineDb ((float) sineDbSlider.getValue());
+    player.setGlideSeconds ((float) glideSlider.getValue());
     player.setSidePan ((float) sidePanSlider.getValue());
     player.setSideGapMs ((float) sideGapSlider.getValue());
     player.setDepthRepeats ((int) repeatsSlider.getValue());
@@ -2903,6 +2924,7 @@ void CalibrationPanel::applySettings()
     state.setProperty (idDepth, (int) depthSlider.getValue(), nullptr);
     state.setProperty (idFloor, floorSlider.getValue(), nullptr);
     state.setProperty (idSineDb, sineDbSlider.getValue(), nullptr);
+    state.setProperty (idGlideSeconds, glideSlider.getValue(), nullptr);
     state.setProperty (idSidePan, sidePanSlider.getValue(), nullptr);
     state.setProperty (idSideGap, sideGapSlider.getValue(), nullptr);
     state.setProperty (idRepeats, (int) repeatsSlider.getValue(), nullptr);
@@ -4360,7 +4382,7 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
                                                                     { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
@@ -4398,6 +4420,8 @@ void CalibrationPanel::resized()
             bandPassText.setBounds (row.removeFromRight (76));
         if (slider == &sideGapSlider)
             noiseFiveButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
+        if (slider == &glideSlider)
+            glideButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &sidePanSlider)
             noiseSidesButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &depthSlider)
