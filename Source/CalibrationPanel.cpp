@@ -481,6 +481,16 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idNoiseOnce, noiseOnceButton.getToggleState(), nullptr);
     };
     addAndMakeVisible (noiseOnceButton);
+    slopeModeButton.setTooltip ("-4.5 or -3 dB an octave: click to switch the slope and the top line, both at once, from the one to the other. "
+                                "The noise's bursts and the sine tones' levels both follow it.");
+    slopeModeButton.onClick = [this]
+    {
+        const double next = std::abs (topLineSlider.getValue() - 3.0) < 0.05 ? 4.5 : 3.0;
+        slopeSlider.setValue (next, juce::dontSendNotification);
+        topLineSlider.setValue (next, juce::dontSendNotification);
+        applySettings();
+    };
+    addAndMakeVisible (slopeModeButton);
     sineReferenceButton.setClickingTogglesState (true);
     sineReferenceButton.setToggleState (state.getProperty (idSineReference, false), juce::dontSendNotification);
     player.setSineReference (sineReferenceButton.getToggleState());
@@ -2921,6 +2931,7 @@ void CalibrationPanel::applySettings()
     player.setLowPass ((float) bandPassSlider.getMaxValue());
     updateBandPassText();
     player.setTopLine ((float) topLineSlider.getValue());
+    slopeModeButton.setButtonText ("-" + juce::String (topLineSlider.getValue(), 1));
 
     // Forget selected positions that aren't on the grid any more
     auto selection = player.getSelection();
@@ -4434,6 +4445,8 @@ void CalibrationPanel::resized()
             noiseFiveButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &glideSlider)
             glideButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
+        if (slider == &volumeSlider)
+            slopeModeButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         if (slider == &sineDbSlider)
             sineReferenceButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &sidePanSlider)

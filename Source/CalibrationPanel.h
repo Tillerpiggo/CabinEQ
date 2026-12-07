@@ -80,6 +80,7 @@ private:
     juce::Slider glideSlider;
     juce::Label glideLabel;
     juce::TextButton sineReferenceButton { "1k" }; // a 1000 Hz tone before each sine, in the same place
+    juce::TextButton slopeModeButton { "-4.5" }; // the slope and the top line, both -4.5 or both -3 dB an octave
     juce::TextButton noiseOnceButton { "Once" }; // that noise only before the first sine of each cycle
     juce::TextButton noiseFirstButton { "Noise" }; // before each sine, noise across the band pass
     juce::TextButton sineButton { "Sine" }; // sine waves rather than noise
