@@ -523,7 +523,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     sineReferenceButton.setClickingTogglesState (true);
     sineReferenceButton.setToggleState (state.getProperty (idSineReference, false), juce::dontSendNotification);
     player.setCompareOn (sineReferenceButton.getToggleState());
-    sineReferenceButton.setTooltip ("1k: while you add or drag a band or a point of the curve on the EQ graph, and only then, it plays a 1000 Hz tone, noise, a tone at the band's frequency, noise, round and round "
+    sineReferenceButton.setTooltip ("1k: while you add or drag a band or a point of the curve on the EQ graph, and only then, it plays a 1000 Hz tone, noise, a tone at its frequency (12 dB louder), noise, round and round "
                                     "at the Speed, all at the place across the 1k pan slider says. Let go and it stops.");
     sineReferenceButton.onClick = [this]
     {

@@ -1349,6 +1349,7 @@ public:
     bool isSineReference() const        { return sineReference.load(); }
     /// 1k: while a band's being dragged on the graph (and only then), a 1000 Hz tone, noise, a tone at the band's frequency,
     /// noise, round and round at the speed, all at one place across
+    static constexpr float compareBoostDb = 12.0f; // how much louder than the 1000 Hz tone the other plays
     void setCompareOn (bool on)         { compareOn = on; }
     bool isCompareOn() const            { return compareOn.load(); }
     void setComparePan (float pan)      { comparePan = juce::jlimit (0.0f, 1.0f, pan); }
@@ -3290,7 +3291,7 @@ private:
         if (step % 2 == 0)
         {
             sound.sine = step == 0 ? referenceHz : juce::jlimit (20.0, sampleRate * 0.45, (double) compareHz.load());
-            sound.peak = sineGain (sound.sine);
+            sound.peak = sineGain (sound.sine) * (step == 0 ? 1.0f : juce::Decibels::decibelsToGain (compareBoostDb)); // the band's own tone, 12 dB up
             noteSine (sound.sine);
         }
         Voice* voice = &voices[0];
