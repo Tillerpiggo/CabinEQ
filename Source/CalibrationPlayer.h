@@ -1349,7 +1349,7 @@ public:
     bool isSineReference() const        { return sineReference.load(); }
     /// 1k: while a band's being dragged on the graph (and only then), a 1000 Hz tone, noise, a tone at the band's frequency,
     /// noise, round and round at the speed, all at one place across
-    static constexpr float compareBoostDb = 12.0f; // the other tone's up by this the first time round, and down by it the second
+    static constexpr float compareBoostDb = 0.0f; // 0: it's as loud both times // the other tone's up by this the first time round, and down by it the second
     void setCompareOn (bool on)         { compareOn = on; }
     bool isCompareOn() const            { return compareOn.load(); }
     void setComparePan (float pan)      { comparePan = juce::jlimit (0.0f, 1.0f, pan); }
