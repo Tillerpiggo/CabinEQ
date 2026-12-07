@@ -79,7 +79,9 @@ private:
     juce::TextButton glideButton { "On" }; // one sine that never stops, sliding between two picked dots, noise under it at each turn
     juce::Slider glideSlider;
     juce::Label glideLabel;
-    juce::TextButton sineReferenceButton { "1k" }; // a 1000 Hz tone before each sine, in the same place
+    juce::TextButton sineReferenceButton { "1k" }; // dragging a band on the graph plays 1000 Hz, noise, its own tone, noise
+    juce::Slider comparePanSlider;
+    juce::Label comparePanLabel;
     juce::TextButton slopeModeButton { "-4.5" }; // the slope and the top line, both -4.5 or both -3 dB an octave
     juce::TextButton sineLoudnessButton { "Ear" }; // the sines turned by the equal-loudness contour upside down
     juce::TextButton noiseOnceButton { "Once" }; // that noise only before the first sine of each cycle

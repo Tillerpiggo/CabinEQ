@@ -30,6 +30,7 @@ namespace
     const juce::Identifier idSineFlat { "calibrationSineFlat" };
     const juce::Identifier idSineLoudness { "calibrationSineLoudness" };
     const juce::Identifier idSineReference { "calibrationSineReference" };
+    const juce::Identifier idComparePan { "calibrationComparePan" };
     const juce::Identifier idGlide { "calibrationGlide" };
     const juce::Identifier idGlideSeconds { "calibrationGlideSeconds" };
     const juce::Identifier idNoiseFive { "calibrationNoiseFive" };
@@ -236,6 +237,15 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     sineDbSlider.setDoubleClickReturnValue (true, 0.0);
     sineDbSlider.setTooltip ("The sine tones' peak level against the noise's: dB up or down from where they come. Double-click for 0.");
     setUpLabel (sineDbLabel, "Sine dB");
+    setUpSlider (comparePanSlider, juce::Slider::LinearHorizontal, 0.0, 1.0, 0.01, (double) state.getProperty (idComparePan, 0.5));
+    comparePanSlider.textFromValueFunction = [] (double v)
+    {
+        const int along = juce::roundToInt ((v - 0.5) * 200.0);
+        return along == 0 ? juce::String ("C") : (along < 0 ? "L " : "R ") + juce::String (std::abs (along));
+    };
+    comparePanSlider.setDoubleClickReturnValue (true, 0.5);
+    comparePanSlider.setTooltip ("Where across 1k's tones and noise play, from the far left to the far right. Double-click for the centre.");
+    setUpLabel (comparePanLabel, "1k pan");
     setUpSlider (glideSlider, juce::Slider::LinearHorizontal, 0.1, 30.0, 0.1, (double) state.getProperty (idGlideSeconds, 3.0));
     glideSlider.setSkewFactorFromMidPoint (3.0);
     glideSlider.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " s"; };
@@ -359,13 +369,14 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     slopeSlider.setTooltip ("How fast each burst falls away above its lowest frequency, in dB an octave. -3 is pink noise. Double-click for -4.5.");
     topLineSlider.setTooltip ("How fast the bursts' bottom edges fall from one burst to the next: each burst's volume is set to put it on this line. "
                               "The same as the slope means every burst plays at the same level. Double-click for -4.5.");
-    for (auto* slider : { &volumeSlider, &depthSlider, &speedSlider, &releaseSlider, &attackSlider, &floorSlider, &sineDbSlider, &sidePanSlider, &sideGapSlider, &glideSlider })
+    for (auto* slider : { &volumeSlider, &depthSlider, &speedSlider, &releaseSlider, &attackSlider, &floorSlider, &sineDbSlider, &sidePanSlider, &sideGapSlider, &glideSlider, &comparePanSlider })
         slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
     speedSlider.updateText();
     releaseSlider.updateText();
     attackSlider.updateText();
     floorSlider.updateText();
     sineDbSlider.updateText();
+    comparePanSlider.updateText();
     glideSlider.updateText();
     sidePanSlider.updateText();
     sideGapSlider.updateText();
@@ -511,12 +522,12 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     addAndMakeVisible (slopeModeButton);
     sineReferenceButton.setClickingTogglesState (true);
     sineReferenceButton.setToggleState (state.getProperty (idSineReference, false), juce::dontSendNotification);
-    player.setSineReference (sineReferenceButton.getToggleState());
-    sineReferenceButton.setTooltip ("1k: each sine tone takes turns with a 1000 Hz tone in the same place across: the 1000 Hz first, the dot's own tone half a turn later. "
-                                    "Pick a dot and you hear its pan at 1000 Hz, then at its own frequency, over and over. It takes the noise's place.");
+    player.setCompareOn (sineReferenceButton.getToggleState());
+    sineReferenceButton.setTooltip ("1k: while you add or drag a band on the EQ graph, and only then, it plays a 1000 Hz tone, noise, a tone at the band's frequency, noise, round and round "
+                                    "at the Speed, all at the place across the 1k pan slider says. Let go and it stops.");
     sineReferenceButton.onClick = [this]
     {
-        player.setSineReference (sineReferenceButton.getToggleState());
+        player.setCompareOn (sineReferenceButton.getToggleState());
         processor.parameters.state.setProperty (idSineReference, sineReferenceButton.getToggleState(), nullptr);
     };
     addAndMakeVisible (sineReferenceButton);
@@ -2930,6 +2941,7 @@ void CalibrationPanel::applySettings()
     player.setDepth ((int) depthSlider.getValue());
     player.setFloorDb ((float) floorSlider.getValue());
     player.setSineDb ((float) sineDbSlider.getValue());
+    player.setComparePan ((float) comparePanSlider.getValue());
     player.setGlideSeconds ((float) glideSlider.getValue());
     player.setSidePan ((float) sidePanSlider.getValue());
     player.setSideGapMs ((float) sideGapSlider.getValue());
@@ -2965,6 +2977,7 @@ void CalibrationPanel::applySettings()
     state.setProperty (idDepth, (int) depthSlider.getValue(), nullptr);
     state.setProperty (idFloor, floorSlider.getValue(), nullptr);
     state.setProperty (idSineDb, sineDbSlider.getValue(), nullptr);
+    state.setProperty (idComparePan, comparePanSlider.getValue(), nullptr);
     state.setProperty (idGlideSeconds, glideSlider.getValue(), nullptr);
     state.setProperty (idSidePan, sidePanSlider.getValue(), nullptr);
     state.setProperty (idSideGap, sideGapSlider.getValue(), nullptr);
@@ -4423,7 +4436,7 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
                                                                     { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
@@ -4467,7 +4480,7 @@ void CalibrationPanel::resized()
             slopeModeButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         if (slider == &sineDbSlider)
             sineLoudnessButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
-        if (slider == &sineDbSlider)
+        if (slider == &comparePanSlider)
             sineReferenceButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &sidePanSlider)
             noiseSidesButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));

@@ -544,6 +544,16 @@ std::optional<float> CabinPeqGraph::playingSineNear (float x) const
     return nearest;
 }
 
+void CabinPeqGraph::updateCompare()
+{
+    float frequency = 0.0f;
+    if (dragMode == DragMode::bands && ! bandsAtDragStart.empty())
+        for (const auto& band : bandProfile.getBands())
+            if (band.id == bandsAtDragStart.front().id)
+                frequency = band.freq;
+    processor.getCalibration().setCompare (frequency);
+}
+
 bool CabinPeqGraph::startSinePair (float frequency)
 {
     beginEdit ("Add sine bands");
@@ -1588,6 +1598,7 @@ void CabinPeqGraph::mouseDown (const juce::MouseEvent& event)
                         break;
                     }
             hasBegunDragEdit = false;
+            updateCompare();
             return;
         }
 
@@ -1638,6 +1649,7 @@ void CabinPeqGraph::mouseDown (const juce::MouseEvent& event)
     bandsAtDragStart = getSelectedBands();
     hasBegunDragEdit = bandAddedByLastClick >= 0; // adding a band already started its undo step
     hoverIsNearZeroLine = false;
+    updateCompare();
     repaint();
 }
 
@@ -1717,6 +1729,7 @@ void CabinPeqGraph::curveMouseDown (const juce::MouseEvent& event)
 void CabinPeqGraph::mouseDrag (const juce::MouseEvent& event)
 {
     mousePosition = event.position;
+    updateCompare();
 
     if (dragMode == DragMode::rotate)
     {
@@ -1948,6 +1961,7 @@ void CabinPeqGraph::mouseUp (const juce::MouseEvent& event)
     dragMode = DragMode::none;
     bandsAtDragStart.clear();
     pointsAtDragStart.clear();
+    updateCompare(); // let go: 1k stops
     mouseMove (event);
 }
 

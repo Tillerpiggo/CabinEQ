@@ -188,6 +188,7 @@ private:
     static constexpr float sinePairQ = 12.0f;
     std::optional<float> playingSineNear (float x) const; // the nearest of the calibration's sines, if one's close
     bool startSinePair (float frequency);
+    void updateCompare(); // 1k: the calibration's told which band's being dragged, and where it is now
     float rangeAtDragStart = 30.0f;
     int shiftClickedId = -1;        // a shift-click on this band that hasn't turned into a drag yet
     bool hasBegunDragEdit = false;

@@ -1347,6 +1347,12 @@ public:
     static constexpr double referenceHz = 1000.0;
     void setSineReference (bool on)     { sineReference = on; }
     bool isSineReference() const        { return sineReference.load(); }
+    /// 1k: while a band's being dragged on the graph (and only then), a 1000 Hz tone, noise, a tone at the band's frequency,
+    /// noise, round and round at the speed, all at one place across
+    void setCompareOn (bool on)         { compareOn = on; }
+    bool isCompareOn() const            { return compareOn.load(); }
+    void setComparePan (float pan)      { comparePan = juce::jlimit (0.0f, 1.0f, pan); }
+    void setCompare (float frequency)   { compareHz = frequency; } // the band's, or 0 when it's let go
     void setNoiseOnce (bool on)         { noiseOnce = on; }
     bool isNoiseOnce() const            { return noiseOnce.load(); }
     /// The sine frequencies it's playing: every one that's sounded in the last few seconds, lowest first
@@ -1633,7 +1639,10 @@ public:
         const bool holding = isHolding();
         if (holding || heldCount > 0)
             updateHeld (holding);
-        bool anyVoice = heldCount > 0 || glideEnvelope > 1.0e-4f;
+        const bool comparing = compareOn.load() && compareHz.load() > 0.0f;
+        if (! comparing)
+            compareStep = compareIn = 0;
+        bool anyVoice = heldCount > 0 || glideEnvelope > 1.0e-4f || comparing;
         for (const auto& voice : voices)
             anyVoice |= voice.active;
         if (! isPlaying && ! anyVoice)
@@ -1687,7 +1696,7 @@ public:
         const double glideStep = 1.0 / (std::max (0.05, (double) glideSeconds.load()) * sampleRate);
         const float glideSmoothing = 1.0f - (float) std::exp (-1.0 / (0.015 * sampleRate)); // 15 ms in and out, no attack to speak of
 
-        const bool sineNow = sineOn.load() || (Mode) mode.load() == Mode::finder || glideActive;
+        const bool sineNow = sineOn.load() || (Mode) mode.load() == Mode::finder || glideActive || comparing;
         const bool lowPassing = isLowPassing() && ! sineNow, highPassing = isHighPassing() && ! sineNow; // Sine: it's the sines' range instead
         if (lowPassing && lowPass.load() != designedLowPass)
         {
@@ -1943,6 +1952,14 @@ public:
                     l += band.ears[0].process (band.left);
                     r += band.ears[1].process (band.right);
                 }
+            }
+
+            // 1k: its four in turn, while a band's being dragged
+            if (comparing && --compareIn <= 0)
+            {
+                compareIn = interval;
+                startCompare (compareStep);
+                compareStep = (compareStep + 1) % 4;
             }
 
             // Glide: the one sine, always sounding, wherever it's got to between its two dots
@@ -2760,7 +2777,7 @@ private:
                 cycleFirstHits = 0;
             }
             // Repeats repeat the sine alone: the noise is only before the first of them
-            const bool reference = sineReference.load();
+            const bool reference = false; // the 1000 Hz tone's the graph's now
             const bool noisy = chordMember ? lastNoisy : (noiseFirst.load() || reference) && depthRepeat == 0 && (cycleStart || ! noiseOnce.load()), repeating = sineRepeat.load();
             lastNoisy = noisy;
             const double turn = sampleRate / rate.load();
@@ -3261,6 +3278,37 @@ private:
     std::atomic<bool> sineOn { false };
     std::atomic<bool> noiseFirst { false };
     std::atomic<bool> noiseOnce { false };
+    std::atomic<bool> compareOn { false };
+    std::atomic<float> comparePan { 0.5f }, compareHz { 0.0f };
+    int compareStep = 0, compareIn = 0; // audio thread
+    void startCompare (int step) noexcept
+    {
+        Burst burst;
+        burst.pan = comparePan.load();
+        burst.rangeBand = BandEdges { highPass.load() > 20.5f ? (double) highPass.load() : 0.0, lowPass.load() < maxLowPass - 0.5f ? (double) lowPass.load() : 0.0 };
+        auto sound = soundOf (Mode::grid, burst, true); // the noise, across the band pass
+        if (step % 2 == 0)
+        {
+            sound.sine = step == 0 ? referenceHz : juce::jlimit (20.0, sampleRate * 0.45, (double) compareHz.load());
+            sound.peak = sineGain (sound.sine);
+            noteSine (sound.sine);
+        }
+        Voice* voice = &voices[0];
+        for (auto& candidate : voices)
+        {
+            if (! candidate.active) { voice = &candidate; break; }
+            if (candidate.peak < voice->peak) voice = &candidate;
+        }
+        voice->leftGain = sound.leftGain;
+        voice->rightGain = sound.rightGain;
+        voice->peak = sound.peak;
+        voice->filter = {};
+        voice->filter.design (sound, sampleRate);
+        voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
+        voice->age = 0;
+        voice->active = true;
+        voice->fast = voice->slow = false;
+    }
     std::atomic<bool> sineFlat { false };
     std::atomic<bool> sineLoudness { false };
     std::atomic<bool> sineReference { false };
