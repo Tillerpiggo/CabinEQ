@@ -3287,7 +3287,9 @@ private:
         Burst burst;
         burst.pan = comparePan.load();
         burst.rangeBand = BandEdges { highPass.load() > 20.5f ? (double) highPass.load() : 0.0, lowPass.load() < maxLowPass - 0.5f ? (double) lowPass.load() : 0.0 };
-        auto sound = soundOf (Mode::grid, burst, true); // the noise, across the band pass
+        // The noise, across the band pass: before the louder tone it's as much louder, and before the quieter one, as much quieter
+        burst.levelDb = step == 1 ? compareBoostDb : step == 5 ? -compareBoostDb : 0.0f;
+        auto sound = soundOf (Mode::grid, burst, true);
         if (step % 2 == 0)
         {
             // 1000 Hz, the band's own tone 12 dB up, 1000 Hz, the band's own 12 dB down (with the noise between them all)
