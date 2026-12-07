@@ -1309,6 +1309,10 @@ public:
     void setGlide (bool on)             { glideOn = on; }
     bool isGlide() const                { return glideOn.load(); }
     void setGlideSeconds (float s)      { glideSeconds = juce::jlimit (0.05f, 120.0f, s); } // from one dot to the other
+    /// 1k: before each sine, a 1000 Hz tone in the same place across, to hear the one against the other; it takes the noise's place
+    static constexpr double referenceHz = 1000.0;
+    void setSineReference (bool on)     { sineReference = on; }
+    bool isSineReference() const        { return sineReference.load(); }
     void setNoiseOnce (bool on)         { noiseOnce = on; }
     bool isNoiseOnce() const            { return noiseOnce.load(); }
     /// The sine frequencies it's playing: every one that's sounded in the last few seconds, lowest first
@@ -2722,7 +2726,8 @@ private:
                 cycleFirstHits = 0;
             }
             // Repeats repeat the sine alone: the noise is only before the first of them
-            const bool noisy = chordMember ? lastNoisy : noiseFirst.load() && depthRepeat == 0 && (cycleStart || ! noiseOnce.load()), repeating = sineRepeat.load();
+            const bool reference = sineReference.load();
+            const bool noisy = chordMember ? lastNoisy : (noiseFirst.load() || reference) && depthRepeat == 0 && (cycleStart || ! noiseOnce.load()), repeating = sineRepeat.load();
             lastNoisy = noisy;
             const double turn = sampleRate / rate.load();
             if (repeating)
@@ -2736,12 +2741,18 @@ private:
                 // Sides: after the last of its hits
                 const float pan = burst.pan, away = sidePan.load();
                 const int hits = 1 + (pan - away >= -0.001f ? 1 : 0) + (pan + away <= 1.001f ? 1 : 0);
-                const double wait = noiseSides.load() && ! noiseFive.load() ? std::max (0.5 * turn, (double) hits * 0.001 * (double) sideGapMs.load() * sampleRate) : 0.5 * turn;
+                const double wait = noiseSides.load() && ! noiseFive.load() && ! reference ? std::max (0.5 * turn, (double) hits * 0.001 * (double) sideGapMs.load() * sampleRate) : 0.5 * turn;
                 delayedSines[(size_t) delayedCount++] = { burst, modeNow, std::max (1, (int) wait), false };
             }
             if (noisy && chordMember)
                 return; // the first of the chord's played the noise
-            if (noisy)
+            if (noisy && reference)
+            {
+                // The 1000 Hz tone, where the sine will be, as loud as a sine there is
+                sound.sine = referenceHz;
+                sound.peak = sineGain (referenceHz) * juce::Decibels::decibelsToGain (burst.levelDb);
+            }
+            else if (noisy)
             {
                 Burst noise = burst;
                 noise.rangeBand = BandEdges { highPass.load() > 20.5f ? (double) highPass.load() : 0.0, lowPass.load() < maxLowPass - 0.5f ? (double) lowPass.load() : 0.0 };
@@ -3214,6 +3225,7 @@ private:
     std::atomic<bool> sineOn { false };
     std::atomic<bool> noiseFirst { false };
     std::atomic<bool> noiseOnce { false };
+    std::atomic<bool> sineReference { false };
     std::atomic<bool> glideOn { false };
     std::atomic<float> glideSeconds { 3.0f };
     // audio thread

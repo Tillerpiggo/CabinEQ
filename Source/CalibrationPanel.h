@@ -79,6 +79,7 @@ private:
     juce::TextButton glideButton { "On" }; // one sine that never stops, sliding between two picked dots, noise under it at each turn
     juce::Slider glideSlider;
     juce::Label glideLabel;
+    juce::TextButton sineReferenceButton { "1k" }; // a 1000 Hz tone before each sine, in the same place
     juce::TextButton noiseOnceButton { "Once" }; // that noise only before the first sine of each cycle
     juce::TextButton noiseFirstButton { "Noise" }; // before each sine, noise across the band pass
     juce::TextButton sineButton { "Sine" }; // sine waves rather than noise

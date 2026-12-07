@@ -27,6 +27,7 @@ namespace
     const juce::Identifier idSine { "calibrationSine" };
     const juce::Identifier idNoiseFirst { "calibrationNoiseFirst" };
     const juce::Identifier idNoiseOnce { "calibrationNoiseOnce" };
+    const juce::Identifier idSineReference { "calibrationSineReference" };
     const juce::Identifier idGlide { "calibrationGlide" };
     const juce::Identifier idGlideSeconds { "calibrationGlideSeconds" };
     const juce::Identifier idNoiseFive { "calibrationNoiseFive" };
@@ -480,6 +481,17 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idNoiseOnce, noiseOnceButton.getToggleState(), nullptr);
     };
     addAndMakeVisible (noiseOnceButton);
+    sineReferenceButton.setClickingTogglesState (true);
+    sineReferenceButton.setToggleState (state.getProperty (idSineReference, false), juce::dontSendNotification);
+    player.setSineReference (sineReferenceButton.getToggleState());
+    sineReferenceButton.setTooltip ("1k: each sine tone takes turns with a 1000 Hz tone in the same place across: the 1000 Hz first, the dot's own tone half a turn later. "
+                                    "Pick a dot and you hear its pan at 1000 Hz, then at its own frequency, over and over. It takes the noise's place.");
+    sineReferenceButton.onClick = [this]
+    {
+        player.setSineReference (sineReferenceButton.getToggleState());
+        processor.parameters.state.setProperty (idSineReference, sineReferenceButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (sineReferenceButton);
     sineChordButton.setClickingTogglesState (true);
     sineChordButton.setToggleState (state.getProperty (idSineChord, false), juce::dontSendNotification);
     player.setSineChord (sineChordButton.getToggleState());
@@ -4422,6 +4434,8 @@ void CalibrationPanel::resized()
             noiseFiveButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &glideSlider)
             glideButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
+        if (slider == &sineDbSlider)
+            sineReferenceButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &sidePanSlider)
             noiseSidesButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &depthSlider)

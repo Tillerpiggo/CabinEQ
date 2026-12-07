@@ -73,6 +73,7 @@ loads the VST3 to EQ everything the Mac plays.
   x3 on the Side pan row (with Noise on, the noise before a sine tone as three hits in quick succession: a little to its left, where it is, a little to its right, the one past the field's edge left out; Side pan is how far to either side, 1 to 50% of the field's width, 10% to start, and Side gap how long from one hit to the next, 10 to 500 ms, 80 to start),
   x5 on the Side gap row (with Noise on, the noise before a sine tone as five bursts at once, evenly across the field from the far left to the far right, in x3's place),
   Glide under those (On at its right: on the grid, with two dots picked, or of more the first and the last, one sine tone that never stops, with no attack, sliding from one dot to the other and back, its pitch, its place across and its level, while at each turn, the Speed's, a burst of noise across the band pass plays under it where it is; the slider is how long one crossing takes, 0.1 to 30 s, 3 to start),
+  1k on the Sine dB row (each sine tone takes turns with a 1000 Hz tone in the same place across, the 1000 Hz first and the dot's own half a turn later, in the noise's place: pick a dot and you hear its pan at 1000 Hz, then at its own frequency, over and over),
   Once beside Noise (the noise only before the first sine tone of each cycle, not before every one),
   x8 beside Once (each sine tone over and over through its turn, eight times as fast as the turns, and the noise, come),
   Rev beside the depth (its levels loudest first, down to the floor, rather than up from it),
