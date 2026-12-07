@@ -1295,6 +1295,12 @@ public:
     /// Chord: the picked sines of a column all at once, in the turn of the first of them, rather than one after another
     void setSineChord (bool on)         { sineChord = on; }
     bool isSineChord() const            { return sineChord.load(); }
+    /// Sides: the noise before a sine is three hits in quick succession, a little to its left, where it is, and a little to
+    /// its right (not past the field's edge: there, the hit on that side's left out)
+    void setNoiseSides (bool on)        { noiseSides = on; }
+    bool isNoiseSides() const           { return noiseSides.load(); }
+    void setSidePan (float distance)    { sidePan = juce::jlimit (0.01f, 0.5f, distance); } // of the field's width
+    void setSideGapMs (float ms)        { sideGapMs = juce::jlimit (5.0f, 1000.0f, ms); }   // from one hit to the next
     void setNoiseOnce (bool on)         { noiseOnce = on; }
     bool isNoiseOnce() const            { return noiseOnce.load(); }
     /// The sine frequencies it's playing: every one that's sounded in the last few seconds, lowest first
@@ -1735,7 +1741,7 @@ public:
                     const auto due = delayedSines[(size_t) d];
                     delayedSines[(size_t) d] = delayedSines[(size_t) --delayedCount];
                     const int turns = nextIntervalTimes;
-                    startVoice (due.mode, due.burst, true, due.fast);
+                    startVoice (due.mode, due.burst, true, due.fast, due.noise);
                     nextIntervalTimes = turns;
                 }
                 else
@@ -2603,7 +2609,7 @@ private:
     }
 
     /// A burst, in a voice of its own
-    void startVoice (Mode modeNow, const Burst& burst, bool afterNoise = false, bool fast = false) noexcept
+    void startVoice (Mode modeNow, const Burst& burst, bool afterNoise = false, bool fast = false, bool noiseOnly = false) noexcept
     {
         // Take a free voice, or the quietest one
         auto freeVoice = [this]
@@ -2617,8 +2623,8 @@ private:
             return found;
         };
 
-        auto sound = soundOf (modeNow, burst);
-        if (sound.sine > 0.0 && ! afterNoise)
+        auto sound = soundOf (modeNow, burst, noiseOnly);
+        if (! noiseOnly && sound.sine > 0.0 && ! afterNoise)
         {
             // Repeat: the sine over and over through its turn, eight times as fast as the turns come
             // Noise first: noise across the whole band pass plays now, where the sine will be, and the sine's put off:
@@ -2652,7 +2658,11 @@ private:
             }
             else if (noisy && delayedCount < (int) delayedSines.size())
             {
-                delayedSines[(size_t) delayedCount++] = { burst, modeNow, std::max (1, (int) (0.5 * turn)), false };
+                // Sides: after the last of its hits
+                const float pan = burst.pan, away = sidePan.load();
+                const int hits = 1 + (pan - away >= -0.001f ? 1 : 0) + (pan + away <= 1.001f ? 1 : 0);
+                const double wait = noiseSides.load() ? std::max (0.5 * turn, (double) hits * 0.001 * (double) sideGapMs.load() * sampleRate) : 0.5 * turn;
+                delayedSines[(size_t) delayedCount++] = { burst, modeNow, std::max (1, (int) wait), false };
             }
             if (noisy && chordMember)
                 return; // the first of the chord's played the noise
@@ -2660,6 +2670,27 @@ private:
             {
                 Burst noise = burst;
                 noise.rangeBand = BandEdges { highPass.load() > 20.5f ? (double) highPass.load() : 0.0, lowPass.load() < maxLowPass - 0.5f ? (double) lowPass.load() : 0.0 };
+                if (noiseSides.load())
+                {
+                    // Left, where it is, right: the first now, the others a gap apart
+                    const float away = sidePan.load();
+                    const int gap = std::max (1, (int) (0.001 * (double) sideGapMs.load() * sampleRate));
+                    const Burst centre = noise;
+                    int hit = 0;
+                    for (const float offset : { -away, 0.0f, away })
+                    {
+                        const float pan = centre.pan + offset;
+                        if (pan < -0.001f || pan > 1.001f)
+                            continue; // at the edge already
+                        Burst side = centre;
+                        side.pan = juce::jlimit (0.0f, 1.0f, pan);
+                        if (hit == 0)
+                            noise = side;
+                        else if (delayedCount < (int) delayedSines.size())
+                            delayedSines[(size_t) delayedCount++] = { side, modeNow, hit * gap, false, true };
+                        ++hit;
+                    }
+                }
                 sound = soundOf (modeNow, noise, true);
             }
         }
@@ -3097,6 +3128,8 @@ private:
     std::atomic<bool> sineOn { false };
     std::atomic<bool> noiseFirst { false };
     std::atomic<bool> noiseOnce { false };
+    std::atomic<bool> noiseSides { false };
+    std::atomic<float> sidePan { 0.1f }, sideGapMs { 80.0f };
     std::atomic<bool> sineChord { false };
     bool chordMember = false, lastNoisy = false; // a chord's other sines take the first's noise, and its timing
     int chordSkips = 0;
@@ -3105,7 +3138,7 @@ private:
     int cycleFirstPosition = -1, cycleFirstHits = 0;
     float cycleFirstLevelDb = 0.0f;
     std::atomic<bool> sineRepeat { false };
-    struct DelayedSine { Burst burst; Mode mode = Mode::grid; int in = 0; bool fast = false; };
+    struct DelayedSine { Burst burst; Mode mode = Mode::grid; int in = 0; bool fast = false; bool noise = false; };
     std::array<DelayedSine, 64> delayedSines; // audio thread
     int delayedCount = 0;
     // The sines that have sounded, and when: for whoever wants to know what's playing

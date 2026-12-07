@@ -27,6 +27,9 @@ namespace
     const juce::Identifier idSine { "calibrationSine" };
     const juce::Identifier idNoiseFirst { "calibrationNoiseFirst" };
     const juce::Identifier idNoiseOnce { "calibrationNoiseOnce" };
+    const juce::Identifier idNoiseSides { "calibrationNoiseSides" };
+    const juce::Identifier idSidePan { "calibrationSidePan" };
+    const juce::Identifier idSideGap { "calibrationSideGap" };
     const juce::Identifier idSineChord { "calibrationSineChord" };
     const juce::Identifier idSineDb { "calibrationSineDb" };
     const juce::Identifier idSineRepeat { "calibrationSineRepeat" };
@@ -227,6 +230,27 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     sineDbSlider.setDoubleClickReturnValue (true, 0.0);
     sineDbSlider.setTooltip ("The sine tones' peak level against the noise's: dB up or down from where they come. Double-click for 0.");
     setUpLabel (sineDbLabel, "Sine dB");
+    setUpSlider (sidePanSlider, juce::Slider::LinearHorizontal, 0.01, 0.5, 0.01, (double) state.getProperty (idSidePan, 0.1));
+    sidePanSlider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; };
+    sidePanSlider.setDoubleClickReturnValue (true, 0.1);
+    sidePanSlider.setTooltip ("With x3: how far to either side of the sine tone its noise's two side hits are, as a share of the field's width. Double-click for 10%.");
+    setUpLabel (sidePanLabel, "Side pan");
+    setUpSlider (sideGapSlider, juce::Slider::LinearHorizontal, 10.0, 500.0, 5.0, (double) state.getProperty (idSideGap, 80.0));
+    sideGapSlider.textFromValueFunction = [] (double v) { return juce::String ((int) v) + " ms"; };
+    sideGapSlider.setDoubleClickReturnValue (true, 80.0);
+    sideGapSlider.setTooltip ("With x3: how long from one of the noise's three hits to the next. Double-click for 80 ms.");
+    setUpLabel (sideGapLabel, "Side gap");
+    noiseSidesButton.setClickingTogglesState (true);
+    noiseSidesButton.setToggleState (state.getProperty (idNoiseSides, false), juce::dontSendNotification);
+    player.setNoiseSides (noiseSidesButton.getToggleState());
+    noiseSidesButton.setTooltip ("x3: with Noise on, the noise before a sine tone is three hits in quick succession: a little to its left, where it is, then a little to its right. "
+                                 "At the field's edge, the hit that would be past it is left out.");
+    noiseSidesButton.onClick = [this]
+    {
+        player.setNoiseSides (noiseSidesButton.getToggleState());
+        processor.parameters.state.setProperty (idNoiseSides, noiseSidesButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (noiseSidesButton);
 
     // The noise the bursts are made of: how fast each falls away, and how fast their bottom edges fall from one to the next
     for (auto [slider, label, name, id] : { std::tuple { &slopeSlider, &slopeLabel, "Slope", idSlope }, std::tuple { &topLineSlider, &topLineLabel, "Top line", idTopLine } })
@@ -301,13 +325,15 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     slopeSlider.setTooltip ("How fast each burst falls away above its lowest frequency, in dB an octave. -3 is pink noise. Double-click for -4.5.");
     topLineSlider.setTooltip ("How fast the bursts' bottom edges fall from one burst to the next: each burst's volume is set to put it on this line. "
                               "The same as the slope means every burst plays at the same level. Double-click for -4.5.");
-    for (auto* slider : { &volumeSlider, &depthSlider, &speedSlider, &releaseSlider, &attackSlider, &floorSlider, &sineDbSlider })
+    for (auto* slider : { &volumeSlider, &depthSlider, &speedSlider, &releaseSlider, &attackSlider, &floorSlider, &sineDbSlider, &sidePanSlider, &sideGapSlider })
         slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
     speedSlider.updateText();
     releaseSlider.updateText();
     attackSlider.updateText();
     floorSlider.updateText();
     sineDbSlider.updateText();
+    sidePanSlider.updateText();
+    sideGapSlider.updateText();
     setUpLabel (releaseLabel, "Release");
     setUpLabel (volumeLabel, "Volume");
     setUpLabel (depthLabel, "Depth");
@@ -2832,6 +2858,8 @@ void CalibrationPanel::applySettings()
     player.setDepth ((int) depthSlider.getValue());
     player.setFloorDb ((float) floorSlider.getValue());
     player.setSineDb ((float) sineDbSlider.getValue());
+    player.setSidePan ((float) sidePanSlider.getValue());
+    player.setSideGapMs ((float) sideGapSlider.getValue());
     player.setDepthRepeats ((int) repeatsSlider.getValue());
     updateDepthControls();
     player.setRate ((float) speedSlider.getValue());
@@ -2863,6 +2891,8 @@ void CalibrationPanel::applySettings()
     state.setProperty (idDepth, (int) depthSlider.getValue(), nullptr);
     state.setProperty (idFloor, floorSlider.getValue(), nullptr);
     state.setProperty (idSineDb, sineDbSlider.getValue(), nullptr);
+    state.setProperty (idSidePan, sidePanSlider.getValue(), nullptr);
+    state.setProperty (idSideGap, sideGapSlider.getValue(), nullptr);
     state.setProperty (idRepeats, (int) repeatsSlider.getValue(), nullptr);
     state.setProperty (idSpeed, speedSlider.getValue(), nullptr);
     state.setProperty (idRelease, releaseSlider.getValue(), nullptr);
@@ -4318,7 +4348,7 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
                                                                     { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
@@ -4354,6 +4384,8 @@ void CalibrationPanel::resized()
         label->setBounds (row.removeFromLeft (64));
         if (slider == &bandPassSlider)
             bandPassText.setBounds (row.removeFromRight (76));
+        if (slider == &sidePanSlider)
+            noiseSidesButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &depthSlider)
             depthReverseButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         slider->setBounds (row.withSizeKeepingCentre (row.getWidth(), std::min (28, rowHeight)));
