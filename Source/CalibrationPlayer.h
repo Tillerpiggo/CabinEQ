@@ -2638,7 +2638,7 @@ private:
             {
                 cycleStart = false;
                 if (burst.position == cycleFirstPosition)
-                    cycleStart = std::abs (burst.levelDb - cycleFirstLevelDb) < 0.01f || ++cycleFirstHits > 32;
+                    cycleStart = (depthRepeat == 0 && std::abs (burst.levelDb - cycleFirstLevelDb) < 0.01f) || ++cycleFirstHits > 32;
             }
             if (cycleStart && ! chordMember)
             {
@@ -2647,7 +2647,8 @@ private:
                 cycleFirstLevelDb = burst.levelDb;
                 cycleFirstHits = 0;
             }
-            const bool noisy = chordMember ? lastNoisy : noiseFirst.load() && (cycleStart || ! noiseOnce.load()), repeating = sineRepeat.load();
+            // Repeats repeat the sine alone: the noise is only before the first of them
+            const bool noisy = chordMember ? lastNoisy : noiseFirst.load() && depthRepeat == 0 && (cycleStart || ! noiseOnce.load()), repeating = sineRepeat.load();
             lastNoisy = noisy;
             const double turn = sampleRate / rate.load();
             if (repeating)
