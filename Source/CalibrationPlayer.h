@@ -1282,7 +1282,7 @@ public:
     /// as the noise's bursts do, from what it is at 100 Hz, and never past full scale
     float sineGain (double frequency, float burstDb = 0.0f) const noexcept
     {
-        float gain = std::min (1.0f, sineLevel * juce::Decibels::decibelsToGain (-getTopLine() * (float) std::log2 (std::max (20.0, frequency) / 100.0)))
+        float gain = std::min (1.0f, sineLevel * juce::Decibels::decibelsToGain (-(sineFlat.load() ? 0.0f : getTopLine()) * (float) std::log2 (std::max (20.0, frequency) / 100.0)))
                    * juce::Decibels::decibelsToGain (sineDb.load());
         if (sineLoudness.load())
         {
@@ -1294,6 +1294,9 @@ public:
     }
     /// Loudness: the sines' levels turned by the equal-loudness contour (ISO 226) upside down, for how loud they're playing:
     /// what the ear hears less of, the bass most of all and more so the quieter it is, is turned down, as against 1000 Hz
+    /// 0 dB an octave: every sine as loud as the next, whatever the top line
+    void setSineFlat (bool on)          { sineFlat = on; }
+    bool isSineFlat() const             { return sineFlat.load(); }
     void setSineLoudness (bool on)      { sineLoudness = on; }
     bool isSineLoudness() const         { return sineLoudness.load(); }
     /// ISO 226:2003: the sound pressure level, in dB, a tone at this frequency needs to be as loud as 1000 Hz at `phons` dB
@@ -3256,6 +3259,7 @@ private:
     std::atomic<bool> sineOn { false };
     std::atomic<bool> noiseFirst { false };
     std::atomic<bool> noiseOnce { false };
+    std::atomic<bool> sineFlat { false };
     std::atomic<bool> sineLoudness { false };
     std::atomic<bool> sineReference { false };
     std::atomic<bool> glideOn { false };

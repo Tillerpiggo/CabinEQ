@@ -27,6 +27,7 @@ namespace
     const juce::Identifier idSine { "calibrationSine" };
     const juce::Identifier idNoiseFirst { "calibrationNoiseFirst" };
     const juce::Identifier idNoiseOnce { "calibrationNoiseOnce" };
+    const juce::Identifier idSineFlat { "calibrationSineFlat" };
     const juce::Identifier idSineLoudness { "calibrationSineLoudness" };
     const juce::Identifier idSineReference { "calibrationSineReference" };
     const juce::Identifier idGlide { "calibrationGlide" };
@@ -493,11 +494,16 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idSineLoudness, sineLoudnessButton.getToggleState(), nullptr);
     };
     addAndMakeVisible (sineLoudnessButton);
-    slopeModeButton.setTooltip ("-4.5 or -3 dB an octave: click to switch the slope and the top line, both at once, from the one to the other. "
-                                "The noise's bursts and the sine tones' levels both follow it.");
+    slopeModeButton.setTooltip ("-4.5, -3 or 0 dB an octave: click to go from one to the next. -4.5 and -3 set the slope and the top line, both at once, "
+                                "for the noise's bursts and the sine tones' levels alike. 0 is the sine tones alone, every one as loud as the next: the noise stays at -3.");
+    player.setSineFlat (state.getProperty (idSineFlat, false));
     slopeModeButton.onClick = [this]
     {
-        const double next = std::abs (topLineSlider.getValue() - 3.0) < 0.05 ? 4.5 : 3.0;
+        // -4.5, -3, 0, and round again
+        const bool wasFlat = player.isSineFlat(), toFlat = ! wasFlat && std::abs (topLineSlider.getValue() - 3.0) < 0.05;
+        const double next = wasFlat ? 4.5 : 3.0;
+        player.setSineFlat (toFlat);
+        processor.parameters.state.setProperty (idSineFlat, toFlat, nullptr);
         slopeSlider.setValue (next, juce::dontSendNotification);
         topLineSlider.setValue (next, juce::dontSendNotification);
         applySettings();
@@ -2943,7 +2949,7 @@ void CalibrationPanel::applySettings()
     player.setLowPass ((float) bandPassSlider.getMaxValue());
     updateBandPassText();
     player.setTopLine ((float) topLineSlider.getValue());
-    slopeModeButton.setButtonText ("-" + juce::String (topLineSlider.getValue(), 1));
+    slopeModeButton.setButtonText (player.isSineFlat() ? juce::String ("0") : "-" + juce::String (topLineSlider.getValue(), 1));
 
     // Forget selected positions that aren't on the grid any more
     auto selection = player.getSelection();
