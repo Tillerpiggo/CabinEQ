@@ -495,7 +495,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     };
     addAndMakeVisible (sineLoudnessButton);
     slopeModeButton.setTooltip ("-4.5, -3 or 0 dB an octave: click to go from one to the next. -4.5 and -3 set the slope and the top line, both at once, "
-                                "for the noise's bursts and the sine tones' levels alike. 0 is the sine tones alone, every one as loud as the next: the noise stays at -3.");
+                                "for the noise's bursts and the sine tones' levels alike. 0 is white noise rather than pink, and every sine tone as loud as the next.");
     player.setSineFlat (state.getProperty (idSineFlat, false));
     slopeModeButton.onClick = [this]
     {
@@ -2938,7 +2938,7 @@ void CalibrationPanel::applySettings()
     player.setRate ((float) speedSlider.getValue());
     player.setReleaseMs ((float) releaseSlider.getValue());
     player.setAttackMs ((float) attackSlider.getValue());
-    player.setSlope ((float) slopeSlider.getValue());
+    player.setSlope (player.isSineFlat() ? 0.0f : (float) slopeSlider.getValue()); // 0: white noise
     const auto edge = player.getTopEdge();
     const float topValue = (float) lowPassSlider.getValue();
     if (edge == CalibrationPlayer::TopEdge::octaves)   player.setBandOctaves (topValue);
@@ -2948,7 +2948,7 @@ void CalibrationPanel::applySettings()
     player.setHighPass ((float) bandPassSlider.getMinValue());
     player.setLowPass ((float) bandPassSlider.getMaxValue());
     updateBandPassText();
-    player.setTopLine ((float) topLineSlider.getValue());
+    player.setTopLine (player.isSineFlat() ? 0.0f : (float) topLineSlider.getValue());
     slopeModeButton.setButtonText (player.isSineFlat() ? juce::String ("0") : "-" + juce::String (topLineSlider.getValue(), 1));
 
     // Forget selected positions that aren't on the grid any more

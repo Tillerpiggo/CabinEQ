@@ -1425,12 +1425,12 @@ public:
     /// Message thread. A new slope makes new noise here, and the audio picks it up at its next block.
     void setSlope (float dbPerOctave)
     {
-        slope = juce::jlimit (pinkDbPerOctave, maxSlopeDbPerOctave, dbPerOctave);
+        slope = juce::jlimit (0.0f, maxSlopeDbPerOctave, dbPerOctave); // 0 is white
         updateTiltedNoise();
     }
     float getSlope() const { return slope.load(); }
 
-    void setTopLine (float dbPerOctave) { topLine = juce::jlimit (pinkDbPerOctave, maxSlopeDbPerOctave, dbPerOctave); }
+    void setTopLine (float dbPerOctave) { topLine = juce::jlimit (0.0f, maxSlopeDbPerOctave, dbPerOctave); }
     float getTopLine() const            { return topLine.load(); }
 
     /// How much each burst is turned up for every octave its lowest frequency is above 20 Hz
@@ -3174,7 +3174,7 @@ private:
 
     /// How far the noise wanted now is tilted beyond pink, in dB an octave
     float wantedTilt() const { return getSlope() - pinkDbPerOctave; }
-    bool isTilted() const    { return wantedTilt() > 0.001f; } // otherwise it's plain pink, made as it goes
+    bool isTilted() const    { return std::abs (wantedTilt()) > 0.001f; } // otherwise it's plain pink, made as it goes
 
     /// Makes the noise for a new tilt, if it's changed, and leaves it for the audio thread to pick up
     void updateTiltedNoise()
@@ -3219,9 +3219,11 @@ private:
 
         double expectedPower = 0.0;
         const float exponent = -dbPerOctave / 6.0206f;
+        // Flatter than pink (white's -3), it's level with pink at 1000 Hz, not 20: or it'd be far louder
+        const float pivot = dbPerOctave < 0.0f ? (float) std::log2 (1000.0 / 20.0) : 0.0f;
         for (int bin = 0; bin < size; ++bin)
         {
-            const float tilt = bin == 0 ? 0.0f : std::exp2 (exponent * octavesAbove20[(size_t) bin]);
+            const float tilt = bin == 0 ? 0.0f : std::exp2 (exponent * (octavesAbove20[(size_t) bin] - pivot));
             data[(size_t) bin * 2] *= tilt;
             data[(size_t) bin * 2 + 1] *= tilt;
             expectedPower += (double) data[(size_t) bin * 2] * data[(size_t) bin * 2] + (double) data[(size_t) bin * 2 + 1] * data[(size_t) bin * 2 + 1];
