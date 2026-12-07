@@ -27,6 +27,7 @@ namespace
     const juce::Identifier idSine { "calibrationSine" };
     const juce::Identifier idNoiseFirst { "calibrationNoiseFirst" };
     const juce::Identifier idNoiseOnce { "calibrationNoiseOnce" };
+    const juce::Identifier idSineLoudness { "calibrationSineLoudness" };
     const juce::Identifier idSineReference { "calibrationSineReference" };
     const juce::Identifier idGlide { "calibrationGlide" };
     const juce::Identifier idGlideSeconds { "calibrationGlideSeconds" };
@@ -481,6 +482,17 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idNoiseOnce, noiseOnceButton.getToggleState(), nullptr);
     };
     addAndMakeVisible (noiseOnceButton);
+    sineLoudnessButton.setClickingTogglesState (true);
+    sineLoudnessButton.setToggleState (state.getProperty (idSineLoudness, false), juce::dontSendNotification);
+    player.setSineLoudness (sineLoudnessButton.getToggleState());
+    sineLoudnessButton.setTooltip ("Ear: the sine tones' levels turned by the equal-loudness contour (Fletcher-Munson, as ISO 226 has it) upside down, for how loud they're playing: "
+                                   "what the ear hears less of is turned down, the bass most of all, and more so the quieter the volume. 1000 Hz stays as it is. Full volume's taken as 90 phons.");
+    sineLoudnessButton.onClick = [this]
+    {
+        player.setSineLoudness (sineLoudnessButton.getToggleState());
+        processor.parameters.state.setProperty (idSineLoudness, sineLoudnessButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (sineLoudnessButton);
     slopeModeButton.setTooltip ("-4.5 or -3 dB an octave: click to switch the slope and the top line, both at once, from the one to the other. "
                                 "The noise's bursts and the sine tones' levels both follow it.");
     slopeModeButton.onClick = [this]
@@ -4447,6 +4459,8 @@ void CalibrationPanel::resized()
             glideButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &volumeSlider)
             slopeModeButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
+        if (slider == &sineDbSlider)
+            sineLoudnessButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &sineDbSlider)
             sineReferenceButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &sidePanSlider)

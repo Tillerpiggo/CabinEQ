@@ -1280,10 +1280,41 @@ public:
     static constexpr float sineLevel = 0.25f; // a sine's at 100 Hz, at full volume
     /// How loud a sine at this frequency is: falling away up the spectrum at the Top line's rate (-4.5 dB an octave, as it comes),
     /// as the noise's bursts do, from what it is at 100 Hz, and never past full scale
-    float sineGain (double frequency) const noexcept
+    float sineGain (double frequency, float burstDb = 0.0f) const noexcept
     {
-        return std::min (1.0f, sineLevel * juce::Decibels::decibelsToGain (-getTopLine() * (float) std::log2 (std::max (20.0, frequency) / 100.0)))
-             * juce::Decibels::decibelsToGain (sineDb.load());
+        float gain = std::min (1.0f, sineLevel * juce::Decibels::decibelsToGain (-getTopLine() * (float) std::log2 (std::max (20.0, frequency) / 100.0)))
+                   * juce::Decibels::decibelsToGain (sineDb.load());
+        if (sineLoudness.load())
+        {
+            // How loud it's playing, as phons: full volume taken as 90, and a dB down a phon down
+            const double phons = juce::jlimit (20.0, 90.0, 90.0 + (double) juce::Decibels::gainToDecibels (level.load(), -100.0f) + (double) sineDb.load() + (double) burstDb);
+            gain *= juce::Decibels::decibelsToGain ((float) (phons - equalLoudnessDb (frequency, phons)));
+        }
+        return gain;
+    }
+    /// Loudness: the sines' levels turned by the equal-loudness contour (ISO 226) upside down, for how loud they're playing:
+    /// what the ear hears less of, the bass most of all and more so the quieter it is, is turned down, as against 1000 Hz
+    void setSineLoudness (bool on)      { sineLoudness = on; }
+    bool isSineLoudness() const         { return sineLoudness.load(); }
+    /// ISO 226:2003: the sound pressure level, in dB, a tone at this frequency needs to be as loud as 1000 Hz at `phons` dB
+    static double equalLoudnessDb (double frequency, double phons) noexcept
+    {
+        static constexpr int count = 29;
+        static constexpr double hz[count] { 20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500 };
+        static constexpr double af[count] { 0.532, 0.506, 0.480, 0.455, 0.432, 0.409, 0.387, 0.367, 0.349, 0.330, 0.315, 0.301, 0.288, 0.276, 0.267, 0.259, 0.253, 0.250, 0.246, 0.244, 0.243, 0.243, 0.243, 0.242, 0.242, 0.245, 0.254, 0.271, 0.301 };
+        static constexpr double lu[count] { -31.6, -27.2, -23.0, -19.1, -15.9, -13.0, -10.3, -8.1, -6.2, -4.5, -3.1, -2.0, -1.1, -0.4, 0.0, 0.3, 0.5, 0.0, -2.7, -4.1, -1.0, 1.7, 2.5, 1.2, -2.1, -7.1, -11.2, -10.7, -3.1 };
+        static constexpr double tf[count] { 78.5, 68.7, 59.5, 51.1, 44.0, 37.5, 31.5, 26.5, 22.1, 17.9, 14.4, 11.4, 8.6, 6.2, 4.4, 3.0, 2.2, 2.4, 3.5, 1.7, -1.3, -4.2, -6.0, -5.4, -1.5, 6.0, 12.6, 13.9, 12.3 };
+        auto at = [phons] (int i)
+        {
+            const double a = 4.47e-3 * (std::pow (10.0, 0.025 * phons) - 1.15) + std::pow (0.4 * std::pow (10.0, (tf[i] + lu[i]) / 10.0 - 9.0), af[i]);
+            return 10.0 / af[i] * std::log10 (a) - lu[i] + 94.0;
+        };
+        const double f = juce::jlimit (hz[0], hz[count - 1], frequency);
+        int i = 0;
+        while (i < count - 2 && f > hz[i + 1])
+            ++i;
+        const double along = std::log (f / hz[i]) / std::log (hz[i + 1] / hz[i]);
+        return at (i) + (at (i + 1) - at (i)) * along;
     }
     /// Noise first: before each sine, a burst of noise across the whole band pass, in the same place; the sine half a turn later
     void setNoiseFirst (bool on)        { noiseFirst = on; }
@@ -1928,7 +1959,7 @@ public:
                         glideLevelDb = glideFrom.levelDb + (glideTo.levelDb - glideFrom.levelDb) * (float) along;
                         glideOscStep = juce::MathConstants<double>::twoPi * frequency / sampleRate;
                         const auto [toLeft, toRight] = panGains (spacedPan (glidePan, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
-                        const float peak = sineGain (frequency) * juce::Decibels::decibelsToGain (glideLevelDb);
+                        const float peak = sineGain (frequency, glideLevelDb) * juce::Decibels::decibelsToGain (glideLevelDb);
                         glideLeft = toLeft * peak;
                         glideRight = toRight * peak;
                     }
@@ -2750,7 +2781,7 @@ private:
             {
                 // The 1000 Hz tone, where the sine will be, as loud as a sine there is
                 sound.sine = referenceHz;
-                sound.peak = sineGain (referenceHz) * juce::Decibels::decibelsToGain (burst.levelDb);
+                sound.peak = sineGain (referenceHz, burst.levelDb) * juce::Decibels::decibelsToGain (burst.levelDb);
             }
             else if (noisy)
             {
@@ -3035,7 +3066,7 @@ private:
         {
             // The finder's tones: its bursts' frequencies, as they are
             sound.sine = juce::jlimit (20.0, sampleRate * 0.45, burst.cutoff > 0.0 ? burst.cutoff : 20.0);
-            sound.peak = sineGain (sound.sine) * juce::Decibels::decibelsToGain (burst.levelDb);
+            sound.peak = sineGain (sound.sine, burst.levelDb) * juce::Decibels::decibelsToGain (burst.levelDb);
         }
         else if (asSine || sineOn.load() != (modeNow == Mode::grid && ! constant.load() && isSineSwapped (burst.position))) // not held: a row's all share a band
         {
@@ -3044,7 +3075,7 @@ private:
             const double frequency = burst.rangeBand.has_value() && burst.rangeBand->low > 0.0 && burst.rangeBand->top > 0.0 ? std::sqrt (burst.rangeBand->low * burst.rangeBand->top)
                                    : high - low < 1.0 ? low : frequencyAtHeight (along, Heights (heightsNow.spacing, (float) low, (float) high));
             sound.sine = juce::jlimit (20.0, sampleRate * 0.45, frequency);
-            sound.peak = sineGain (sound.sine) * juce::Decibels::decibelsToGain (burst.levelDb);
+            sound.peak = sineGain (sound.sine, burst.levelDb) * juce::Decibels::decibelsToGain (burst.levelDb);
         }
         return sound;
     }
@@ -3225,6 +3256,7 @@ private:
     std::atomic<bool> sineOn { false };
     std::atomic<bool> noiseFirst { false };
     std::atomic<bool> noiseOnce { false };
+    std::atomic<bool> sineLoudness { false };
     std::atomic<bool> sineReference { false };
     std::atomic<bool> glideOn { false };
     std::atomic<float> glideSeconds { 3.0f };
