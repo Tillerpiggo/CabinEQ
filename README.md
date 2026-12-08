@@ -188,6 +188,18 @@ loads the VST3 to EQ everything the Mac plays.
   Where each dot is on the field is where it plays; how far it's turned toward you is how loud, 18 dB louder for a
   whole field's width nearer (and quieter away), so the middle is always as loud. Nearer dots are drawn bigger, and
   each end shows its dB. Double-click to lay it flat again.
+- **Calibration, Checker mode** (after Line): a board of squares of noise, across by pan and up by frequency
+  (20 Hz at the bottom to 20 kHz at the top, each row as many octaves). **Rows** and **Columns** (1 to 24 each)
+  set the board, which starts as a checker pattern (and goes back to it when you resize it); click a square to turn
+  it on or off, or drag to turn the ones you cross the same way. The field is **Pans** pannings across (up to 96,
+  16 to start, never fewer than the columns), each with a noise of its own, so a square is filled by as many as fall
+  in its column. Each cycle is two turns at the panel's Speed: first noise across the whole spectrum at every
+  panning whose column has a square on, then the board, each panning's noise cut sharply (48 dB an octave) to the
+  rows that are on in its column, all at once. **Pan delay** (0 to 100 ms, 10 to start) is how long after each
+  panning the next to its right starts, in both turns. Nothing is made up for a band's width, so a square is that
+  slice of the noise before it, and all the pannings together are as loud as one burst. The controls column shows
+  only Volume (and the slope button), Rows, Columns, Pans, Pan delay, Speed, Attack and Release; the Band pass
+  doesn't apply here.
 - **Calibration, Line mode** (after Drag): draw a straight line on the same field (across is pan, up is frequency:
   the bottom of the field is **Range**'s left thumb, the top its right, spaced by Heights). Drag anywhere to draw a
   new one, drag either end to move it, drag the line to move all of it, or nudge it with the arrow keys. A sine

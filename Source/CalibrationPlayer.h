@@ -61,7 +61,7 @@ public:
     static constexpr int maxSpots = 4;
     static constexpr int maxPanSteps = 5;
 
-    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5, points = 6, triangle = 7, angle = 8, finder = 9 }; // points: a sequence too, 3 points' own
+    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5, points = 6, triangle = 7, angle = 8, finder = 9, checker = 10 }; // points: a sequence too, 3 points' own
 
     /// Range mode: a range you choose, split into a bottom, a middle and a top, each a sharp band (48 dB an
     /// octave at both edges), played top to bottom, round and round, so everything it plays is inside the range.
@@ -1345,6 +1345,37 @@ public:
     void setGlideSeconds (float s)      { glideSeconds = juce::jlimit (0.05f, 120.0f, s); } // from one dot to the other
     /// A second sine gliding with it, this many octaves above; 0 for the one alone
     void setGlideGap (float octaves)    { glideGap = juce::jlimit (0.0f, 4.0f, octaves); }
+    /// Checker: a board of squares, across by pan and up by frequency (20 Hz to 20 kHz, evenly in octaves), any of
+    /// them on. It plays all at once, as noise filling its squares: across, the field is so many pannings, each a
+    /// noise of its own, band-passed sharply to the rows that are on in its column. Before each board, noise across
+    /// the whole spectrum plays at the same pannings, so the ear has what the board is cut from. The pannings start
+    /// one after another, left to right, a short delay apart.
+    static constexpr int maxCheckerSize = 24, maxCheckerPans = 96;
+    void setChecker (int rows, int columns)
+    {
+        checkerRows = juce::jlimit (1, maxCheckerSize, rows);
+        checkerColumns = juce::jlimit (1, maxCheckerSize, columns);
+    }
+    int getCheckerRows() const noexcept    { return checkerRows.load(); }
+    int getCheckerColumns() const noexcept { return checkerColumns.load(); }
+    void setCheckerPans (int pans)         { checkerPans = juce::jlimit (1, maxCheckerPans, pans); }
+    /// How many pannings there are across: never fewer than the columns
+    int getCheckerPans() const noexcept    { return std::max (checkerColumns.load(), checkerPans.load()); }
+    void setCheckerDelayMs (float ms)      { checkerDelayMs = juce::jlimit (0.0f, 500.0f, ms); }
+    /// A square, its row counted from the bottom
+    void setCheckerCell (int row, int column, bool on)
+    {
+        if (row >= 0 && row < maxCheckerSize && column >= 0 && column < maxCheckerSize)
+            checkerCells[(size_t) (row * maxCheckerSize + column)] = on;
+    }
+    bool isCheckerCell (int row, int column) const noexcept
+    {
+        return row >= 0 && row < maxCheckerSize && column >= 0 && column < maxCheckerSize && checkerCells[(size_t) (row * maxCheckerSize + column)].load();
+    }
+    /// What's sounding: 1 the noise before the board, 2 the board, 0 neither yet
+    int getCheckerPass() const noexcept    { return playing.load() ? checkerShown.load() : 0; }
+    static double checkerEdge (int row, int rows) noexcept { return 20.0 * std::pow (1000.0, (double) row / (double) std::max (1, rows)); }
+
     /// 1k: before each sine, a 1000 Hz tone in the same place across, to hear the one against the other; it takes the noise's place
     static constexpr double referenceHz = 1000.0;
     void setSineReference (bool on)     { sineReference = on; }
@@ -1455,7 +1486,7 @@ public:
     /// together are about as loud as one. Not in guided mode, which plays its arrangements in turn.
     void setConstant (bool shouldHold)   { constant = shouldHold; }
     bool isConstant() const              { return constant.load(); }
-    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence && getMode() != Mode::points && getMode() != Mode::triangle && getMode() != Mode::angle && getMode() != Mode::finder; }
+    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence && getMode() != Mode::points && getMode() != Mode::triangle && getMode() != Mode::angle && getMode() != Mode::finder && getMode() != Mode::checker; }
     /// While holding, whether this position (as getCurrentPosition() would give it) is one of those playing
     bool isHeld (int position) const noexcept
     {
@@ -1702,7 +1733,7 @@ public:
         const double glideStep = 1.0 / (std::max (0.05, (double) glideSeconds.load()) * sampleRate);
         const float glideSmoothing = 1.0f - (float) std::exp (-1.0 / (0.015 * sampleRate)); // 15 ms in and out, no attack to speak of
 
-        const bool sineNow = sineOn.load() || (Mode) mode.load() == Mode::finder || glideActive || comparing;
+        const bool sineNow = sineOn.load() || (Mode) mode.load() == Mode::finder || (Mode) mode.load() == Mode::checker || glideActive || comparing; // the checker's bands are its own
         const bool lowPassing = isLowPassing() && ! sineNow, highPassing = isHighPassing() && ! sineNow; // Sine: it's the sines' range instead
         if (lowPassing && lowPass.load() != designedLowPass)
         {
@@ -1811,6 +1842,24 @@ public:
             else if (samplesUntilNext > interval * nextIntervalTimes)
             {
                 samplesUntilNext = interval * nextIntervalTimes; // sped up mid-wait
+            }
+
+            // Checker: its pannings, one after another from the left
+            if (! isPlaying || (Mode) mode.load() != Mode::checker)
+            {
+                checkerRunning = false;
+                checkerBoard = true; // so the first turn's the noise before it
+                checkerShown = 0;
+            }
+            if (checkerRunning && --checkerIn <= 0)
+            {
+                const int pans = getCheckerPans();
+                const int gap = (int) ((double) checkerDelayMs.load() * 0.001 * sampleRate);
+                do
+                    playCheckerPan (checkerPan++, pans);
+                while (checkerPan < pans && gap <= 0);
+                checkerIn = gap;
+                checkerRunning = checkerPan < pans;
             }
 
             // Noise first: the sines that were put off, as their turns come
@@ -2202,10 +2251,77 @@ private:
         float left = 0, right = 0; // this sample's noise, before the filter
     };
 
+    /// Checker: one of its pannings, if any of its column's squares are on. Before the board, noise across the
+    /// whole spectrum; the board, a noise for each run of rows that are on, cut sharply to them. Nothing's made
+    /// up for a band's width, so a square is that slice of the noise before it; all the pannings together are as
+    /// loud as one burst.
+    void playCheckerPan (int index, int pans) noexcept
+    {
+        const int rows = checkerRows.load(), columns = checkerColumns.load();
+        const int column = juce::jlimit (0, columns - 1, index * columns / std::max (1, pans));
+        bool any = false;
+        for (int row = 0; row < rows; ++row)
+            any |= isCheckerCell (row, column);
+        if (! any)
+            return;
+
+        Sound sound;
+        const float pan = ((float) index + 0.5f) / (float) std::max (1, pans);
+        std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (pan, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
+        sound.peak = 1.0f / std::sqrt ((float) std::max (1, pans));
+        auto start = [&]
+        {
+            Voice* voice = &voices[0];
+            for (auto& candidate : voices)
+            {
+                if (! candidate.active) { voice = &candidate; break; }
+                if (candidate.peak < voice->peak) voice = &candidate;
+            }
+            voice->leftGain = sound.leftGain;
+            voice->rightGain = sound.rightGain;
+            voice->peak = sound.peak;
+            voice->filter = {};
+            voice->filter.design (sound, sampleRate);
+            voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder); // each its own noise
+            voice->age = 0;
+            voice->active = true;
+            voice->fast = voice->slow = false;
+        };
+
+        if (! checkerBoard)
+        {
+            start();
+            return;
+        }
+        for (int row = 0; row < rows;)
+        {
+            if (! isCheckerCell (row, column)) { ++row; continue; }
+            int last = row;
+            while (last + 1 < rows && isCheckerCell (last + 1, column))
+                ++last;
+            sound.cutoff = row > 0 ? checkerEdge (row, rows) : 0.0;
+            sound.top = last + 1 < rows ? std::min (checkerEdge (last + 1, rows), FilterDesign::maxFrequency (sampleRate) * 0.9) : 0.0;
+            start();
+            row = last + 1;
+        }
+    }
+
     void trigger() noexcept
     {
         const auto modeNow = (Mode) mode.load();
         Burst burst;
+
+        // Checker: a turn of noise across the spectrum at its pannings, then a turn of the board itself
+        if (modeNow == Mode::checker)
+        {
+            currentPosition = -1;
+            checkerBoard = ! checkerBoard;
+            checkerShown = checkerBoard ? 2 : 1;
+            checkerPan = 0;
+            checkerIn = 0;
+            checkerRunning = true;
+            return;
+        }
 
         // Glide: no dots in turn, just noise across the band pass under the sine, where it is now
         if (glideActive && (modeNow == Mode::grid || modeNow == Mode::line))
@@ -3358,6 +3474,11 @@ private:
     std::atomic<bool> sineLoudness { false };
     std::atomic<bool> sineReference { false };
     std::atomic<bool> glideOn { false };
+    std::atomic<int> checkerRows { 2 }, checkerColumns { 2 }, checkerPans { 16 }, checkerShown { 0 };
+    std::atomic<float> checkerDelayMs { 10.0f };
+    std::array<std::atomic<bool>, (size_t) (maxCheckerSize * maxCheckerSize)> checkerCells {};
+    bool checkerRunning = false, checkerBoard = true; // audio thread
+    int checkerPan = 0, checkerIn = 0;
     std::atomic<float> glideSeconds { 3.0f }, glideGap { 0.0f };
     double glideOscPhase2 = 0.0, glideOscStep2 = 0.0; // the second sine's
     float glideLeft2 = 0.0f, glideRight2 = 0.0f;
@@ -3534,7 +3655,7 @@ private:
     std::atomic<float> streamOverlap { defaultStreamOverlap };
     int streamWindowSamples = 2, streamRefreshIn = 0;
     bool wasStreaming = false;
-    std::array<Voice, 64> voices {}; // enough for the fastest bursts to ring for a second each before the quietest is reused
+    std::array<Voice, 256> voices {}; // enough for the fastest bursts to ring for a second each before the quietest is reused
     int samplesUntilNext = 0;
     int seqRow = -1, seqColumn = -1; // where it's playing: the row, and the place along it (by columns, the column, and how far down)
     bool seqByColumn = false;

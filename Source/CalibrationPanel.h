@@ -79,6 +79,17 @@ private:
     juce::TextButton glideButton { "On" }; // one sine that never stops, sliding between two picked dots, noise under it at each turn
     juce::Slider glideSlider, glideGapSlider;
     juce::Label glideLabel, glideGapLabel, lineSweepLabel;
+    // Checker: a board of squares of noise, any of them on, all at once after noise across the spectrum
+    juce::TextButton checkerModeButton { "Checker" };
+    juce::Slider checkerRowsSlider, checkerColumnsSlider, checkerPansSlider, checkerDelaySlider;
+    juce::Label checkerRowsLabel, checkerColumnsLabel, checkerPansLabel, checkerDelayLabel;
+    bool isCheckerMode() const { return mode() == CalibrationPlayer::Mode::checker; }
+    bool checkerPainting = false, checkerPaintOn = false; // dragging across squares turns them all the way the first went
+    int shownCheckerPass = 0;
+    std::pair<int, int> checkerCellAt (juce::Point<float> onPanel) const; // row from the bottom, column; -1s off the board
+    void resetCheckerCells();
+    void saveCheckerCells();
+    void paintCheckerMode (juce::Graphics&);
     juce::TextButton sineReferenceButton { "1k" }; // dragging a band on the graph plays 1000 Hz, noise, its own tone, noise
     juce::Slider comparePanSlider;
     juce::Label comparePanLabel;
