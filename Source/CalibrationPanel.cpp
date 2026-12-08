@@ -1286,10 +1286,13 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     lineSweepSlider.setSkewFactorFromMidPoint (4.0);
     lineSweepSlider.setValue (player.getLineSweep(), juce::dontSendNotification);
     lineSweepSlider.setDoubleClickReturnValue (true, CalibrationPlayer::defaultLineSweep);
-    lineSweepSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 96, 20);
-    lineSweepSlider.textFromValueFunction = [] (double v) { return juce::String (v, v < 10.0 ? 2 : 1) + " s a sweep"; };
+    lineSweepSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
+    // Shown as the whole cycle, there and back: twice a sweep
+    lineSweepSlider.textFromValueFunction = [] (double v) { return juce::String (2.0 * v, v < 5.0 ? 2 : 1) + " s"; };
+    lineSweepSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue() * 0.5; };
     lineSweepSlider.updateText();
-    lineSweepSlider.setTooltip ("How long the point takes to go from one end of the line to the other. Double-click for 4 s.");
+    lineSweepSlider.setTooltip ("Cycle: how long the sine takes to go along the line and back again. Double-click for 8 s.");
+    setUpLabel (lineSweepLabel, "Cycle");
     lineSweepSlider.onValueChange = [this] { CalibrationSettings::setLineSweep (processor.parameters.state, player, (float) lineSweepSlider.getValue()); };
     addChildComponent (lineSweepSlider);
 
@@ -2430,7 +2433,7 @@ void CalibrationPanel::paintLineMode (juce::Graphics& g)
     g.reduceClipRegion (gridArea.expanded (12));
     g.setColour (Theme::textFaint);
     g.setFont (Theme::font (10.5f));
-    g.drawText ("Drag to draw a line; drag its ends or the line to move them. Shift-drag up or down: louder or quieter. A sine glides along it, noise under it.", gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredLeft, true);
+    g.drawText ("Drag to draw a line; drag its ends or the line to move them. Shift: level or upright. Alt-drag up or down: louder or quieter. A sine glides along it, noise under it.", gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredLeft, true);
 
     const auto line = player.getLine();
     const auto start = toPanel (line.start()), end = toPanel (line.end());
@@ -2529,6 +2532,7 @@ void CalibrationPanel::refreshSpots()
     lineModeButton.setToggleState (line, juce::dontSendNotification);
     const bool stepped = player.isLineStepped();
     lineSweepSlider.setVisible (line);
+    lineSweepLabel.setVisible (line);
     lineStepsSlider.setVisible (false); // no steps any more
     for (auto& slider : lineLevelSliders)
         slider.setVisible (line);
@@ -3101,9 +3105,9 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
         lineGrab = toField (event.position);
         grabbedStartDb = player.getLineStartDb();
         grabbedEndDb = player.getLineEndDb();
-        if (event.mods.isShiftDown())
+        if (event.mods.isAltDown())
         {
-            // Shift pushes an end (or the line, both of them) forward or back, instead of moving it
+            // Alt pushes an end (or the line, both of them) forward or back, instead of moving it
             lineDrag = lineDrag == LineDrag::start ? LineDrag::startLevel : lineDrag == LineDrag::end ? LineDrag::endLevel
                      : lineDrag == LineDrag::move ? LineDrag::bothLevels : LineDrag::none;
             if (lineDrag != LineDrag::none)
@@ -3456,20 +3460,29 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             return;
         }
         auto line = player.getLine();
+        // Shift: level or upright, whichever the line's nearer, as it's seen; moving all of it, only across or only up and down
+        const bool snapping = event.mods.isShiftDown();
+        auto snapped = [&] (juce::Point<float> other)
+        {
+            const auto seen = toPanel (at) - toPanel (other);
+            return ! snapping ? at : std::abs (seen.x) >= std::abs (seen.y) ? juce::Point<float> (at.x, other.y) : juce::Point<float> (other.x, at.y);
+        };
         if (lineDrag == LineDrag::start)
         {
-            line.x1 = at.x;
-            line.y1 = at.y;
+            const auto to = snapped ({ line.x2, line.y2 });
+            line.x1 = to.x;
+            line.y1 = to.y;
         }
         else if (lineDrag == LineDrag::end)
         {
-            line.x2 = at.x;
-            line.y2 = at.y;
+            const auto to = snapped ({ line.x1, line.y1 });
+            line.x2 = to.x;
+            line.y2 = to.y;
         }
         else if (lineDrag == LineDrag::move)
         {
             // All of it, as far as it goes and still stays on the field
-            auto offset = at - lineGrab;
+            auto offset = snapped (lineGrab) - lineGrab;
             const auto& from = grabbedLine;
             offset.x = juce::jlimit (-std::min (from.x1, from.x2), 1.0f - std::max (from.x1, from.x2), offset.x);
             offset.y = juce::jlimit (-std::min (from.y1, from.y2), 1.0f - std::max (from.y1, from.y2), offset.y);
@@ -4097,7 +4110,7 @@ void CalibrationPanel::mouseMove (const juce::MouseEvent& event)
     if (isLineMode())
     {
         const auto hit = lineHitAt (event.position);
-        setMouseCursor (hit != LineDrag::none && event.mods.isShiftDown() ? juce::MouseCursor::UpDownResizeCursor
+        setMouseCursor (hit != LineDrag::none && event.mods.isAltDown() ? juce::MouseCursor::UpDownResizeCursor
                         : hit == LineDrag::move ? juce::MouseCursor::DraggingHandCursor
                         : hit != LineDrag::none ? juce::MouseCursor::PointingHandCursor
                         : gridArea.toFloat().contains (event.position) ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
@@ -4457,7 +4470,7 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
                                                                     { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
@@ -4595,7 +4608,6 @@ void CalibrationPanel::resized()
     symmetrySquareButton.setBounds (squareSizeButtons[0].getBounds());
     symmetryLineOnlyButton.setBounds (squareSizeButtons[0].getBounds().translated (0, 27));
     columnsSlider.setBounds (juce::Rectangle<int> (gridArea.getX() - 6, columnsStrip.getY(), gridArea.getWidth() + 12, 28));
-    lineSweepSlider.setBounds (columnsSlider.getBounds()); // Line mode's, where the columns are
     lineStepsSlider.setBounds (columnsSlider.getBounds());
     squarePathSpeedSlider.setBounds (columnsSlider.getBounds());
     symmetryBottom = columnsSlider.getBounds();

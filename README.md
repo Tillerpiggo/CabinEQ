@@ -191,14 +191,14 @@ loads the VST3 to EQ everything the Mac plays.
 - **Calibration, Line mode** (after Drag): draw a straight line on the same field (across is pan, up is frequency:
   the bottom of the field is **Range**'s left thumb, the top its right, spaced by Heights). Drag anywhere to draw a
   new one, drag either end to move it, drag the line to move all of it, or nudge it with the arrow keys. A sine
-  glides back and forth along it, always sounding, end to end in the **Sweep** time (0.25 to 30 s, 4 s to start;
-  double-click for it), and a noise burst across the range plays under it, at its pan, at the panel's speed,
+  glides back and forth along it, always sounding, there and back in the **Cycle** time (0.5 to 60 s, 8 s to start;
+  double-click for it), a slider in the controls column, and a noise burst across the range plays under it, at its pan, at the panel's speed,
   attack and release. **Glide gap** adds a second sine that many octaves above. The controls column shows only
-  what this mode uses: Volume (and the slope button), Sine dB (and Ear), Glide gap, Speed, Attack, Release and
+  what this mode uses: Volume (and the slope button), Sine dB (and Ear), Cycle, Glide gap, Speed, Attack, Release and
   Range. With Hold, it's one steady noise gliding along the line instead.
-  Each end of the line has a level (-24 to +12 dB, 0 to start), faded evenly in dB along the line, held or not: set them with the **Start** and **End** sliders beside the field, or Shift-drag an end on the
-  field up to push it forward (louder) or down to push it back (quieter), 1 dB every 8 pixels. Shift-dragging the
-  line pushes both ends together. A louder end is drawn bigger, with its level beside it. Double-click a slider for 0 dB.
+  Each end of the line has a level (-24 to +12 dB, 0 to start), faded evenly in dB along the line, held or not: set them with the **Start** and **End** sliders beside the field, or Alt-drag an end on the
+  field up to push it forward (louder) or down to push it back (quieter), 1 dB every 8 pixels. Alt-dragging the
+  line pushes both ends together. Hold Shift while dragging an end to snap the line level or upright, or while dragging the line to move it only across or only up and down. A louder end is drawn bigger, with its level beside it. Double-click a slider for 0 dB.
 - **Calibration, Range mode** (the panel's fifth mode): choose a range with the two-thumb Range slider (100 Hz to
   10 kHz to start). It's split into a bottom, a middle and a top, each a sharp band (48 dB an octave at both
   edges), so everything plays inside the range; the Middle slider is how much of the range, in octaves, the middle
