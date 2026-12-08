@@ -271,9 +271,17 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     setUpSlider (checkerColumnsSlider, juce::Slider::LinearHorizontal, 1, CalibrationPlayer::maxCheckerSize, 1, (int) state.getProperty (idCheckerColumns, 2));
     checkerColumnsSlider.setTooltip ("How many columns the board has, left to right. Changing it puts the checker pattern back.");
     setUpLabel (checkerColumnsLabel, "Columns");
-    setUpSlider (checkerPansSlider, juce::Slider::LinearHorizontal, 1, CalibrationPlayer::maxCheckerPans, 1, (int) state.getProperty (idCheckerPans, 16));
-    checkerPansSlider.setDoubleClickReturnValue (true, 16);
-    checkerPansSlider.setTooltip ("How many pannings there are across the whole field, each a noise of its own: a square is filled by as many as fall in its column. Never fewer than the columns. Double-click for 16.");
+    setUpSlider (checkerPansSlider, juce::Slider::LinearHorizontal, 1, CalibrationPlayer::maxCheckerPans, 1, (int) state.getProperty (idCheckerPans, (int) checkerColumnsSlider.getValue()));
+    checkerPansSlider.setDoubleClickReturnValue (true, checkerColumnsSlider.getValue());
+    checkerPansSlider.setTooltip ("How many pannings there are across the whole field, each a noise of its own: a square is filled by as many as fall in its column. "
+                                  "It follows the columns, one a square, whenever you change them; set it higher afterwards for more in each. Never fewer than the columns. Double-click for one a square.");
+    checkerColumnsSlider.onValueChange = [this]
+    {
+        // The pannings follow the columns: one a square, until they're set otherwise
+        checkerPansSlider.setDoubleClickReturnValue (true, checkerColumnsSlider.getValue());
+        checkerPansSlider.setValue (checkerColumnsSlider.getValue(), juce::dontSendNotification);
+        applySettings();
+    };
     setUpLabel (checkerPansLabel, "Pans");
     setUpSlider (checkerDelaySlider, juce::Slider::LinearHorizontal, 0.0, 100.0, 1.0, (double) state.getProperty (idCheckerDelay, 10.0));
     checkerDelaySlider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v)) + " ms"; };

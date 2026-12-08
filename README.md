@@ -192,7 +192,7 @@ loads the VST3 to EQ everything the Mac plays.
   (20 Hz at the bottom to 20 kHz at the top, each row as many octaves). **Rows** and **Columns** (1 to 24 each)
   set the board, which starts as a checker pattern (and goes back to it when you resize it); click a square to turn
   it on or off, or drag to turn the ones you cross the same way. The field is **Pans** pannings across (up to 96,
-  16 to start, never fewer than the columns), each with a noise of its own, so a square is filled by as many as fall
+  one a column to start and again whenever you change the columns, never fewer than the columns; set it higher for more in each square), each with a noise of its own, so a square is filled by as many as fall
   in its column. Each cycle is two turns at the panel's Speed: first noise across the whole spectrum at every
   panning whose column has a square on and the one panning either side of those (where there is one), then the board, each panning's noise cut sharply (48 dB an octave) to the
   rows that are on in its column, all at once. **Pan delay** (0 to 100 ms, 10 to start) is how long after each
