@@ -1372,6 +1372,11 @@ public:
     {
         return row >= 0 && row < maxCheckerSize && column >= 0 && column < maxCheckerSize && checkerCells[(size_t) (row * maxCheckerSize + column)].load();
     }
+    /// Flip: every so many boards, the squares that are on and the ones that are off change places; 0 for never
+    void setCheckerFlipEvery (int boards)  { checkerFlipEvery = juce::jlimit (0, 64, boards); }
+    bool isCheckerFlipped() const noexcept { return checkerFlipped.load(); }
+    /// A square as it's playing now: the other way about while it's flipped
+    bool isCheckerSounding (int row, int column) const noexcept { return isCheckerCell (row, column) != checkerFlipped.load(); }
     /// What's sounding: 1 the noise before the board, 2 the board, 0 neither yet
     int getCheckerPass() const noexcept    { return playing.load() ? checkerShown.load() : 0; }
     static double checkerEdge (int row, int rows) noexcept { return 20.0 * std::pow (1000.0, (double) row / (double) std::max (1, rows)); }
@@ -1850,6 +1855,8 @@ public:
                 checkerRunning = false;
                 checkerBoard = true; // so the first turn's the noise before it
                 checkerShown = 0;
+                checkerBoards = 0;
+                checkerFlipped = false;
             }
             if (checkerRunning && --checkerIn <= 0)
             {
@@ -2263,7 +2270,7 @@ private:
         const int column = juce::jlimit (0, columns - 1, index * columns / std::max (1, pans));
         bool any = false;
         for (int row = 0; row < rows; ++row)
-            any |= isCheckerCell (row, column);
+            any |= isCheckerSounding (row, column);
         if (! any)
             return;
 
@@ -2297,9 +2304,9 @@ private:
         }
         for (int row = 0; row < rows;)
         {
-            if (! isCheckerCell (row, column)) { ++row; continue; }
+            if (! isCheckerSounding (row, column)) { ++row; continue; }
             int last = row;
-            while (last + 1 < rows && isCheckerCell (last + 1, column))
+            while (last + 1 < rows && isCheckerSounding (last + 1, column))
                 ++last;
             sound.cutoff = row > 0 ? checkerEdge (row, rows) : 0.0;
             sound.top = last + 1 < rows ? std::min (checkerEdge (last + 1, rows), FilterDesign::maxFrequency (sampleRate) * 0.9) : 0.0;
@@ -2318,6 +2325,17 @@ private:
         {
             currentPosition = -1;
             checkerBoard = ! checkerBoard;
+            // Flip: after so many boards, the other squares, from the noise before them on
+            const int flipEvery = checkerFlipEvery.load();
+            if (flipEvery <= 0)
+                checkerFlipped = false;
+            else if (! checkerBoard && checkerBoards >= flipEvery)
+            {
+                checkerFlipped = ! checkerFlipped.load();
+                checkerBoards = 0;
+            }
+            if (checkerBoard)
+                ++checkerBoards;
             checkerShown = checkerBoard ? 2 : 1;
             checkerPan = 0;
             checkerIn = 0;
@@ -3478,6 +3496,9 @@ private:
     std::atomic<bool> glideOn { false };
     std::atomic<int> checkerRows { 2 }, checkerColumns { 2 }, checkerPans { 16 }, checkerShown { 0 };
     std::atomic<float> checkerDelayMs { 10.0f };
+    std::atomic<int> checkerFlipEvery { 0 };
+    std::atomic<bool> checkerFlipped { false };
+    int checkerBoards = 0; // audio thread: how many since the last flip
     std::array<std::atomic<bool>, (size_t) (maxCheckerSize * maxCheckerSize)> checkerCells {};
     bool checkerRunning = false, checkerBoard = true; // audio thread
     int checkerPan = 0, checkerIn = 0;

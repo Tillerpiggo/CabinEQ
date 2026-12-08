@@ -81,11 +81,12 @@ private:
     juce::Label glideLabel, glideGapLabel, lineSweepLabel;
     // Checker: a board of squares of noise, any of them on, all at once after noise across the spectrum
     juce::TextButton checkerModeButton { "Checker" };
-    juce::Slider checkerRowsSlider, checkerColumnsSlider, checkerPansSlider, checkerDelaySlider;
-    juce::Label checkerRowsLabel, checkerColumnsLabel, checkerPansLabel, checkerDelayLabel;
+    juce::Slider checkerRowsSlider, checkerColumnsSlider, checkerPansSlider, checkerDelaySlider, checkerFlipSlider;
+    juce::Label checkerRowsLabel, checkerColumnsLabel, checkerPansLabel, checkerDelayLabel, checkerFlipLabel;
     bool isCheckerMode() const { return mode() == CalibrationPlayer::Mode::checker; }
     bool checkerPainting = false, checkerPaintOn = false; // dragging across squares turns them all the way the first went
     int shownCheckerPass = 0;
+    bool shownCheckerFlipped = false;
     std::pair<int, int> checkerCellAt (juce::Point<float> onPanel) const; // row from the bottom, column; -1s off the board
     void resetCheckerCells();
     void saveCheckerCells();

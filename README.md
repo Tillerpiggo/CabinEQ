@@ -196,9 +196,9 @@ loads the VST3 to EQ everything the Mac plays.
   in its column. Each cycle is two turns at the panel's Speed: first noise across the whole spectrum at every
   panning whose column has a square on, then the board, each panning's noise cut sharply (48 dB an octave) to the
   rows that are on in its column, all at once. **Pan delay** (0 to 100 ms, 10 to start) is how long after each
-  panning the next to its right starts, in both turns; a turn lasts until its last panning has started, and the next comes the usual wait after that, so a long delay stretches the cycle and nothing is cut off. Nothing is made up for a band's width, so a square is that
+  panning the next to its right starts, in both turns; a turn lasts until its last panning has started, and the next comes the usual wait after that, so a long delay stretches the cycle and nothing is cut off. **Flip** (off to start) swaps the squares that are on with the ones that are off after every so many boards, and back after as many more; the board shows what's playing. Nothing is made up for a band's width, so a square is that
   slice of the noise before it, and all the pannings together are as loud as one burst. The controls column shows
-  only Volume (and the slope button), Rows, Columns, Pans, Pan delay, Speed, Attack and Release; the Band pass
+  only Volume (and the slope button), Rows, Columns, Pans, Pan delay, Flip, Speed, Attack and Release; the Band pass
   doesn't apply here.
 - **Calibration, Line mode** (after Drag): draw a straight line on the same field (across is pan, up is frequency:
   the bottom of the field is **Range**'s left thumb, the top its right, spaced by Heights). Drag anywhere to draw a

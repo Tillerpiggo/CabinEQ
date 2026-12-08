@@ -39,6 +39,7 @@ namespace
     const juce::Identifier idCheckerPans { "calibrationCheckerPans" };
     const juce::Identifier idCheckerDelay { "calibrationCheckerDelay" };
     const juce::Identifier idCheckerCells { "calibrationCheckerCells" };
+    const juce::Identifier idCheckerFlip { "calibrationCheckerFlip" };
     const juce::Identifier idNoiseFive { "calibrationNoiseFive" };
     const juce::Identifier idNoiseSides { "calibrationNoiseSides" };
     const juce::Identifier idSidePan { "calibrationSidePan" };
@@ -278,6 +279,12 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     checkerDelaySlider.setDoubleClickReturnValue (true, 10.0);
     checkerDelaySlider.setTooltip ("How long after each panning the next one to its right starts, in the noise before the board and in the board. 0 is all at once. Double-click for 10 ms.");
     setUpLabel (checkerDelayLabel, "Pan delay");
+    setUpSlider (checkerFlipSlider, juce::Slider::LinearHorizontal, 0, 16, 1, (int) state.getProperty (idCheckerFlip, 0));
+    checkerFlipSlider.textFromValueFunction = [] (double v) { return (int) v <= 0 ? juce::String ("Off") : "every " + juce::String ((int) v); };
+    checkerFlipSlider.setDoubleClickReturnValue (true, 0);
+    checkerFlipSlider.setTooltip ("Flip: after this many boards, the squares that are on and the ones that are off change places, and back again after as many more. "
+                                  "The board shows what's playing. Off never flips. Double-click for off.");
+    setUpLabel (checkerFlipLabel, "Flip");
     {
         // The squares as they were left, if the board's the size it was; otherwise the checker pattern
         player.setChecker ((int) checkerRowsSlider.getValue(), (int) checkerColumnsSlider.getValue());
@@ -2511,7 +2518,7 @@ void CalibrationPanel::paintCheckerMode (juce::Graphics& g)
         for (int column = 0; column < boardColumns; ++column)
         {
             const auto cell = juce::Rectangle<float> (field.getX() + cellWidth * (float) column, field.getBottom() - cellHeight * (float) (row + 1), cellWidth, cellHeight).reduced (1.0f);
-            const bool on = player.isCheckerCell (row, column);
+            const bool on = player.isCheckerSounding (row, column);
             // On, brighter while the board's sounding; off, just its place. The noise before it lights the whole columns faintly.
             g.setColour (on ? Theme::accent.withAlpha (pass == 2 ? 0.85f : 0.45f) : Theme::raisedHover.withAlpha (0.35f));
             g.fillRect (cell);
@@ -2523,7 +2530,7 @@ void CalibrationPanel::paintCheckerMode (juce::Graphics& g)
         const int column = juce::jlimit (0, boardColumns - 1, index * boardColumns / pans);
         bool any = false;
         for (int row = 0; row < boardRows; ++row)
-            any |= player.isCheckerCell (row, column);
+            any |= player.isCheckerSounding (row, column);
         const float x = field.getX() + field.getWidth() * ((float) index + 0.5f) / (float) pans;
         g.setColour (any ? (pass == 1 ? Theme::accentBright : Theme::accent.withAlpha (0.7f)) : Theme::textFaint.withAlpha (0.4f));
         g.fillRect (juce::Rectangle<float> (2.0f, 5.0f).withCentre ({ x, field.getBottom() + 1.0f }));
@@ -3001,7 +3008,7 @@ void CalibrationPanel::updateSineControls()
                                                                     &bandPassSlider, &bandPassLabel, &bandPassText })
         component->setVisible (! checker);
     for (auto* component : std::initializer_list<juce::Component*> { &checkerRowsSlider, &checkerRowsLabel, &checkerColumnsSlider, &checkerColumnsLabel,
-                                                                    &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel })
+                                                                    &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel })
         component->setVisible (checker);
     for (auto* component : std::initializer_list<juce::Component*> { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton,
                                                                     &comparePanSlider, &comparePanLabel, &sineReferenceButton, &sidePanSlider, &sidePanLabel, &noiseSidesButton,
@@ -3089,6 +3096,7 @@ void CalibrationPanel::applySettings()
     }
     player.setCheckerPans ((int) checkerPansSlider.getValue());
     player.setCheckerDelayMs ((float) checkerDelaySlider.getValue());
+    player.setCheckerFlipEvery ((int) checkerFlipSlider.getValue());
     player.setSidePan ((float) sidePanSlider.getValue());
     player.setSideGapMs ((float) sideGapSlider.getValue());
     player.setDepthRepeats ((int) repeatsSlider.getValue());
@@ -3130,6 +3138,7 @@ void CalibrationPanel::applySettings()
     state.setProperty (idCheckerColumns, (int) checkerColumnsSlider.getValue(), nullptr);
     state.setProperty (idCheckerPans, (int) checkerPansSlider.getValue(), nullptr);
     state.setProperty (idCheckerDelay, checkerDelaySlider.getValue(), nullptr);
+    state.setProperty (idCheckerFlip, (int) checkerFlipSlider.getValue(), nullptr);
     state.setProperty (idSidePan, sidePanSlider.getValue(), nullptr);
     state.setProperty (idSideGap, sideGapSlider.getValue(), nullptr);
     state.setProperty (idRepeats, (int) repeatsSlider.getValue(), nullptr);
@@ -3181,9 +3190,10 @@ void CalibrationPanel::timerCallback()
         repaint();
     }
 
-    if (isCheckerMode() && player.getCheckerPass() != shownCheckerPass)
+    if (isCheckerMode() && (player.getCheckerPass() != shownCheckerPass || player.isCheckerFlipped() != shownCheckerFlipped))
     {
         shownCheckerPass = player.getCheckerPass();
+        shownCheckerFlipped = player.isCheckerFlipped();
         repaint (gridArea.expanded (16));
     }
     if (isShowingSpots())
@@ -3235,8 +3245,8 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
         if (row >= 0)
         {
             checkerPainting = true;
-            checkerPaintOn = ! player.isCheckerCell (row, column);
-            player.setCheckerCell (row, column, checkerPaintOn);
+            checkerPaintOn = ! player.isCheckerSounding (row, column); // as it's shown, flipped or not
+            player.setCheckerCell (row, column, checkerPaintOn != player.isCheckerFlipped());
             saveCheckerCells();
             startPlaying();
             repaint();
@@ -3598,9 +3608,9 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
     if (isCheckerMode())
     {
         const auto [row, column] = checkerCellAt (event.position);
-        if (checkerPainting && row >= 0 && player.isCheckerCell (row, column) != checkerPaintOn)
+        if (checkerPainting && row >= 0 && player.isCheckerSounding (row, column) != checkerPaintOn)
         {
-            player.setCheckerCell (row, column, checkerPaintOn);
+            player.setCheckerCell (row, column, checkerPaintOn != player.isCheckerFlipped());
             saveCheckerCells();
             repaint();
         }
@@ -4636,7 +4646,7 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
                                                                     { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
