@@ -1383,6 +1383,8 @@ public:
         const int columns = std::max (1, checkerColumns.load());
         return at < 0 ? std::pair { -1, -1 } : std::pair { checkerRows.load() - 1 - at / columns, at % columns };
     }
+    /// Sides: the noise before a square also at the one panning either side of it; off, just under it
+    void setCheckerSides (bool on)         { checkerSides = on; }
     /// Flip: every so many boards (in turn, every so many times through them), the squares that are on and the ones that are off change places; 0 for never
     void setCheckerFlipEvery (int boards)  { checkerFlipEvery = juce::jlimit (0, 64, boards); }
     bool isCheckerFlipped() const noexcept { return checkerFlipped.load(); }
@@ -2304,7 +2306,7 @@ private:
             return false;
         };
         // The noise before the board: under what's about to play, and the one panning either side of it
-        if (! (plays (index) || (! checkerBoard && (plays (index - 1) || plays (index + 1)))))
+        if (! (plays (index) || (! checkerBoard && checkerSides.load() && (plays (index - 1) || plays (index + 1)))))
             return;
 
         Sound sound;
@@ -2417,7 +2419,7 @@ private:
                 const int column = checkerTurn % columns;
                 checkerPan = (column * pans + columns - 1) / columns;
                 checkerPanEnd = ((column + 1) * pans + columns - 1) / columns;
-                if (! checkerBoard)
+                if (! checkerBoard && checkerSides.load())
                 {
                     // The noise before it: under it, and the one panning either side
                     checkerPan = std::max (0, checkerPan - 1);
@@ -3587,7 +3589,7 @@ private:
     std::atomic<int> checkerRows { 2 }, checkerColumns { 2 }, checkerPans { 16 }, checkerShown { 0 };
     std::atomic<float> checkerDelayMs { 10.0f };
     std::atomic<int> checkerFlipEvery { 0 };
-    std::atomic<bool> checkerFlipped { false }, checkerInTurn { true };
+    std::atomic<bool> checkerFlipped { false }, checkerInTurn { true }, checkerSides { false };
     std::atomic<int> checkerTurnShown { -1 };
     int checkerTurn = -1, checkerPanEnd = 0, checkerDepthLevel = 0; // audio thread
     float checkerLevelDb = 0.0f;

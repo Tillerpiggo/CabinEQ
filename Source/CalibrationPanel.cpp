@@ -41,6 +41,7 @@ namespace
     const juce::Identifier idCheckerCells { "calibrationCheckerCells" };
     const juce::Identifier idCheckerFlip { "calibrationCheckerFlip" };
     const juce::Identifier idCheckerInTurn { "calibrationCheckerInTurn" };
+    const juce::Identifier idCheckerSides { "calibrationCheckerSides" };
     const juce::Identifier idNoiseFive { "calibrationNoiseFive" };
     const juce::Identifier idNoiseSides { "calibrationNoiseSides" };
     const juce::Identifier idSidePan { "calibrationSidePan" };
@@ -306,6 +307,16 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         repaint();
     };
     addAndMakeVisible (checkerInTurnButton);
+    checkerSidesButton.setClickingTogglesState (true);
+    checkerSidesButton.setToggleState (state.getProperty (idCheckerSides, false), juce::dontSendNotification);
+    player.setCheckerSides (checkerSidesButton.getToggleState());
+    checkerSidesButton.setTooltip ("The noise before a square also plays at the one panning to its left and the one to its right, where there is one. Off, it's just under the square.");
+    checkerSidesButton.onClick = [this]
+    {
+        player.setCheckerSides (checkerSidesButton.getToggleState());
+        processor.parameters.state.setProperty (idCheckerSides, checkerSidesButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (checkerSidesButton);
     {
         // The squares as they were left, if the board's the size it was; otherwise the checker pattern
         player.setChecker ((int) checkerRowsSlider.getValue(), (int) checkerColumnsSlider.getValue());
@@ -3038,7 +3049,7 @@ void CalibrationPanel::updateSineControls()
                                                                     &bandPassSlider, &bandPassLabel, &bandPassText })
         component->setVisible (! checker);
     for (auto* component : std::initializer_list<juce::Component*> { &checkerRowsSlider, &checkerRowsLabel, &checkerColumnsSlider, &checkerColumnsLabel,
-                                                                    &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel, &checkerInTurnButton })
+                                                                    &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel, &checkerInTurnButton, &checkerSidesButton })
         component->setVisible (checker);
     for (auto* component : std::initializer_list<juce::Component*> { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton,
                                                                     &comparePanSlider, &comparePanLabel, &sineReferenceButton, &sidePanSlider, &sidePanLabel, &noiseSidesButton,
@@ -4716,6 +4727,8 @@ void CalibrationPanel::resized()
             bandPassText.setBounds (row.removeFromRight (76));
         if (slider == &sideGapSlider)
             noiseFiveButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
+        if (slider == &checkerDelaySlider)
+            checkerSidesButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         if (slider == &checkerFlipSlider)
             checkerInTurnButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         if (slider == &glideSlider)
