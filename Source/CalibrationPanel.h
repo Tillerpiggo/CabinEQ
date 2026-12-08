@@ -87,6 +87,8 @@ private:
     bool checkerPainting = false, checkerPaintOn = false; // dragging across squares turns them all the way the first went
     int shownCheckerPass = 0;
     bool shownCheckerFlipped = false;
+    int shownCheckerTurn = -1;
+    juce::TextButton checkerInTurnButton { "1x1" }; // one square at a time, in reading order
     std::pair<int, int> checkerCellAt (juce::Point<float> onPanel) const; // row from the bottom, column; -1s off the board
     void resetCheckerCells();
     void saveCheckerCells();

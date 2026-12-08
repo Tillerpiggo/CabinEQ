@@ -40,6 +40,7 @@ namespace
     const juce::Identifier idCheckerDelay { "calibrationCheckerDelay" };
     const juce::Identifier idCheckerCells { "calibrationCheckerCells" };
     const juce::Identifier idCheckerFlip { "calibrationCheckerFlip" };
+    const juce::Identifier idCheckerInTurn { "calibrationCheckerInTurn" };
     const juce::Identifier idNoiseFive { "calibrationNoiseFive" };
     const juce::Identifier idNoiseSides { "calibrationNoiseSides" };
     const juce::Identifier idSidePan { "calibrationSidePan" };
@@ -285,6 +286,18 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     checkerFlipSlider.setTooltip ("Flip: after this many boards, the squares that are on and the ones that are off change places, and back again after as many more. "
                                   "The board shows what's playing. Off never flips. Double-click for off.");
     setUpLabel (checkerFlipLabel, "Flip");
+    checkerInTurnButton.setClickingTogglesState (true);
+    checkerInTurnButton.setToggleState (state.getProperty (idCheckerInTurn, true), juce::dontSendNotification);
+    player.setCheckerInTurn (checkerInTurnButton.getToggleState());
+    checkerInTurnButton.setTooltip ("One square at a time, as the grid's dots go: the squares that are on play in reading order from the top left, "
+                                    "each after noise across the spectrum where it is. Off, the whole board plays at once. Flip then counts times through the board.");
+    checkerInTurnButton.onClick = [this]
+    {
+        player.setCheckerInTurn (checkerInTurnButton.getToggleState());
+        processor.parameters.state.setProperty (idCheckerInTurn, checkerInTurnButton.getToggleState(), nullptr);
+        repaint();
+    };
+    addAndMakeVisible (checkerInTurnButton);
     {
         // The squares as they were left, if the board's the size it was; otherwise the checker pattern
         player.setChecker ((int) checkerRowsSlider.getValue(), (int) checkerColumnsSlider.getValue());
@@ -2501,6 +2514,7 @@ void CalibrationPanel::paintCheckerMode (juce::Graphics& g)
     const int boardRows = player.getCheckerRows(), boardColumns = player.getCheckerColumns(), pans = player.getCheckerPans();
     const float cellWidth = field.getWidth() / (float) boardColumns, cellHeight = field.getHeight() / (float) boardRows;
     const int pass = player.getCheckerPass();
+    const auto turn = player.getCheckerTurn();
 
     g.setFont (Theme::font (10.5f));
     g.setColour (Theme::textFaint);
@@ -2520,8 +2534,15 @@ void CalibrationPanel::paintCheckerMode (juce::Graphics& g)
             const auto cell = juce::Rectangle<float> (field.getX() + cellWidth * (float) column, field.getBottom() - cellHeight * (float) (row + 1), cellWidth, cellHeight).reduced (1.0f);
             const bool on = player.isCheckerSounding (row, column);
             // On, brighter while the board's sounding; off, just its place. The noise before it lights the whole columns faintly.
-            g.setColour (on ? Theme::accent.withAlpha (pass == 2 ? 0.85f : 0.45f) : Theme::raisedHover.withAlpha (0.35f));
+            // In turn, the one whose turn it is: outlined for the noise before it, bright as it plays
+            const bool inTurn = player.isCheckerInTurn(), isTurn = turn.first == row && turn.second == column;
+            g.setColour (on ? Theme::accent.withAlpha (inTurn ? (isTurn && pass == 2 ? 0.95f : 0.4f) : pass == 2 ? 0.85f : 0.45f) : Theme::raisedHover.withAlpha (0.35f));
             g.fillRect (cell);
+            if (inTurn && isTurn)
+            {
+                g.setColour (Theme::accentBright);
+                g.drawRect (cell, 2.0f);
+            }
         }
 
     // The pannings, as ticks along the bottom: lit where a column has something on
@@ -2532,6 +2553,7 @@ void CalibrationPanel::paintCheckerMode (juce::Graphics& g)
         for (int row = 0; row < boardRows; ++row)
             any |= player.isCheckerSounding (row, column);
         const float x = field.getX() + field.getWidth() * ((float) index + 0.5f) / (float) pans;
+        any &= turn.second < 0 || turn.second == column;
         g.setColour (any ? (pass == 1 ? Theme::accentBright : Theme::accent.withAlpha (0.7f)) : Theme::textFaint.withAlpha (0.4f));
         g.fillRect (juce::Rectangle<float> (2.0f, 5.0f).withCentre ({ x, field.getBottom() + 1.0f }));
     }
@@ -3008,7 +3030,7 @@ void CalibrationPanel::updateSineControls()
                                                                     &bandPassSlider, &bandPassLabel, &bandPassText })
         component->setVisible (! checker);
     for (auto* component : std::initializer_list<juce::Component*> { &checkerRowsSlider, &checkerRowsLabel, &checkerColumnsSlider, &checkerColumnsLabel,
-                                                                    &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel })
+                                                                    &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel, &checkerInTurnButton })
         component->setVisible (checker);
     for (auto* component : std::initializer_list<juce::Component*> { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton,
                                                                     &comparePanSlider, &comparePanLabel, &sineReferenceButton, &sidePanSlider, &sidePanLabel, &noiseSidesButton,
@@ -3190,8 +3212,9 @@ void CalibrationPanel::timerCallback()
         repaint();
     }
 
-    if (isCheckerMode() && (player.getCheckerPass() != shownCheckerPass || player.isCheckerFlipped() != shownCheckerFlipped))
+    if (isCheckerMode() && (player.getCheckerPass() != shownCheckerPass || player.isCheckerFlipped() != shownCheckerFlipped || player.getCheckerTurn().first * 100 + player.getCheckerTurn().second != shownCheckerTurn))
     {
+        shownCheckerTurn = player.getCheckerTurn().first * 100 + player.getCheckerTurn().second;
         shownCheckerPass = player.getCheckerPass();
         shownCheckerFlipped = player.isCheckerFlipped();
         repaint (gridArea.expanded (16));
@@ -4684,6 +4707,8 @@ void CalibrationPanel::resized()
             bandPassText.setBounds (row.removeFromRight (76));
         if (slider == &sideGapSlider)
             noiseFiveButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
+        if (slider == &checkerFlipSlider)
+            checkerInTurnButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         if (slider == &glideSlider)
             glideButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &volumeSlider)

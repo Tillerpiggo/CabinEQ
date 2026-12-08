@@ -1372,7 +1372,18 @@ public:
     {
         return row >= 0 && row < maxCheckerSize && column >= 0 && column < maxCheckerSize && checkerCells[(size_t) (row * maxCheckerSize + column)].load();
     }
-    /// Flip: every so many boards, the squares that are on and the ones that are off change places; 0 for never
+    /// In turn: one square at a time, in reading order from the top left, each after noise across the spectrum where it is;
+    /// off, the whole board at once
+    void setCheckerInTurn (bool on)        { checkerInTurn = on; }
+    bool isCheckerInTurn() const noexcept  { return checkerInTurn.load(); }
+    /// The square whose turn it is, as { row from the bottom, column }, or -1s
+    std::pair<int, int> getCheckerTurn() const noexcept
+    {
+        const int at = playing.load() && checkerInTurn.load() ? checkerTurnShown.load() : -1;
+        const int columns = std::max (1, checkerColumns.load());
+        return at < 0 ? std::pair { -1, -1 } : std::pair { checkerRows.load() - 1 - at / columns, at % columns };
+    }
+    /// Flip: every so many boards (in turn, every so many times through them), the squares that are on and the ones that are off change places; 0 for never
     void setCheckerFlipEvery (int boards)  { checkerFlipEvery = juce::jlimit (0, 64, boards); }
     bool isCheckerFlipped() const noexcept { return checkerFlipped.load(); }
     /// A square as it's playing now: the other way about while it's flipped
@@ -1857,16 +1868,19 @@ public:
                 checkerShown = 0;
                 checkerBoards = 0;
                 checkerFlipped = false;
+                checkerTurn = -1;
+                checkerTurnShown = -1;
             }
             if (checkerRunning && --checkerIn <= 0)
             {
                 const int pans = getCheckerPans();
+                const int end = std::min (pans, checkerPanEnd);
                 const int gap = (int) ((double) checkerDelayMs.load() * 0.001 * sampleRate);
                 do
                     playCheckerPan (checkerPan++, pans);
-                while (checkerPan < pans && gap <= 0);
+                while (checkerPan < end && gap <= 0);
                 checkerIn = gap;
-                checkerRunning = checkerPan < pans;
+                checkerRunning = checkerPan < end;
             }
             if (checkerRunning)
                 samplesUntilNext = interval; // the next turn waits for the last panning: a turn's as long as its pannings take, and then the usual wait
@@ -2268,9 +2282,15 @@ private:
     {
         const int rows = checkerRows.load(), columns = checkerColumns.load();
         const int column = juce::jlimit (0, columns - 1, index * columns / std::max (1, pans));
+        // In turn: just the one square
+        const int turn = checkerInTurn.load() ? checkerTurn : -2;
+        if (turn == -1 || (turn >= 0 && turn % columns != column))
+            return;
+        const int turnRow = turn >= 0 ? rows - 1 - turn / columns : -1;
+        auto sounding = [&] (int row) { return turn >= 0 ? row == turnRow : isCheckerSounding (row, column); };
         bool any = false;
         for (int row = 0; row < rows; ++row)
-            any |= isCheckerSounding (row, column);
+            any |= sounding (row);
         if (! any)
             return;
 
@@ -2304,9 +2324,9 @@ private:
         }
         for (int row = 0; row < rows;)
         {
-            if (! isCheckerSounding (row, column)) { ++row; continue; }
+            if (! sounding (row)) { ++row; continue; }
             int last = row;
-            while (last + 1 < rows && isCheckerSounding (last + 1, column))
+            while (last + 1 < rows && sounding (last + 1))
                 ++last;
             sound.cutoff = row > 0 ? checkerEdge (row, rows) : 0.0;
             sound.top = last + 1 < rows ? std::min (checkerEdge (last + 1, rows), FilterDesign::maxFrequency (sampleRate) * 0.9) : 0.0;
@@ -2327,17 +2347,58 @@ private:
             checkerBoard = ! checkerBoard;
             // Flip: after so many boards, the other squares, from the noise before them on
             const int flipEvery = checkerFlipEvery.load();
+            const bool inTurn = checkerInTurn.load();
+            const int rows = checkerRows.load(), columns = checkerColumns.load(), pans = getCheckerPans();
+            // The next square that's on after this one, in reading order from the top left; -1 when there's none left
+            auto nextTurn = [&] (int after)
+            {
+                for (int at = after + 1; at < rows * columns; ++at)
+                    if (isCheckerSounding (rows - 1 - at / columns, at % columns))
+                        return at;
+                return -1;
+            };
             if (flipEvery <= 0)
                 checkerFlipped = false;
-            else if (! checkerBoard && checkerBoards >= flipEvery)
+            if (! inTurn)
             {
-                checkerFlipped = ! checkerFlipped.load();
-                checkerBoards = 0;
+                checkerTurn = -1;
+                if (flipEvery > 0 && ! checkerBoard && checkerBoards >= flipEvery)
+                {
+                    checkerFlipped = ! checkerFlipped.load();
+                    checkerBoards = 0;
+                }
+                if (checkerBoard)
+                    ++checkerBoards;
             }
-            if (checkerBoard)
-                ++checkerBoards;
+            else if (! checkerBoard || checkerTurn < 0)
+            {
+                checkerTurn = nextTurn (std::min (checkerTurn, rows * columns));
+                if (checkerTurn < 0)
+                {
+                    // Through them all: again from the first, flipped if it's time
+                    if (flipEvery > 0 && ++checkerBoards >= flipEvery)
+                    {
+                        checkerFlipped = ! checkerFlipped.load();
+                        checkerBoards = 0;
+                    }
+                    checkerTurn = nextTurn (-1);
+                }
+            }
+            checkerTurnShown = checkerTurn;
             checkerShown = checkerBoard ? 2 : 1;
             checkerPan = 0;
+            checkerPanEnd = pans;
+            if (inTurn && checkerTurn >= 0)
+            {
+                // Just its column's pannings, so it doesn't wait for the ones to its left
+                const int column = checkerTurn % columns;
+                checkerPan = (column * pans + columns - 1) / columns;
+                checkerPanEnd = ((column + 1) * pans + columns - 1) / columns;
+            }
+            else if (inTurn)
+            {
+                checkerPanEnd = 0; // nothing's on
+            }
             checkerIn = 0;
             checkerRunning = true;
             return;
@@ -3497,7 +3558,9 @@ private:
     std::atomic<int> checkerRows { 2 }, checkerColumns { 2 }, checkerPans { 16 }, checkerShown { 0 };
     std::atomic<float> checkerDelayMs { 10.0f };
     std::atomic<int> checkerFlipEvery { 0 };
-    std::atomic<bool> checkerFlipped { false };
+    std::atomic<bool> checkerFlipped { false }, checkerInTurn { true };
+    std::atomic<int> checkerTurnShown { -1 };
+    int checkerTurn = -1, checkerPanEnd = 0; // audio thread
     int checkerBoards = 0; // audio thread: how many since the last flip
     std::array<std::atomic<bool>, (size_t) (maxCheckerSize * maxCheckerSize)> checkerCells {};
     bool checkerRunning = false, checkerBoard = true; // audio thread
