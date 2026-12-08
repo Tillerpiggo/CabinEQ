@@ -1861,6 +1861,8 @@ public:
                 checkerIn = gap;
                 checkerRunning = checkerPan < pans;
             }
+            if (checkerRunning)
+                samplesUntilNext = interval; // the next turn waits for the last panning: a turn's as long as its pannings take, and then the usual wait
 
             // Noise first: the sines that were put off, as their turns come
             if (! isPlaying)
