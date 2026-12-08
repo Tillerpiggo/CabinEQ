@@ -188,18 +188,15 @@ loads the VST3 to EQ everything the Mac plays.
   Where each dot is on the field is where it plays; how far it's turned toward you is how loud, 18 dB louder for a
   whole field's width nearer (and quieter away), so the middle is always as loud. Nearer dots are drawn bigger, and
   each end shows its dB. Double-click to lay it flat again.
-- **Calibration, Line mode** (after Drag): draw a straight line on the same field (across is pan, up is height, by
-  the Heights spacing and the calibration's band settings, as in Drag mode). Drag anywhere to draw a new one, drag
-  either end to move it, drag the line to move all of it, or nudge it with the arrow keys. A point goes back and
-  forth along it, end to end in the **Sweep** time (0.25 to 30 s, 4 s to start; double-click for it), and each
-  burst plays wherever the point has got to, at the panel's speed, attack and release. With Hold, it's one steady
-  noise gliding along the line instead. That's **Glide**; **Steps**, beside it, divides the line into evenly spaced
-  **Positions** (2 to 24, 8 to start; both ends are positions) and plays them one at a time, there and back, the
-  ends once each way. They're a row of dots, so Repeats sets how many times each position plays before the next
-  (picking Steps sets On each to Dot for that), and Depth, Floor and the other On each choices work as on the grid.
-  With Hold, every position plays at once.
-  Each end of the line has a level (-24 to +12 dB, 0 to start), faded evenly in dB along the line, gliding or in
-  steps, held or not: set them with the **Start** and **End** sliders beside the field, or Shift-drag an end on the
+- **Calibration, Line mode** (after Drag): draw a straight line on the same field (across is pan, up is frequency:
+  the bottom of the field is **Range**'s left thumb, the top its right, spaced by Heights). Drag anywhere to draw a
+  new one, drag either end to move it, drag the line to move all of it, or nudge it with the arrow keys. A sine
+  glides back and forth along it, always sounding, end to end in the **Sweep** time (0.25 to 30 s, 4 s to start;
+  double-click for it), and a noise burst across the range plays under it, at its pan, at the panel's speed,
+  attack and release. **Glide gap** adds a second sine that many octaves above. The controls column shows only
+  what this mode uses: Volume (and the slope button), Sine dB (and Ear), Glide gap, Speed, Attack, Release and
+  Range. With Hold, it's one steady noise gliding along the line instead.
+  Each end of the line has a level (-24 to +12 dB, 0 to start), faded evenly in dB along the line, held or not: set them with the **Start** and **End** sliders beside the field, or Shift-drag an end on the
   field up to push it forward (louder) or down to push it back (quieter), 1 dB every 8 pixels. Shift-dragging the
   line pushes both ends together. A louder end is drawn bigger, with its level beside it. Double-click a slider for 0 dB.
 - **Calibration, Range mode** (the panel's fifth mode): choose a range with the two-thumb Range slider (100 Hz to

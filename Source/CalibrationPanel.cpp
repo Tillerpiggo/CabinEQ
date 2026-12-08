@@ -1277,8 +1277,8 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     triangleModeButton.setClickingTogglesState (false);
     addAndMakeVisible (triangleModeButton);
     lineModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::line); };
-    lineModeButton.setTooltip ("Draw a line on the field: a point goes back and forth along it, and the bursts play wherever it's got to. "
-                               "Across is from your left ear to your right, and up is higher.");
+    lineModeButton.setTooltip ("Draw a line on the field: a sine glides back and forth along it, always sounding, with noise bursts under it where it's got to. "
+                               "Across is from your left ear to your right, and up is a higher frequency (Range sets the bottom's and the top's).");
     lineModeButton.setClickingTogglesState (false);
     addAndMakeVisible (lineModeButton);
     lineSweepSlider.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -1426,6 +1426,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     setWantsKeyboardFocus (true);
     applySettings();
     refreshSpots();
+    updateSineControls(); // now the mode's known: Line mode has only its own controls
     updateButtons();
     startTimerHz (30);
 }
@@ -2429,7 +2430,7 @@ void CalibrationPanel::paintLineMode (juce::Graphics& g)
     g.reduceClipRegion (gridArea.expanded (12));
     g.setColour (Theme::textFaint);
     g.setFont (Theme::font (10.5f));
-    g.drawText ("Drag to draw a line; drag its ends or the line to move them. Shift-drag up or down: louder or quieter.", gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredLeft, true);
+    g.drawText ("Drag to draw a line; drag its ends or the line to move them. Shift-drag up or down: louder or quieter. A sine glides along it, noise under it.", gridArea.reduced (8, 4).removeFromTop (16), juce::Justification::centredLeft, true);
 
     const auto line = player.getLine();
     const auto start = toPanel (line.start()), end = toPanel (line.end());
@@ -2507,7 +2508,7 @@ void CalibrationPanel::setMode (CalibrationPlayer::Mode mode)
     if (mode == CalibrationPlayer::Mode::finder)
         finderView.apply();
     refreshSpots();
-    resized();
+    updateSineControls(); // Line mode has only its own
     repaint();
     if (onModeChanged)
         onModeChanged();
@@ -2527,8 +2528,8 @@ void CalibrationPanel::refreshSpots()
     triangleView.setVisible (isTriangleMode());
     lineModeButton.setToggleState (line, juce::dontSendNotification);
     const bool stepped = player.isLineStepped();
-    lineSweepSlider.setVisible (line && ! stepped);
-    lineStepsSlider.setVisible (line && stepped);
+    lineSweepSlider.setVisible (line);
+    lineStepsSlider.setVisible (false); // no steps any more
     for (auto& slider : lineLevelSliders)
         slider.setVisible (line);
     lineLevelSliders[0].setValue (player.getLineStartDb(), juce::dontSendNotification);
@@ -2536,7 +2537,7 @@ void CalibrationPanel::refreshSpots()
     lineStepsSlider.setValue (player.getLineSteps(), juce::dontSendNotification);
     for (size_t i = 0; i < lineStyleButtons.size(); ++i)
     {
-        lineStyleButtons[i].setVisible (line);
+        lineStyleButtons[i].setVisible (false);
         lineStyleButtons[i].setToggleState ((i == 1) == stepped, juce::dontSendNotification);
     }
     rangeModeButton.setToggleState (range, juce::dontSendNotification);
@@ -2881,7 +2882,17 @@ void CalibrationPanel::updateSineControls()
 {
     // Sine: the band pass is the sines' range, bottom to top; the noise's own options (its slope, the top line,
     // where its top is and how wide) aren't there
-    const bool sine = player.isSine();
+    // Line mode is a sine gliding with noise under it: just the volume, the sine's level, its second sine, the noise's
+    // timing and the range
+    const bool line = isLineMode();
+    const bool sine = player.isSine() || line;
+    for (auto* component : std::initializer_list<juce::Component*> { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton,
+                                                                    &comparePanSlider, &comparePanLabel, &sineReferenceButton, &sidePanSlider, &sidePanLabel, &noiseSidesButton,
+                                                                    &sideGapSlider, &sideGapLabel, &noiseFiveButton, &glideSlider, &glideLabel, &glideButton,
+                                                                    &depthSlider, &depthLabel, &depthReverseButton, &repeatsSlider, &repeatsLabel, &depthUnitLabel,
+                                                                    &depthUnitButtons[0], &depthUnitButtons[1], &depthUnitButtons[2], &depthUnitButtons[3], &depthUnitButtons[4], &depthUnitButtons[5],
+                                                                    &floorSlider, &floorLabel })
+        component->setVisible (! line);
     for (auto* component : std::initializer_list<juce::Component*> { &slopeSlider, &slopeLabel, &topLineSlider, &topLineLabel, &lowPassSlider, &lowPassLabel,
                                                                     &topEdgeButtons[0], &topEdgeButtons[1], &topEdgeButtons[2], &topEdgeButtons[3], &topEdgeButtons[4], &topEdgeButtons[5] })
         component->setVisible (! sine);
@@ -2895,7 +2906,8 @@ void CalibrationPanel::updateSineControls()
 
 void CalibrationPanel::updateBandPassText()
 {
-    const bool high = player.isHighPassing() || player.isSine(), low = player.isLowPassing() || player.isSine();
+    const bool sines = player.isSine() || isLineMode();
+    const bool high = player.isHighPassing() || sines, low = player.isLowPassing() || sines;
     bandPassText.setText (! high && ! low ? juce::String ("Off")
                           : (high ? Format::frequencyShort (player.getHighPass()) : juce::String ("20")) + " - "
                                 + (low ? Format::frequencyShort (player.getLowPass()) : juce::String ("20k")),
@@ -4452,7 +4464,7 @@ void CalibrationPanel::resized()
     const int rowHeight = std::min (30, controls.getHeight() / ((int) rows.size() + 2)); // and what the depth works on, and the sine's row
     for (auto [slider, label] : rows)
     {
-        if (slider == &floorSlider)
+        if (slider == &floorSlider && depthUnitLabel.isVisible())
         {
             // Dot | Row | Col | Cycle, between the repeats and the floor
             auto row = controls.removeFromTop (rowHeight);
@@ -4463,8 +4475,8 @@ void CalibrationPanel::resized()
                 button.setBounds (row.removeFromLeft (each));
         }
 
-        if (! slider->isVisible() && (slider == &slopeSlider || slider == &topLineSlider || slider == &lowPassSlider))
-            continue; // Sine has none of these
+        if (! slider->isVisible())
+            continue; // Sine has no slope, top line or width; Line mode only its own
 
         if (slider == &lowPassSlider && topEdgeButtons[0].isVisible())
         {
@@ -4496,7 +4508,7 @@ void CalibrationPanel::resized()
         if (slider == &depthSlider)
             depthReverseButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         slider->setBounds (row.withSizeKeepingCentre (row.getWidth(), std::min (28, rowHeight)));
-        if (slider == &volumeSlider)
+        if (slider == &volumeSlider && sineButton.isVisible())
         {
             // Sine | Noise | Once | x8, a row of their own under the volume
             auto sineRow = controls.removeFromTop (rowHeight);
@@ -4623,7 +4635,7 @@ void CalibrationPanel::resized()
     layoutSquareLevels();
     {
         // The ends' levels, side by side under Glide and Steps, captioned under the field
-        const int top = gridArea.getY() - 4 + 2 * 30 + 6;
+        const int top = gridArea.getY() - 4;
         auto strip = juce::Rectangle<int> (rowsStrip.getX(), top, rowsStrip.getWidth() - 2, gridArea.getBottom() - top + 4);
         lineLevelSliders[0].setBounds (strip.removeFromLeft (strip.getWidth() / 2));
         lineLevelSliders[1].setBounds (strip);

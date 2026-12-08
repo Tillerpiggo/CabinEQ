@@ -27,9 +27,9 @@
     share a pan range: with more than one pan step, each spot plays at that many
     positions across it, left to right, before the next spot plays.
 
-    In line mode it plays along a straight line you draw on the field (across is pan, up is height, as in
-    Drag mode): a point travels back and forth along it, end to end in the sweep time, and each burst plays
-    wherever the point has got to. Held, it's one noise gliding along the line.
+    In line mode a sine glides along a straight line you draw on the field (across is pan, up is its frequency):
+    a point travels back and forth along it, end to end in the sweep time, the sine always sounding where it is,
+    and each noise burst plays under it at its pan. Held, it's one noise gliding along the line.
 
     Constant plays everything that would play in turn all at once instead, as steady noise with no
     envelope: each position its own noise, held until it stops.
@@ -492,7 +492,7 @@ public:
     /// Or, in steps, the line divided into this many positions, both its ends among them, played one at a time there
     /// and back (the ends once each way): a row of dots, so the depth, repeats and On each work on them as on the grid
     static constexpr int minLineSteps = 2, maxLineSteps = 24, defaultLineSteps = 8;
-    void setLineStepped (bool stepped) { lineStepped = stepped; }
+    void setLineStepped (bool) { lineStepped = false; } // no steps any more: the line's a sine gliding along it
     bool isLineStepped() const         { return lineStepped.load(); }
     void setLineSteps (int steps)      { lineSteps = juce::jlimit (minLineSteps, maxLineSteps, steps); }
     int getLineSteps() const           { return lineSteps.load(); }
@@ -1696,6 +1696,9 @@ public:
                 glideActive = glideFromHz > 0.0 && glideToHz > 0.0;
             }
         }
+        // Line mode is a glide along its line: a sine wherever the point is, its height the frequency, with the noise under it
+        const bool lineGliding = isPlaying && (Mode) mode.load() == Mode::line && ! holding;
+        glideActive |= lineGliding;
         const double glideStep = 1.0 / (std::max (0.05, (double) glideSeconds.load()) * sampleRate);
         const float glideSmoothing = 1.0f - (float) std::exp (-1.0 / (0.015 * sampleRate)); // 15 ms in and out, no attack to speak of
 
@@ -1977,9 +1980,28 @@ public:
                     {
                         glideUpdateIn = 16;
                         const double along = glidePhase < 1.0 ? glidePhase : 2.0 - glidePhase;
-                        const double frequency = glideFromHz * std::pow (glideToHz / glideFromHz, along);
-                        glidePan = glideFrom.pan + (glideTo.pan - glideFrom.pan) * (float) along;
-                        glideLevelDb = glideFrom.levelDb + (glideTo.levelDb - glideFrom.levelDb) * (float) along;
+                        double frequency = 0.0;
+                        if (lineGliding)
+                        {
+                            // Where the line's point is: across is its pan, up its frequency, and its ends' levels between them
+                            const float onLine = (float) lineAlongNow();
+                            const auto point = getLine().at (onLine);
+                            Burst here;
+                            here.pan = juce::jlimit (0.0f, 1.0f, point.x);
+                            here.levelDb = lineLevelAt (onLine);
+                            here.cutoff = Square::cutoffAt (juce::jlimit (0.0f, 1.0f, point.y), getHeights());
+                            if (here.cutoff <= 20.5)
+                                here.cutoff = 0.0;
+                            frequency = soundOf (Mode::line, here, false, true).sine;
+                            glidePan = here.pan;
+                            glideLevelDb = here.levelDb;
+                        }
+                        else
+                        {
+                            frequency = glideFromHz * std::pow (glideToHz / glideFromHz, along);
+                            glidePan = glideFrom.pan + (glideTo.pan - glideFrom.pan) * (float) along;
+                            glideLevelDb = glideFrom.levelDb + (glideTo.levelDb - glideFrom.levelDb) * (float) along;
+                        }
                         glideOscStep = juce::MathConstants<double>::twoPi * frequency / sampleRate;
                         const auto [toLeft, toRight] = panGains (spacedPan (glidePan, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
                         const float peak = sineGain (frequency, glideLevelDb) * juce::Decibels::decibelsToGain (glideLevelDb);
@@ -2186,7 +2208,7 @@ private:
         Burst burst;
 
         // Glide: no dots in turn, just noise across the band pass under the sine, where it is now
-        if (glideActive && modeNow == Mode::grid)
+        if (glideActive && (modeNow == Mode::grid || modeNow == Mode::line))
         {
             burst.pan = juce::jlimit (0.0f, 1.0f, glidePan);
             burst.levelDb = glideLevelDb;
