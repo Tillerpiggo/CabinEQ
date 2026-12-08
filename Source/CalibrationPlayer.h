@@ -2286,14 +2286,25 @@ private:
         const int column = juce::jlimit (0, columns - 1, index * columns / std::max (1, pans));
         // In turn: just the one square
         const int turn = checkerInTurn.load() ? checkerTurn : -2;
-        if (turn == -1 || (turn >= 0 && turn % columns != column))
+        if (turn == -1)
             return;
         const int turnRow = turn >= 0 ? rows - 1 - turn / columns : -1;
         auto sounding = [&] (int row) { return turn >= 0 ? row == turnRow : isCheckerSounding (row, column); };
-        bool any = false;
-        for (int row = 0; row < rows; ++row)
-            any |= sounding (row);
-        if (! any)
+        // Whether a panning has anything of the board to play
+        auto plays = [&] (int panning)
+        {
+            if (panning < 0 || panning >= pans)
+                return false;
+            const int itsColumn = juce::jlimit (0, columns - 1, panning * columns / std::max (1, pans));
+            if (turn >= 0)
+                return turn % columns == itsColumn;
+            for (int row = 0; row < rows; ++row)
+                if (isCheckerSounding (row, itsColumn))
+                    return true;
+            return false;
+        };
+        // The noise before the board: under what's about to play, and the one panning either side of it
+        if (! (plays (index) || (! checkerBoard && (plays (index - 1) || plays (index + 1)))))
             return;
 
         Sound sound;
@@ -2406,6 +2417,12 @@ private:
                 const int column = checkerTurn % columns;
                 checkerPan = (column * pans + columns - 1) / columns;
                 checkerPanEnd = ((column + 1) * pans + columns - 1) / columns;
+                if (! checkerBoard)
+                {
+                    // The noise before it: under it, and the one panning either side
+                    checkerPan = std::max (0, checkerPan - 1);
+                    checkerPanEnd = std::min (pans, checkerPanEnd + 1);
+                }
             }
             else if (inTurn)
             {
