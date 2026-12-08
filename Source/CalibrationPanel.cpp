@@ -3035,10 +3035,11 @@ void CalibrationPanel::updateSineControls()
     for (auto* component : std::initializer_list<juce::Component*> { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton,
                                                                     &comparePanSlider, &comparePanLabel, &sineReferenceButton, &sidePanSlider, &sidePanLabel, &noiseSidesButton,
                                                                     &sideGapSlider, &sideGapLabel, &noiseFiveButton, &glideSlider, &glideLabel, &glideButton,
-                                                                    &depthSlider, &depthLabel, &depthReverseButton, &repeatsSlider, &repeatsLabel, &depthUnitLabel,
-                                                                    &depthUnitButtons[0], &depthUnitButtons[1], &depthUnitButtons[2], &depthUnitButtons[3], &depthUnitButtons[4], &depthUnitButtons[5],
-                                                                    &floorSlider, &floorLabel })
+                                                                    &repeatsSlider, &repeatsLabel, &depthUnitLabel,
+                                                                    &depthUnitButtons[0], &depthUnitButtons[1], &depthUnitButtons[2], &depthUnitButtons[3], &depthUnitButtons[4], &depthUnitButtons[5] })
         component->setVisible (! line);
+    for (auto* component : std::initializer_list<juce::Component*> { &depthSlider, &depthLabel, &depthReverseButton, &floorSlider, &floorLabel })
+        component->setVisible (! line || checker); // Checker's depth is a level a cycle
     for (auto* component : std::initializer_list<juce::Component*> { &slopeSlider, &slopeLabel, &topLineSlider, &topLineLabel, &lowPassSlider, &lowPassLabel,
                                                                     &topEdgeButtons[0], &topEdgeButtons[1], &topEdgeButtons[2], &topEdgeButtons[3], &topEdgeButtons[4], &topEdgeButtons[5] })
         component->setVisible (! sine);

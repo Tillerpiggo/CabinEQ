@@ -1870,6 +1870,8 @@ public:
                 checkerFlipped = false;
                 checkerTurn = -1;
                 checkerTurnShown = -1;
+                checkerDepthLevel = 0;
+                checkerStarted = false;
             }
             if (checkerRunning && --checkerIn <= 0)
             {
@@ -2297,7 +2299,7 @@ private:
         Sound sound;
         const float pan = ((float) index + 0.5f) / (float) std::max (1, pans);
         std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (pan, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
-        sound.peak = 1.0f / std::sqrt ((float) std::max (1, pans));
+        sound.peak = juce::Decibels::decibelsToGain (checkerLevelDb) / std::sqrt ((float) std::max (1, pans));
         auto start = [&]
         {
             Voice* voice = &voices[0];
@@ -2359,8 +2361,11 @@ private:
             };
             if (flipEvery <= 0)
                 checkerFlipped = false;
+            // Depth: each cycle (a board, or in turn once through its squares) a level louder, from the floor up to the volume
+            bool cycled = false;
             if (! inTurn)
             {
+                cycled = ! checkerBoard && checkerStarted;
                 checkerTurn = -1;
                 if (flipEvery > 0 && ! checkerBoard && checkerBoards >= flipEvery)
                 {
@@ -2375,6 +2380,7 @@ private:
                 checkerTurn = nextTurn (std::min (checkerTurn, rows * columns));
                 if (checkerTurn < 0)
                 {
+                    cycled = checkerStarted;
                     // Through them all: again from the first, flipped if it's time
                     if (flipEvery > 0 && ++checkerBoards >= flipEvery)
                     {
@@ -2384,6 +2390,12 @@ private:
                     checkerTurn = nextTurn (-1);
                 }
             }
+            checkerStarted = true;
+            const int levels = std::max (1, depth.load());
+            if (cycled && ++checkerDepthLevel >= levels)
+                checkerDepthLevel = 0;
+            checkerDepthLevel = std::min (checkerDepthLevel, levels - 1);
+            checkerLevelDb = levels > 1 ? floorDb.load() * (float) (depthReversed.load() ? checkerDepthLevel : levels - 1 - checkerDepthLevel) / (float) (levels - 1) : 0.0f;
             checkerTurnShown = checkerTurn;
             checkerShown = checkerBoard ? 2 : 1;
             checkerPan = 0;
@@ -3560,7 +3572,9 @@ private:
     std::atomic<int> checkerFlipEvery { 0 };
     std::atomic<bool> checkerFlipped { false }, checkerInTurn { true };
     std::atomic<int> checkerTurnShown { -1 };
-    int checkerTurn = -1, checkerPanEnd = 0; // audio thread
+    int checkerTurn = -1, checkerPanEnd = 0, checkerDepthLevel = 0; // audio thread
+    float checkerLevelDb = 0.0f;
+    bool checkerStarted = false;
     int checkerBoards = 0; // audio thread: how many since the last flip
     std::array<std::atomic<bool>, (size_t) (maxCheckerSize * maxCheckerSize)> checkerCells {};
     bool checkerRunning = false, checkerBoard = true; // audio thread
