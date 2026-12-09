@@ -42,6 +42,7 @@ namespace
     const juce::Identifier idCheckerFlip { "calibrationCheckerFlip" };
     const juce::Identifier idCheckerInTurn { "calibrationCheckerInTurn" };
     const juce::Identifier idCheckerSides { "calibrationCheckerSides" };
+    const juce::Identifier idCheckerByColumn { "calibrationCheckerByColumn" };
     const juce::Identifier idNoiseFive { "calibrationNoiseFive" };
     const juce::Identifier idNoiseSides { "calibrationNoiseSides" };
     const juce::Identifier idSidePan { "calibrationSidePan" };
@@ -295,15 +296,22 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     checkerFlipSlider.setTooltip ("Flip: after this many boards, the squares that are on and the ones that are off change places, and back again after as many more. "
                                   "The board shows what's playing. Off never flips. Double-click for off.");
     setUpLabel (checkerFlipLabel, "Flip");
-    checkerInTurnButton.setClickingTogglesState (true);
-    checkerInTurnButton.setToggleState (state.getProperty (idCheckerInTurn, true), juce::dontSendNotification);
-    player.setCheckerInTurn (checkerInTurnButton.getToggleState());
-    checkerInTurnButton.setTooltip ("One square at a time, as the grid's dots go: the squares that are on play in reading order from the top left, "
-                                    "each after noise across the spectrum where it is. Off, the whole board plays at once. Flip then counts times through the board.");
+    // 1x1, Col or All: a square at a time, a column at a time, or the whole board
+    checkerInTurnButton.setClickingTogglesState (false);
+    player.setCheckerInTurn (state.getProperty (idCheckerInTurn, true));
+    player.setCheckerByColumn (state.getProperty (idCheckerByColumn, false));
+    checkerInTurnButton.setButtonText (! player.isCheckerInTurn() ? "All" : player.isCheckerByColumn() ? "Col" : "1x1");
+    checkerInTurnButton.setTooltip ("What plays in a turn. 1x1: one square at a time, as the grid's dots go, in reading order from the top left. "
+                                    "Col: a column at a time, all its squares that are on together, the columns left to right. All: the whole board at once. "
+                                    "Each turn comes after noise across the spectrum where it is. Flip counts times through the board (boards, with All).");
     checkerInTurnButton.onClick = [this]
     {
-        player.setCheckerInTurn (checkerInTurnButton.getToggleState());
-        processor.parameters.state.setProperty (idCheckerInTurn, checkerInTurnButton.getToggleState(), nullptr);
+        const int next = ! player.isCheckerInTurn() ? 0 : player.isCheckerByColumn() ? 2 : 1; // 1x1, then Col, then All
+        player.setCheckerInTurn (next != 2);
+        player.setCheckerByColumn (next == 1);
+        checkerInTurnButton.setButtonText (next == 2 ? "All" : next == 1 ? "Col" : "1x1");
+        processor.parameters.state.setProperty (idCheckerInTurn, next != 2, nullptr);
+        processor.parameters.state.setProperty (idCheckerByColumn, next == 1, nullptr);
         repaint();
     };
     addAndMakeVisible (checkerInTurnButton);
@@ -2554,7 +2562,7 @@ void CalibrationPanel::paintCheckerMode (juce::Graphics& g)
             const bool on = player.isCheckerSounding (row, column);
             // On, brighter while the board's sounding; off, just its place. The noise before it lights the whole columns faintly.
             // In turn, the one whose turn it is: outlined for the noise before it, bright as it plays
-            const bool inTurn = player.isCheckerInTurn(), isTurn = turn.first == row && turn.second == column;
+            const bool inTurn = player.isCheckerInTurn(), isTurn = on && turn.second == column && (turn.first == row || player.isCheckerByColumn());
             g.setColour (on ? Theme::accent.withAlpha (inTurn ? (isTurn && pass == 2 ? 0.95f : 0.4f) : pass == 2 ? 0.85f : 0.45f) : Theme::raisedHover.withAlpha (0.35f));
             g.fillRect (cell);
             if (inTurn && isTurn)
