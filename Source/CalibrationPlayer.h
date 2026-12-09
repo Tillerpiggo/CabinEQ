@@ -1379,6 +1379,9 @@ public:
     /// In turn, a column at a time: all of a column's squares that are on together, the columns left to right
     void setCheckerByColumn (bool on)      { checkerByColumn = on; }
     bool isCheckerByColumn() const noexcept { return checkerByColumn.load(); }
+    /// Or a row at a time: all of a row's squares that are on together, the rows from the top down
+    void setCheckerByRow (bool on)         { checkerByRow = on; }
+    bool isCheckerByRow() const noexcept   { return checkerByRow.load(); }
     /// The square whose turn it is, as { row from the bottom, column }, or -1s
     std::pair<int, int> getCheckerTurn() const noexcept
     {
@@ -2291,17 +2294,19 @@ private:
         const int column = juce::jlimit (0, columns - 1, index * columns / std::max (1, pans));
         // In turn: just the one square
         const int turn = checkerInTurn.load() ? checkerTurn : -2;
-        const bool wholeColumn = checkerByColumn.load();
+        const bool wholeColumn = checkerByColumn.load(), wholeRow = checkerByRow.load() && ! wholeColumn;
         if (turn == -1)
             return;
         const int turnRow = turn >= 0 ? rows - 1 - turn / columns : -1;
-        auto sounding = [&] (int row) { return turn >= 0 && ! wholeColumn ? row == turnRow : isCheckerSounding (row, column); };
+        auto sounding = [&] (int row) { return turn >= 0 && wholeRow ? row == turnRow && isCheckerSounding (row, column) : turn >= 0 && ! wholeColumn ? row == turnRow : isCheckerSounding (row, column); };
         // Whether a panning has anything of the board to play
         auto plays = [&] (int panning)
         {
             if (panning < 0 || panning >= pans)
                 return false;
             const int itsColumn = juce::jlimit (0, columns - 1, panning * columns / std::max (1, pans));
+            if (turn >= 0 && wholeRow)
+                return isCheckerSounding (turnRow, itsColumn);
             if (turn >= 0)
                 return turn % columns == itsColumn;
             for (int row = 0; row < rows; ++row)
@@ -2369,7 +2374,7 @@ private:
             const bool inTurn = checkerInTurn.load();
             const int rows = checkerRows.load(), columns = checkerColumns.load(), pans = getCheckerPans();
             // The next square that's on after this one, in reading order from the top left; -1 when there's none left
-            const bool byColumn = checkerByColumn.load();
+            const bool byColumn = checkerByColumn.load(), byRow = checkerByRow.load() && ! byColumn;
             auto nextTurn = [&] (int after)
             {
                 // A column at a time: the next column with anything on (kept as its top square)
@@ -2378,6 +2383,13 @@ private:
                         if (isCheckerSounding (row, column))
                             return column;
                 if (byColumn)
+                    return -1;
+                // A row at a time: the next row down with anything on (kept as its first square)
+                for (int fromTop = after < 0 ? 0 : after / columns + 1; byRow && fromTop < rows; ++fromTop)
+                    for (int column = 0; column < columns; ++column)
+                        if (isCheckerSounding (rows - 1 - fromTop, column))
+                            return fromTop * columns;
+                if (byRow)
                     return -1;
                 for (int at = after + 1; at < rows * columns; ++at)
                     if (isCheckerSounding (rows - 1 - at / columns, at % columns))
@@ -2425,7 +2437,11 @@ private:
             checkerShown = checkerBoard ? 2 : 1;
             checkerPan = 0;
             checkerPanEnd = pans;
-            if (inTurn && checkerTurn >= 0)
+            if (inTurn && checkerTurn >= 0 && byRow)
+            {
+                // a row goes right across
+            }
+            else if (inTurn && checkerTurn >= 0)
             {
                 // Just its column's pannings, so it doesn't wait for the ones to its left
                 const int column = checkerTurn % columns;
@@ -3601,7 +3617,7 @@ private:
     std::atomic<int> checkerRows { 2 }, checkerColumns { 2 }, checkerPans { 16 }, checkerShown { 0 };
     std::atomic<float> checkerDelayMs { 10.0f };
     std::atomic<int> checkerFlipEvery { 0 };
-    std::atomic<bool> checkerFlipped { false }, checkerInTurn { true }, checkerByColumn { false }, checkerSides { false };
+    std::atomic<bool> checkerFlipped { false }, checkerInTurn { true }, checkerByColumn { false }, checkerByRow { false }, checkerSides { false };
     std::atomic<int> checkerTurnShown { -1 };
     int checkerTurn = -1, checkerPanEnd = 0, checkerDepthLevel = 0; // audio thread
     float checkerLevelDb = 0.0f;

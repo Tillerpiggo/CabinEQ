@@ -89,7 +89,8 @@ private:
     bool shownCheckerFlipped = false;
     int shownCheckerTurn = -1;
     juce::TextButton checkerSidesButton { "+2" }; // the noise before a square at the panning either side of it too
-    juce::TextButton checkerInTurnButton { "1x1" }; // 1x1, Col or All: a square at a time, a column at a time, or the whole board
+    juce::TextButton checkerColumnButton { "Col" }, checkerRowButton { "Row" }; // the squares of a column or of a row together; both, the whole board; neither, one at a time
+    juce::Label checkerTogetherLabel;
     std::pair<int, int> checkerCellAt (juce::Point<float> onPanel) const; // row from the bottom, column; -1s off the board
     void resetCheckerCells();
     void saveCheckerCells();
