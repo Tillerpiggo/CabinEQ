@@ -205,7 +205,7 @@ loads the VST3 to EQ everything the Mac plays.
   new one, drag either end to move it, drag the line to move all of it, or nudge it with the arrow keys. A sine
   glides back and forth along it, always sounding, there and back in the **Cycle** time (0.5 to 60 s, 8 s to start;
   double-click for it), a slider in the controls column, and a noise burst across the range plays under it, at its pan, at the panel's speed,
-  attack and release. **Glide gap** adds a second sine that many octaves above. The controls column shows only
+  attack and release. **Glide gap** adds a second sine that many octaves above. **Noise** (beside Cycle) glides a steady band of noise along the line instead of the sine: **Band** octaves wide (0.05 to 6, 1 to start) about where the sine would be, cut sharply at both edges, that slice of the noise with nothing made up for its width; Sine dB sets how loud it is. The controls column shows only
   what this mode uses: Volume (and the slope button), Sine dB (and Ear), Cycle, Glide gap, Speed, Attack, Release and
   Range. With Hold, it's one steady noise gliding along the line instead.
   Each end of the line has a level (-24 to +12 dB, 0 to start), faded evenly in dB along the line, held or not: set them with the **Start** and **End** sliders beside the field, or Alt-drag an end on the

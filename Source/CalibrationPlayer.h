@@ -1345,6 +1345,11 @@ public:
     void setGlideSeconds (float s)      { glideSeconds = juce::jlimit (0.05f, 120.0f, s); } // from one dot to the other
     /// A second sine gliding with it, this many octaves above; 0 for the one alone
     void setGlideGap (float octaves)    { glideGap = juce::jlimit (0.0f, 4.0f, octaves); }
+    /// Line mode's glide as noise: a steady band of noise, so many octaves wide about where the sine would be, instead of the sine
+    void setGlideNoise (bool on)           { glideNoise = on; }
+    bool isGlideNoise() const noexcept     { return glideNoise.load(); }
+    void setGlideNoiseWidth (float octaves) { glideNoiseWidth = juce::jlimit (0.05f, 6.0f, octaves); }
+
     /// Checker: a board of squares, across by pan and up by frequency (20 Hz to 20 kHz, evenly in octaves), any of
     /// them on. It plays all at once, as noise filling its squares: across, the field is so many pannings, each a
     /// noise of its own, band-passed sharply to the rows that are on in its column. Before each board, noise across
@@ -1754,6 +1759,8 @@ public:
         // Line mode is a glide along its line: a sine wherever the point is, its height the frequency, with the noise under it
         const bool lineGliding = isPlaying && (Mode) mode.load() == Mode::line && ! holding;
         glideActive |= lineGliding;
+        if (glideActive)
+            glideNoisy = lineGliding && glideNoise.load();
         const double glideStep = 1.0 / (std::max (0.05, (double) glideSeconds.load()) * sampleRate);
         const float glideSmoothing = 1.0f - (float) std::exp (-1.0 / (0.015 * sampleRate)); // 15 ms in and out, no attack to speak of
 
@@ -2096,12 +2103,44 @@ public:
                         glideOscStep2 = juce::MathConstants<double>::twoPi * second / sampleRate;
                         glideLeft2 = toLeft * peak2;
                         glideRight2 = toRight * peak2;
+                        if (glideNoisy)
+                        {
+                            // A band of noise about there instead: that slice of the noise, cut sharply, as loud as the Sine dB makes it
+                            const double half = std::exp2 (0.5 * (double) glideNoiseWidth.load());
+                            Sound band;
+                            band.cutoff = frequency / half > 20.5 ? frequency / half : 0.0;
+                            band.top = frequency * half < std::min (19500.0, FilterDesign::maxFrequency (sampleRate) * 0.9) ? frequency * half : 0.0;
+                            glideFilter.design (band, sampleRate); // its state carries on, so it moves without clicking
+                            const float noisePeak = juce::Decibels::decibelsToGain (glideLevelDb + sineDb.load());
+                            glideLeft = toLeft * noisePeak;
+                            glideRight = toRight * noisePeak;
+                            glideLeft2 = glideRight2 = 0.0f;
+                        }
                     }
                 }
                 glideEnvelope += ((glideActive ? 1.0f : 0.0f) - glideEnvelope) * glideSmoothing;
-                const float value = (float) std::sin (glideOscPhase) * glideEnvelope;
-                if ((glideOscPhase += glideOscStep) >= juce::MathConstants<double>::twoPi)
-                    glideOscPhase -= juce::MathConstants<double>::twoPi;
+                float value = 0.0f;
+                if (glideNoisy)
+                {
+                    float noise;
+                    if (tilted != nullptr)
+                    {
+                        if (glideNoiseIndex >= tilted->size())
+                            glideNoiseIndex = 0;
+                        noise = (*tilted)[glideNoiseIndex++];
+                    }
+                    else
+                    {
+                        noise = glidePink.next();
+                    }
+                    value = glideFilter.process (noise) * glideEnvelope;
+                }
+                else
+                {
+                    value = (float) std::sin (glideOscPhase) * glideEnvelope;
+                    if ((glideOscPhase += glideOscStep) >= juce::MathConstants<double>::twoPi)
+                        glideOscPhase -= juce::MathConstants<double>::twoPi;
+                }
                 l += value * glideLeft;
                 r += value * glideRight;
                 if (glideLeft2 != 0.0f || glideRight2 != 0.0f)
@@ -2470,7 +2509,8 @@ private:
             burst.levelDb = glideLevelDb;
             burst.rangeBand = BandEdges { highPass.load() > 20.5f ? (double) highPass.load() : 0.0, lowPass.load() < maxLowPass - 0.5f ? (double) lowPass.load() : 0.0 };
             currentPosition = -1;
-            noteSine (glideOscStep * sampleRate / juce::MathConstants<double>::twoPi);
+            if (! glideNoisy)
+                noteSine (glideOscStep * sampleRate / juce::MathConstants<double>::twoPi);
             startVoice (modeNow, burst, true, false, true);
             return;
         }
@@ -3631,6 +3671,12 @@ private:
     float glideLeft2 = 0.0f, glideRight2 = 0.0f;
     // audio thread
     bool glideActive = false;
+    std::atomic<bool> glideNoise { false };
+    std::atomic<float> glideNoiseWidth { 1.0f };
+    bool glideNoisy = false; // audio thread
+    Filter glideFilter;
+    PinkNoise glidePink { juce::Random (9001) };
+    size_t glideNoiseIndex = 0;
     Burst glideFrom, glideTo;
     double glideFromHz = 0.0, glideToHz = 0.0, glidePhase = 0.0, glideOscPhase = 0.0, glideOscStep = 0.0;
     float glideEnvelope = 0.0f, glideLeft = 0.0f, glideRight = 0.0f, glidePan = 0.5f, glideLevelDb = 0.0f;

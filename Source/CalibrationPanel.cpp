@@ -34,6 +34,8 @@ namespace
     const juce::Identifier idGlide { "calibrationGlide" };
     const juce::Identifier idGlideSeconds { "calibrationGlideSeconds" };
     const juce::Identifier idGlideGap { "calibrationGlideGap" };
+    const juce::Identifier idGlideNoise { "calibrationGlideNoise" };
+    const juce::Identifier idGlideNoiseWidth { "calibrationGlideNoiseWidth" };
     const juce::Identifier idCheckerRows { "calibrationCheckerRows" };
     const juce::Identifier idCheckerColumns { "calibrationCheckerColumns" };
     const juce::Identifier idCheckerPans { "calibrationCheckerPans" };
@@ -268,6 +270,23 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     glideGapSlider.setDoubleClickReturnValue (true, 0.0);
     glideGapSlider.setTooltip ("Glide's second sine: one that glides along with the first, this many octaves above it, in the same place. At 0 there's just the one. Double-click for 0.");
     setUpLabel (glideGapLabel, "Glide gap");
+    setUpSlider (glideNoiseWidthSlider, juce::Slider::LinearHorizontal, 0.05, 6.0, 0.05, (double) state.getProperty (idGlideNoiseWidth, 1.0));
+    glideNoiseWidthSlider.setSkewFactorFromMidPoint (1.0);
+    glideNoiseWidthSlider.textFromValueFunction = [] (double v) { return juce::String (v, 2) + " oct"; };
+    glideNoiseWidthSlider.setDoubleClickReturnValue (true, 1.0);
+    glideNoiseWidthSlider.setTooltip ("How wide the gliding noise's band is, in octaves, about where the sine would be: half of it below, half above, cut sharply at both edges. Double-click for 1 octave.");
+    setUpLabel (glideNoiseWidthLabel, "Band");
+    glideNoiseButton.setClickingTogglesState (true);
+    glideNoiseButton.setToggleState (state.getProperty (idGlideNoise, false), juce::dontSendNotification);
+    player.setGlideNoise (glideNoiseButton.getToggleState());
+    glideNoiseButton.setTooltip ("A steady band of noise glides along the line instead of a sine, Band octaves wide, with the same noise bursts under it. Sine dB sets how loud it is.");
+    glideNoiseButton.onClick = [this]
+    {
+        player.setGlideNoise (glideNoiseButton.getToggleState());
+        processor.parameters.state.setProperty (idGlideNoise, glideNoiseButton.getToggleState(), nullptr);
+        updateSineControls();
+    };
+    addAndMakeVisible (glideNoiseButton);
     setUpSlider (checkerRowsSlider, juce::Slider::LinearHorizontal, 1, CalibrationPlayer::maxCheckerSize, 1, (int) state.getProperty (idCheckerRows, 2));
     checkerRowsSlider.setTooltip ("How many rows the board has, each as many octaves tall, 20 Hz at the bottom to 20 kHz at the top. Changing it puts the checker pattern back.");
     setUpLabel (checkerRowsLabel, "Rows");
@@ -3067,6 +3086,13 @@ void CalibrationPanel::updateSineControls()
     for (auto* component : std::initializer_list<juce::Component*> { &sineDbSlider, &sineDbLabel, &sineLoudnessButton, &glideGapSlider, &glideGapLabel,
                                                                     &bandPassSlider, &bandPassLabel, &bandPassText })
         component->setVisible (! checker);
+    // Line mode's noise: its band's width, where the second sine's gap would be
+    const bool lineNoise = isLineMode() && player.isGlideNoise();
+    glideNoiseButton.setVisible (isLineMode());
+    glideNoiseWidthSlider.setVisible (lineNoise);
+    glideNoiseWidthLabel.setVisible (lineNoise);
+    glideGapSlider.setVisible (! checker && ! lineNoise);
+    glideGapLabel.setVisible (! checker && ! lineNoise);
     for (auto* component : std::initializer_list<juce::Component*> { &checkerRowsSlider, &checkerRowsLabel, &checkerColumnsSlider, &checkerColumnsLabel,
                                                                     &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel, &checkerColumnButton, &checkerRowButton, &checkerTogetherLabel, &checkerSidesButton })
         component->setVisible (checker);
@@ -3148,6 +3174,7 @@ void CalibrationPanel::applySettings()
     player.setComparePan ((float) comparePanSlider.getValue());
     player.setGlideSeconds ((float) glideSlider.getValue());
     player.setGlideGap ((float) glideGapSlider.getValue());
+    player.setGlideNoiseWidth ((float) glideNoiseWidthSlider.getValue());
     if (player.getCheckerRows() != (int) checkerRowsSlider.getValue() || player.getCheckerColumns() != (int) checkerColumnsSlider.getValue())
     {
         player.setChecker ((int) checkerRowsSlider.getValue(), (int) checkerColumnsSlider.getValue());
@@ -3195,6 +3222,7 @@ void CalibrationPanel::applySettings()
     state.setProperty (idComparePan, comparePanSlider.getValue(), nullptr);
     state.setProperty (idGlideSeconds, glideSlider.getValue(), nullptr);
     state.setProperty (idGlideGap, glideGapSlider.getValue(), nullptr);
+    state.setProperty (idGlideNoiseWidth, glideNoiseWidthSlider.getValue(), nullptr);
     state.setProperty (idCheckerRows, (int) checkerRowsSlider.getValue(), nullptr);
     state.setProperty (idCheckerColumns, (int) checkerColumnsSlider.getValue(), nullptr);
     state.setProperty (idCheckerPans, (int) checkerPansSlider.getValue(), nullptr);
@@ -4708,7 +4736,7 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &glideNoiseWidthSlider, &glideNoiseWidthLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
                                                                     { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
@@ -4746,6 +4774,8 @@ void CalibrationPanel::resized()
             bandPassText.setBounds (row.removeFromRight (76));
         if (slider == &sideGapSlider)
             noiseFiveButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
+        if (slider == &lineSweepSlider)
+            glideNoiseButton.setBounds (row.removeFromRight (50).withTrimmedLeft (4).withSizeKeepingCentre (46, std::min (24, rowHeight - 2)));
         if (slider == &checkerDelaySlider)
             checkerSidesButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         if (slider == &glideSlider)

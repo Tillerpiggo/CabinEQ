@@ -78,7 +78,9 @@ private:
     juce::TextButton noiseFiveButton { "x5" }; // the noise before a sine as five bursts at once, evenly across the field
     juce::TextButton glideButton { "On" }; // one sine that never stops, sliding between two picked dots, noise under it at each turn
     juce::Slider glideSlider, glideGapSlider;
-    juce::Label glideLabel, glideGapLabel, lineSweepLabel;
+    juce::Label glideLabel, glideGapLabel, lineSweepLabel, glideNoiseWidthLabel;
+    juce::Slider glideNoiseWidthSlider; // Line mode's noise: how wide its band is
+    juce::TextButton glideNoiseButton { "Noise" }; // a band of noise gliding along the line, not a sine
     // Checker: a board of squares of noise, any of them on, all at once after noise across the spectrum
     juce::TextButton checkerModeButton { "Checker" };
     juce::Slider checkerRowsSlider, checkerColumnsSlider, checkerPansSlider, checkerDelaySlider, checkerFlipSlider;
