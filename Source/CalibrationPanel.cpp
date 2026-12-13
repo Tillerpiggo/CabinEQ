@@ -280,7 +280,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     glideNoiseButton.setClickingTogglesState (true);
     glideNoiseButton.setToggleState (state.getProperty (idGlideNoise, false), juce::dontSendNotification);
     player.setGlideNoise (glideNoiseButton.getToggleState());
-    glideNoiseButton.setTooltip ("A steady band of noise glides along the line instead of a sine, Band octaves wide, with the same noise bursts under it. Sine dB sets how loud it is.");
+    glideNoiseButton.setTooltip ("Sine or Noise, a click to switch. Noise: a steady band of noise glides along the line instead of a sine, Band octaves wide, with the same noise bursts under it. Sine dB sets how loud it is.");
     glideNoiseButton.onClick = [this]
     {
         player.setGlideNoise (glideNoiseButton.getToggleState());
@@ -3145,6 +3145,7 @@ void CalibrationPanel::updateSineControls()
     // Line mode's noise: its band's width, where the second sine's gap would be
     const bool lineNoise = isLineMode() && player.isGlideNoise();
     glideNoiseButton.setVisible (isLineMode());
+    glideNoiseButton.setButtonText (player.isGlideNoise() ? "Noise" : "Sine"); // what glides now; a click for the other
     glideNoiseWidthSlider.setVisible (lineNoise);
     glideNoiseWidthLabel.setVisible (lineNoise);
     glideGapSlider.setVisible (! checker && ! lineNoise);
@@ -4840,8 +4841,6 @@ void CalibrationPanel::resized()
             bandPassText.setBounds (row.removeFromRight (76));
         if (slider == &sideGapSlider)
             noiseFiveButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
-        if (slider == &lineSweepSlider)
-            glideNoiseButton.setBounds (row.removeFromRight (50).withTrimmedLeft (4).withSizeKeepingCentre (46, std::min (24, rowHeight - 2)));
         if (slider == &checkerDelaySlider)
             checkerSidesButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         if (slider == &glideSlider)
@@ -4993,7 +4992,8 @@ void CalibrationPanel::resized()
     layoutSquareLevels();
     {
         // The ends' levels, side by side under the shapes, captioned under the field
-        const int top = gridArea.getY() - 4 + 4 * 30 + 6;
+        glideNoiseButton.setBounds (rowsStrip.getX(), gridArea.getY() - 4 + 4 * 30 + 6, rowsStrip.getWidth() - 2, 48); // big, under the shapes: sine or noise
+        const int top = glideNoiseButton.getBottom() + 8;
         auto strip = juce::Rectangle<int> (rowsStrip.getX(), top, rowsStrip.getWidth() - 2, gridArea.getBottom() - top + 4);
         lineLevelSliders[0].setBounds (strip.removeFromLeft (strip.getWidth() / 2));
         lineLevelSliders[1].setBounds (strip);
