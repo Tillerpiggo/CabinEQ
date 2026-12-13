@@ -1410,6 +1410,21 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     lineSweepSlider.onValueChange = [this] { CalibrationSettings::setLineSweep (processor.parameters.state, player, (float) lineSweepSlider.getValue()); };
     addChildComponent (lineSweepSlider);
 
+    // Where the point is in its cycle, following it; dragged, it puts the point there. And Pause, which keeps it there
+    linePhaseSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    linePhaseSlider.setRange (0.0, 100.0, 0.1);
+    linePhaseSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
+    linePhaseSlider.setTextValueSuffix (" %");
+    linePhaseSlider.setNumDecimalPlacesToDisplay (1);
+    linePhaseSlider.setTooltip ("Where the point is in its cycle: 0 to 50% along the line, 50 to 100% back (or once round a shape). Drag to put it anywhere, paused or not.");
+    setUpLabel (linePhaseLabel, "Position");
+    linePhaseSlider.onValueChange = [this] { player.seekLine ((float) (linePhaseSlider.getValue() / 100.0)); repaint(); };
+    addChildComponent (linePhaseSlider);
+    linePauseButton.setClickingTogglesState (true);
+    linePauseButton.setTooltip ("Pause: the point stops where it is and goes on sounding there. Drag Position to move it.");
+    linePauseButton.onClick = [this] { player.setLinePaused (linePauseButton.getToggleState()); };
+    addChildComponent (linePauseButton);
+
     // Line mode's shape: a line there and back, or a triangle or a square gone round
     player.setLineShape ((int) processor.parameters.state.getProperty (idLineShape, 0));
     for (size_t i = 0; i < lineShapeButtons.size(); ++i)
@@ -2775,6 +2790,9 @@ void CalibrationPanel::refreshSpots()
     const bool stepped = player.isLineStepped();
     lineSweepSlider.setVisible (line);
     lineSweepLabel.setVisible (line);
+    linePhaseSlider.setVisible (line);
+    linePhaseLabel.setVisible (line);
+    linePauseButton.setVisible (line);
     lineStepsSlider.setVisible (false); // no steps any more
     for (auto& slider : lineLevelSliders)
         slider.setVisible (line);
@@ -3336,6 +3354,8 @@ void CalibrationPanel::timerCallback()
         repaint();
     }
 
+    if (linePhaseSlider.isVisible() && ! linePhaseSlider.isMouseButtonDown())
+        linePhaseSlider.setValue (100.0 * (double) player.getLineCycle(), juce::dontSendNotification);
     if (isCheckerMode() && (player.getCheckerPass() != shownCheckerPass || player.isCheckerFlipped() != shownCheckerFlipped || player.getCheckerTurn().first * 100 + player.getCheckerTurn().second != shownCheckerTurn))
     {
         shownCheckerTurn = player.getCheckerTurn().first * 100 + player.getCheckerTurn().second;
@@ -4803,7 +4823,7 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &glideNoiseWidthSlider, &glideNoiseWidthLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &linePhaseSlider, &linePhaseLabel }, { &glideNoiseWidthSlider, &glideNoiseWidthLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
                                                                     { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
@@ -4841,6 +4861,8 @@ void CalibrationPanel::resized()
             bandPassText.setBounds (row.removeFromRight (76));
         if (slider == &sideGapSlider)
             noiseFiveButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
+        if (slider == &linePhaseSlider)
+            linePauseButton.setBounds (row.removeFromRight (54).withTrimmedLeft (4).withSizeKeepingCentre (50, std::min (24, rowHeight - 2)));
         if (slider == &checkerDelaySlider)
             checkerSidesButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         if (slider == &glideSlider)

@@ -143,6 +143,9 @@ private:
     juce::TextButton gridModeButton { "Grid" }, spotsModeButton { "On graph" }, squareModeButton { "Drag" }, guidedModeButton { "Guided" }, pointsModeButton { "3 points" }, triangleModeButton { "Triangle" }, angleModeButton { "Angle" }, finderModeButton { "Finder" }, rangeModeButton { "Range" }, lineModeButton { "Line" };
 
     // Line mode: a line you draw on the field, with a point going back and forth along it
+    juce::Slider linePhaseSlider; // where the point is in its cycle; drag to put it anywhere
+    juce::Label linePhaseLabel;
+    juce::TextButton linePauseButton { "Pause" }; // the point stays where it is, still sounding
     juce::Slider lineSweepSlider; // how long the point takes from one end to the other
     // Or in steps: the line divided into positions, played one at a time there and back
     std::array<juce::TextButton, 2> lineStyleButtons; // Glide and Steps

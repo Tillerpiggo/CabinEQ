@@ -505,6 +505,11 @@ public:
         const float length = axis.x * axis.x + axis.y * axis.y;
         return lineLevelAt (length > 1.0e-8f ? juce::jlimit (0.0f, 1.0f, ((point.x - line.x1) * axis.x + (point.y - line.y1) * axis.y) / length) : 0.5f);
     }
+    /// Paused, the point stays where it is in its cycle, still sounding; and it can be put anywhere in the cycle, 0 to 1
+    void setLinePaused (bool shouldPause) { linePaused = shouldPause; }
+    bool isLinePaused() const noexcept    { return linePaused.load(); }
+    void seekLine (float cycle)           { lineSeek = juce::jlimit (0.0f, 1.0f, cycle); }
+    float getLineCycle() const noexcept   { return lineRound.load(); }
     /// Where the point is now, for showing
     juce::Point<float> getLinePoint() const noexcept
     {
@@ -1888,9 +1893,13 @@ public:
         const float fastReleaseCoefficient = (float) std::exp (-6.908 * (double) sineRepeats / (releaseSeconds * sampleRate)); // a repeated sine's, as much shorter as it's faster
         const float slowReleaseCoefficient = (float) std::exp (-6.908 / (releaseSeconds * (double) symmetrySlowRelease.load() * sampleRate)); // Slow's dots ring longer
 
+        if (const float seek = lineSeek.exchange (-1.0f); seek >= 0.0f)
+            linePhase = 2.0 * (double) juce::jlimit (0.0f, 0.9999f, seek); // dragged to a place in the cycle
+        const bool linePausedNow = linePaused.load();
+
         for (int i = 0; i < buffer.getNumSamples(); ++i)
         {
-            if (onLine)
+            if (onLine && ! linePausedNow)
             {
                 linePhase += lineStep;
                 if (linePhase >= 2.0)
@@ -3796,6 +3805,8 @@ private:
     std::atomic<bool> lineStepped { false };
     std::atomic<float> lineStartDb { 0.0f }, lineEndDb { 0.0f }, lineRound { 0.0f };
     std::atomic<int> lineShape { 0 };
+    std::atomic<bool> linePaused { false }; // the point stays where it is, still sounding
+    std::atomic<float> lineSeek { -1.0f };  // a place in the cycle to jump to, 0 to 1, or none
     std::atomic<bool> squarePathOn { false }, squarePathRestart { false };
     std::atomic<float> squarePathX1 { 0.25f }, squarePathY1 { 0.5f }, squarePathX2 { 0.75f }, squarePathY2 { 0.5f },
                        squarePathSpeed { defaultSquarePathSpeed }, squarePathAlong { 0.0f },
