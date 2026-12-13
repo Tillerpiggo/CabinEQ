@@ -35,6 +35,7 @@ namespace
     const juce::Identifier idGlideSeconds { "calibrationGlideSeconds" };
     const juce::Identifier idGlideGap { "calibrationGlideGap" };
     const juce::Identifier idGlideNoise { "calibrationGlideNoise" };
+    const juce::Identifier idLineShape { "calibrationLineShape" };
     const juce::Identifier idGlideNoiseWidth { "calibrationGlideNoiseWidth" };
     const juce::Identifier idCheckerRows { "calibrationCheckerRows" };
     const juce::Identifier idCheckerColumns { "calibrationCheckerColumns" };
@@ -1409,6 +1410,26 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     lineSweepSlider.onValueChange = [this] { CalibrationSettings::setLineSweep (processor.parameters.state, player, (float) lineSweepSlider.getValue()); };
     addChildComponent (lineSweepSlider);
 
+    // Line mode's shape: a line there and back, or a triangle or a square gone round
+    player.setLineShape ((int) processor.parameters.state.getProperty (idLineShape, 0));
+    for (size_t i = 0; i < lineShapeButtons.size(); ++i)
+    {
+        auto& button = lineShapeButtons[i];
+        button.setButtonText (i == 0 ? "Line" : i == 1 ? "Tri" : "Square");
+        button.setTooltip (i == 0 ? "A line: the point goes along it and back"
+                                  : juce::String (i == 1 ? "A triangle" : "A square") + ": the point goes round it, once a cycle. Its centre is where the line's middle was; "
+                                    "drag its marked corner to turn and resize it about its centre (Shift for upright), drag inside it to move it.");
+        button.setClickingTogglesState (false);
+        button.onClick = [this, i]
+        {
+            player.setLineShape ((int) i);
+            processor.parameters.state.setProperty (idLineShape, (int) i, nullptr);
+            refreshSpots();
+            repaint();
+        };
+        addChildComponent (button);
+    }
+
     // Line mode's point gliding along, or stepping from position to position
     for (size_t i = 0; i < lineStyleButtons.size(); ++i)
     {
@@ -2531,6 +2552,19 @@ CalibrationPanel::LineDrag CalibrationPanel::lineHitAt (juce::Point<float> onPan
     const auto start = toPanel (line.start()), end = toPanel (line.end());
     if (onPanel.getDistanceFrom (end) <= 10.0f)
         return LineDrag::end; // the end first, so a line drawn from a click can be dragged out of it
+    if (const int corners = player.getLineShapeCorners(); corners > 0)
+    {
+        // A shape: its marked corner turns and resizes it; its edges and its inside move it
+        juce::Path shape;
+        for (int corner = 0; corner < corners; ++corner)
+        {
+            const auto at = toPanel (player.lineShapeCorner (corner));
+            if (corner == 0) shape.startNewSubPath (at); else shape.lineTo (at);
+        }
+        shape.closeSubPath();
+        juce::Point<float> nearest;
+        return shape.contains (onPanel) || shape.getBounds().expanded (7.0f).contains (onPanel) && shape.getNearestPoint (onPanel, nearest) <= 7.0f ? LineDrag::move : LineDrag::none;
+    }
     if (onPanel.getDistanceFrom (start) <= 10.0f)
         return LineDrag::start;
     juce::Point<float> nearest;
@@ -2629,9 +2663,26 @@ void CalibrationPanel::paintLineMode (juce::Graphics& g)
     const auto start = toPanel (line.start()), end = toPanel (line.end());
     const auto hover = lineDrag != LineDrag::none ? lineDrag : lineHitAt (getMouseXYRelative().toFloat());
     g.setColour (Theme::accent.withAlpha (hover == LineDrag::move ? 0.85f : 0.55f));
-    g.drawLine ({ start, end }, hover == LineDrag::move ? 2.5f : 2.0f);
+    const int shapeCorners = player.getLineShapeCorners();
+    if (shapeCorners > 0)
+    {
+        juce::Path shape;
+        for (int corner = 0; corner < shapeCorners; ++corner)
+        {
+            const auto at = toPanel (player.lineShapeCorner (corner));
+            if (corner == 0) shape.startNewSubPath (at); else shape.lineTo (at);
+        }
+        shape.closeSubPath();
+        g.strokePath (shape, juce::PathStrokeType (hover == LineDrag::move ? 2.5f : 2.0f));
+    }
+    else
+    {
+        g.drawLine ({ start, end }, hover == LineDrag::move ? 2.5f : 2.0f);
+    }
     for (auto [point, which, db] : { std::tuple { start, LineDrag::start, player.getLineStartDb() }, std::tuple { end, LineDrag::end, player.getLineEndDb() } })
     {
+        if (shapeCorners > 0 && which == LineDrag::start)
+            continue; // a shape has the one handle, its first corner
         // Bigger the louder (pushed toward you), smaller the quieter
         const bool isHot = hover == which || (which == LineDrag::start ? hover == LineDrag::startLevel : hover == LineDrag::endLevel) || hover == LineDrag::bothLevels;
         const float radius = juce::jlimit (2.5f, 10.0f, 5.0f + 0.2f * db) + (isHot ? 1.5f : 0.0f);
@@ -2671,7 +2722,7 @@ void CalibrationPanel::paintLineMode (juce::Graphics& g)
     // The point, where it's got to
     else if (player.isPlaying())
     {
-        const auto point = toPanel (line.at (player.getLineAlong()));
+        const auto point = toPanel (player.getLinePoint());
         const float radius = 7.0f;
         auto dot = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (point);
         g.setColour (Theme::accent.withAlpha (0.3f));
@@ -2730,6 +2781,11 @@ void CalibrationPanel::refreshSpots()
     lineLevelSliders[0].setValue (player.getLineStartDb(), juce::dontSendNotification);
     lineLevelSliders[1].setValue (player.getLineEndDb(), juce::dontSendNotification);
     lineStepsSlider.setValue (player.getLineSteps(), juce::dontSendNotification);
+    for (size_t i = 0; i < lineShapeButtons.size(); ++i)
+    {
+        lineShapeButtons[i].setVisible (line);
+        lineShapeButtons[i].setToggleState (player.getLineShape() == (int) i, juce::dontSendNotification);
+    }
     for (size_t i = 0; i < lineStyleButtons.size(); ++i)
     {
         lineStyleButtons[i].setVisible (false);
@@ -3364,6 +3420,7 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
         if (lineDrag == LineDrag::none && gridArea.toFloat().expanded (6.0f).contains (event.position))
         {
             setLine ({ lineGrab.x, lineGrab.y, lineGrab.x, lineGrab.y });
+            grabbedLine = player.getLine(); // a new shape grows out from here, its centre
             lineDrag = LineDrag::end;
         }
         if (lineDrag != LineDrag::none)
@@ -3731,6 +3788,15 @@ void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
             const auto to = snapped ({ line.x2, line.y2 });
             line.x1 = to.x;
             line.y1 = to.y;
+        }
+        else if (lineDrag == LineDrag::end && player.getLineShapeCorners() > 0)
+        {
+            // A shape's corner goes round its centre, which stays: turning it and resizing it, as far as keeps the line on the field
+            const auto centre = (grabbedLine.start() + grabbedLine.end()) * 0.5f;
+            auto to = snapped (centre);
+            to.x = juce::jlimit (std::max (0.0f, 2.0f * centre.x - 1.0f), std::min (1.0f, 2.0f * centre.x), to.x);
+            to.y = juce::jlimit (std::max (0.0f, 2.0f * centre.y - 1.0f), std::min (1.0f, 2.0f * centre.y), to.y);
+            line = { 2.0f * centre.x - to.x, 2.0f * centre.y - to.y, to.x, to.y };
         }
         else if (lineDrag == LineDrag::end)
         {
@@ -4926,13 +4992,15 @@ void CalibrationPanel::resized()
     squarePathButton.setBounds (squareSizeButtons[3].getBounds().translated (0, 36)); // under the shapes
     layoutSquareLevels();
     {
-        // The ends' levels, side by side under Glide and Steps, captioned under the field
-        const int top = gridArea.getY() - 4;
+        // The ends' levels, side by side under the shapes, captioned under the field
+        const int top = gridArea.getY() - 4 + 3 * 30 + 6;
         auto strip = juce::Rectangle<int> (rowsStrip.getX(), top, rowsStrip.getWidth() - 2, gridArea.getBottom() - top + 4);
         lineLevelSliders[0].setBounds (strip.removeFromLeft (strip.getWidth() / 2));
         lineLevelSliders[1].setBounds (strip);
     }
-    for (size_t i = 0; i < lineStyleButtons.size(); ++i) // and Glide or Steps where the square's sizes are
+    for (size_t i = 0; i < lineShapeButtons.size(); ++i) // Line, Tri and Square where the square's sizes are
+        lineShapeButtons[i].setBounds (squareSizeButtons[i].getBounds());
+    for (size_t i = 0; i < lineStyleButtons.size(); ++i)
         lineStyleButtons[i].setBounds (squareSizeButtons[i].getBounds());
 
     // Captions in the corner the two sliders leave free

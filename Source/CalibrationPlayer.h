@@ -472,6 +472,45 @@ public:
     }
     Line getLine() const { return { lineX1.load(), lineY1.load(), lineX2.load(), lineY2.load() }; }
 
+    /// Or a shape the point goes round instead: a triangle (1) or a square (2), regular as it's seen, its centre the
+    /// line's middle and its first corner the line's end, so moving that end about the middle turns and resizes it
+    void setLineShape (int shape)     { lineShape = juce::jlimit (0, 2, shape); }
+    int getLineShape() const noexcept { return lineShape.load(); }
+    int getLineShapeCorners() const noexcept { return lineShape.load() == 1 ? 3 : lineShape.load() == 2 ? 4 : 0; }
+    juce::Point<float> lineShapeCorner (int corner) const noexcept
+    {
+        const auto line = getLine();
+        const int corners = std::max (1, getLineShapeCorners());
+        const float aspect = std::max (0.01f, gridAspect.load()); // the field's width for its height, as it's shown
+        const auto centre = (line.start() + line.end()) * 0.5f;
+        const juce::Point<float> arm ((line.x2 - centre.x) * aspect, line.y2 - centre.y);
+        const float angle = juce::MathConstants<float>::twoPi * (float) corner / (float) corners;
+        const float c = std::cos (angle), s = std::sin (angle);
+        return { juce::jlimit (0.0f, 1.0f, centre.x + (arm.x * c - arm.y * s) / aspect), juce::jlimit (0.0f, 1.0f, centre.y + arm.x * s + arm.y * c) };
+    }
+    /// Where the point is this far round the shape, 0 to 1, from its first corner
+    juce::Point<float> lineShapePoint (float round) const noexcept
+    {
+        const int corners = std::max (1, getLineShapeCorners());
+        const float along = (round - std::floor (round)) * (float) corners;
+        const int side = juce::jlimit (0, corners - 1, (int) along);
+        const auto from = lineShapeCorner (side), to = lineShapeCorner ((side + 1) % corners);
+        return from + (to - from) * (along - (float) side);
+    }
+    /// How loud a place on the shape is: the ends' levels, by how far it is from the line's start toward its end
+    float lineShapeLevel (juce::Point<float> point) const noexcept
+    {
+        const auto line = getLine();
+        const auto axis = line.end() - line.start();
+        const float length = axis.x * axis.x + axis.y * axis.y;
+        return lineLevelAt (length > 1.0e-8f ? juce::jlimit (0.0f, 1.0f, ((point.x - line.x1) * axis.x + (point.y - line.y1) * axis.y) / length) : 0.5f);
+    }
+    /// Where the point is now, for showing
+    juce::Point<float> getLinePoint() const noexcept
+    {
+        return lineShape.load() == 0 ? getLine().at (lineAlong.load()) : lineShapePoint (lineRound.load());
+    }
+
     /// How long the point takes to go from one end of the line to the other
     static constexpr float minLineSweep = 0.25f, maxLineSweep = 30.0f, defaultLineSweep = 4.0f;
     void setLineSweep (float seconds) { lineSweep = juce::jlimit (minLineSweep, maxLineSweep, seconds); }
@@ -2074,10 +2113,11 @@ public:
                         {
                             // Where the line's point is: across is its pan, up its frequency, and its ends' levels between them
                             const float onLine = (float) lineAlongNow();
-                            const auto point = getLine().at (onLine);
+                            const bool shaped = lineShape.load() != 0; // round a shape, once a cycle
+                            const auto point = shaped ? lineShapePoint ((float) (linePhase * 0.5)) : getLine().at (onLine);
                             Burst here;
                             here.pan = juce::jlimit (0.0f, 1.0f, point.x);
-                            here.levelDb = lineLevelAt (onLine);
+                            here.levelDb = shaped ? lineShapeLevel (point) : lineLevelAt (onLine);
                             here.cutoff = Square::cutoffAt (juce::jlimit (0.0f, 1.0f, point.y), getHeights());
                             if (here.cutoff <= 20.5)
                                 here.cutoff = 0.0;
@@ -2175,6 +2215,7 @@ public:
                 left[i] += r * gain;
         }
         lineAlong = (float) lineAlongNow();
+        lineRound = (float) (linePhase * 0.5);
         squarePathAlong = (float) squareAlongNow();
     }
 
@@ -3266,8 +3307,9 @@ private:
                 burst.position = position < steps ? position : 2 * steps - 2 - position;
                 along = lineStepAlong (burst.position);
             }
-            const auto point = getLine().at (along);
-            burst.levelDb = lineLevelAt (along);
+            const bool shaped = lineShape.load() != 0;
+            const auto point = shaped ? lineShapePoint ((float) (linePhase * 0.5)) : getLine().at (along);
+            burst.levelDb = shaped ? lineShapeLevel (point) : lineLevelAt (along);
             burst.pan = juce::jlimit (0.0f, 1.0f, point.x);
             burst.cutoff = Square::cutoffAt (juce::jlimit (0.0f, 1.0f, point.y), getHeights());
             if (burst.cutoff <= 20.5)
@@ -3752,7 +3794,8 @@ private:
 
     std::atomic<float> lineX1 { 0.15f }, lineY1 { 0.25f }, lineX2 { 0.85f }, lineY2 { 0.75f }, lineSweep { defaultLineSweep }, lineAlong { 0.0f };
     std::atomic<bool> lineStepped { false };
-    std::atomic<float> lineStartDb { 0.0f }, lineEndDb { 0.0f };
+    std::atomic<float> lineStartDb { 0.0f }, lineEndDb { 0.0f }, lineRound { 0.0f };
+    std::atomic<int> lineShape { 0 };
     std::atomic<bool> squarePathOn { false }, squarePathRestart { false };
     std::atomic<float> squarePathX1 { 0.25f }, squarePathY1 { 0.5f }, squarePathX2 { 0.75f }, squarePathY2 { 0.5f },
                        squarePathSpeed { defaultSquarePathSpeed }, squarePathAlong { 0.0f },
