@@ -52,6 +52,7 @@ namespace
     const juce::Identifier idSidePan { "calibrationSidePan" };
     const juce::Identifier idSideGap { "calibrationSideGap" };
     const juce::Identifier idSineChord { "calibrationSineChord" };
+    const juce::Identifier idSineHeld { "calibrationSineHeld" };
     const juce::Identifier idSineDb { "calibrationSineDb" };
     const juce::Identifier idSineRepeat { "calibrationSineRepeat" };
     const juce::Identifier idSineSwapped { "calibrationSineSwapped" };
@@ -662,6 +663,16 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idSineChord, sineChordButton.getToggleState(), nullptr);
     };
     addAndMakeVisible (sineChordButton);
+    sineHeldButton.setClickingTogglesState (true);
+    sineHeldButton.setToggleState (state.getProperty (idSineHeld, true), juce::dontSendNotification);
+    player.setSineHeld (sineHeldButton.getToggleState());
+    sineHeldButton.setTooltip ("Held: on the grid, Sine's sine sounds steadily instead of being hit again each turn, moving to each dot in its turn, with the noise hit under it each time (Once: only at the start of a cycle). Off, the sine's hit each turn as before.");
+    sineHeldButton.onClick = [this]
+    {
+        player.setSineHeld (sineHeldButton.getToggleState());
+        processor.parameters.state.setProperty (idSineHeld, sineHeldButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (sineHeldButton);
     sineButton.setClickingTogglesState (true);
     sineButton.setToggleState (state.getProperty (idSine, false), juce::dontSendNotification);
     player.setSine (sineButton.getToggleState());
@@ -3171,7 +3182,7 @@ void CalibrationPanel::updateSineControls()
     for (auto* component : std::initializer_list<juce::Component*> { &checkerRowsSlider, &checkerRowsLabel, &checkerColumnsSlider, &checkerColumnsLabel,
                                                                     &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel, &checkerColumnButton, &checkerRowButton, &checkerTogetherLabel, &checkerSidesButton })
         component->setVisible (checker);
-    for (auto* component : std::initializer_list<juce::Component*> { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton,
+    for (auto* component : std::initializer_list<juce::Component*> { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton, &sineHeldButton,
                                                                     &comparePanSlider, &comparePanLabel, &sineReferenceButton, &sidePanSlider, &sidePanLabel, &noiseSidesButton,
                                                                     &sideGapSlider, &sideGapLabel, &noiseFiveButton, &glideSlider, &glideLabel, &glideButton,
                                                                     &repeatsSlider, &repeatsLabel, &depthUnitLabel,
@@ -4889,8 +4900,8 @@ void CalibrationPanel::resized()
             auto sineRow = controls.removeFromTop (rowHeight);
             sineRow.removeFromLeft (64);
             sineRow = sineRow.withSizeKeepingCentre (sineRow.getWidth(), std::min (24, rowHeight - 2)).withTrimmedRight (2);
-            const int each = sineRow.getWidth() / 5;
-            for (auto* button : { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton })
+            const int each = sineRow.getWidth() / 6;
+            for (auto* button : { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton, &sineHeldButton })
                 button->setBounds (sineRow.removeFromLeft (each).reduced (1, 0));
         }
     }

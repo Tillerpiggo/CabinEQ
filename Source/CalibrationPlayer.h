@@ -1372,6 +1372,10 @@ public:
     bool isNoiseFirst() const           { return noiseFirst.load(); }
     /// Chord: the picked sines of a column all at once, in the turn of the first of them, rather than one after another
     void setSineChord (bool on)         { sineChord = on; }
+    /// Held: on the grid, Sine's sine isn't hit again each turn but sounds steadily, moving to each dot in its turn,
+    /// with only the noise hit under it
+    void setSineHeld (bool on)          { sineHeld = on; }
+    bool isSineHeld() const             { return sineHeld.load(); }
     bool isSineChord() const            { return sineChord.load(); }
     /// Sides: the noise before a sine is three hits in quick succession, a little to its left, where it is, and a little to
     /// its right (not past the field's edge: there, the hit on that side's left out)
@@ -1803,6 +1807,11 @@ public:
         // Line mode is a glide along its line: a sine wherever the point is, its height the frequency, with the noise under it
         const bool lineGliding = isPlaying && (Mode) mode.load() == Mode::line && ! holding;
         glideActive |= lineGliding;
+        // Held: the grid's sine, steady on the last dot hit, till the next
+        sineHolding = isPlaying && ! glideActive && (Mode) mode.load() == Mode::grid && sineOn.load() && sineHeld.load() && ! holding;
+        if (! sineHolding)
+            heldHz = 0.0;
+        glideActive |= sineHolding && heldHz > 0.0;
         if (glideActive)
             glideNoisy = lineGliding && glideNoise.load();
         const double glideStep = 1.0 / (std::max (0.05, (double) glideSeconds.load()) * sampleRate);
@@ -2134,6 +2143,12 @@ public:
                             glidePan = here.pan;
                             glideLevelDb = here.levelDb;
                         }
+                        else if (sineHolding)
+                        {
+                            frequency = heldHz;
+                            glidePan = heldPan;
+                            glideLevelDb = heldLevelDb;
+                        }
                         else
                         {
                             frequency = glideFromHz * std::pow (glideToHz / glideFromHz, along);
@@ -2146,7 +2161,7 @@ public:
                         glideLeft = toLeft * peak;
                         glideRight = toRight * peak;
                         // The second, that far above it, in the same place
-                        const float gap = glideGap.load();
+                        const float gap = sineHolding ? 0.0f : glideGap.load();
                         const double second = std::min (sampleRate * 0.45, frequency * std::exp2 ((double) gap));
                         const float peak2 = gap > 0.0f ? sineGain (second, glideLevelDb) * juce::Decibels::decibelsToGain (glideLevelDb) : 0.0f;
                         glideOscStep2 = juce::MathConstants<double>::twoPi * second / sampleRate;
@@ -2553,7 +2568,7 @@ private:
         }
 
         // Glide: no dots in turn, just noise across the band pass under the sine, where it is now
-        if (glideActive && (modeNow == Mode::grid || modeNow == Mode::line))
+        if (glideActive && ! sineHolding && (modeNow == Mode::grid || modeNow == Mode::line))
         {
             burst.pan = juce::jlimit (0.0f, 1.0f, glidePan);
             burst.levelDb = glideLevelDb;
@@ -3164,10 +3179,30 @@ private:
             }
             // Repeats repeat the sine alone: the noise is only before the first of them
             const bool reference = false; // the 1000 Hz tone's the graph's now
-            const bool noisy = chordMember ? lastNoisy : (noiseFirst.load() || reference) && depthRepeat == 0 && (cycleStart || ! noiseOnce.load()), repeating = sineRepeat.load();
+            bool noisy = chordMember ? lastNoisy : (noiseFirst.load() || reference) && depthRepeat == 0 && (cycleStart || ! noiseOnce.load());
+            const bool repeating = sineRepeat.load();
+            // Held: the steady sine goes to this dot, and only the noise is hit, under it
+            const bool held = sineHolding && modeNow == Mode::grid;
+            if (held)
+            {
+                noisy = chordMember ? lastNoisy : depthRepeat == 0 && (cycleStart || ! noiseOnce.load());
+                if (! chordMember)
+                {
+                    heldHz = sound.sine;
+                    heldPan = burst.pan;
+                    heldLevelDb = burst.levelDb;
+                    glideUpdateIn = 0;
+                    noteSine (sound.sine);
+                }
+            }
             lastNoisy = noisy;
             const double turn = sampleRate / rate.load();
-            if (repeating)
+            if (held)
+            {
+                if (! noisy)
+                    return;
+            }
+            else if (repeating)
             {
                 for (int k = 1; k < sineRepeats && delayedCount < (int) delayedSines.size(); ++k)
                     delayedSines[(size_t) delayedCount++] = { burst, modeNow, std::max (1, (int) (turn * (double) k / (double) sineRepeats)), true };
@@ -3736,6 +3771,10 @@ private:
     std::atomic<bool> noiseSides { false };
     std::atomic<float> sidePan { 0.1f }, sideGapMs { 80.0f };
     std::atomic<bool> sineChord { false };
+    std::atomic<bool> sineHeld { true };
+    bool sineHolding = false; // audio thread: the grid's sine is the held one
+    double heldHz = 0.0;      // where it is: the last dot hit
+    float heldPan = 0.5f, heldLevelDb = 0.0f;
     bool chordMember = false, lastNoisy = false; // a chord's other sines take the first's noise, and its timing
     int chordSkips = 0;
     std::atomic<float> sineDb { 0.0f };
