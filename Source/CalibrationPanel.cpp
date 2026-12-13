@@ -4827,7 +4827,12 @@ void CalibrationPanel::resized()
                                                                     { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
-    const int rowHeight = std::min (30, controls.getHeight() / ((int) rows.size() + 2)); // and what the depth works on, and the sine's row
+    // Only the rows this mode shows take room, so a mode with few of them has them full size
+    int shownRows = (depthUnitLabel.isVisible() ? 1 : 0) + (sineButton.isVisible() ? 1 : 0) + (checkerColumnButton.isVisible() ? 1 : 0);
+    for (auto [slider, label] : rows)
+        if (slider->isVisible())
+            shownRows += slider == &lowPassSlider && topEdgeButtons[0].isVisible() ? 2 : 1;
+    const int rowHeight = std::min (30, controls.getHeight() / std::max (1, shownRows));
     for (auto [slider, label] : rows)
     {
         if (slider == &floorSlider && depthUnitLabel.isVisible())
