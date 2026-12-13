@@ -1415,10 +1415,10 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     for (size_t i = 0; i < lineShapeButtons.size(); ++i)
     {
         auto& button = lineShapeButtons[i];
-        button.setButtonText (i == 0 ? "Line" : i == 1 ? "Tri" : "Square");
+        button.setButtonText (i == 0 ? "Line" : i == 1 ? "Tri" : i == 2 ? "Square" : "Circle");
         button.setTooltip (i == 0 ? "A line: the point goes along it and back"
-                                  : juce::String (i == 1 ? "A triangle" : "A square") + ": the point goes round it, once a cycle. Its centre is where the line's middle was; "
-                                    "drag its marked corner to turn and resize it about its centre (Shift for upright), drag inside it to move it.");
+                                  : juce::String (i == 1 ? "A triangle" : i == 2 ? "A square" : "A circle") + ": the point goes round it, once a cycle. Its centre is where the line's middle was; "
+                                    "drag its marked point to turn and resize it about its centre (Shift for upright), drag inside it to move it.");
         button.setClickingTogglesState (false);
         button.onClick = [this, i]
         {
@@ -4993,12 +4993,12 @@ void CalibrationPanel::resized()
     layoutSquareLevels();
     {
         // The ends' levels, side by side under the shapes, captioned under the field
-        const int top = gridArea.getY() - 4 + 3 * 30 + 6;
+        const int top = gridArea.getY() - 4 + 4 * 30 + 6;
         auto strip = juce::Rectangle<int> (rowsStrip.getX(), top, rowsStrip.getWidth() - 2, gridArea.getBottom() - top + 4);
         lineLevelSliders[0].setBounds (strip.removeFromLeft (strip.getWidth() / 2));
         lineLevelSliders[1].setBounds (strip);
     }
-    for (size_t i = 0; i < lineShapeButtons.size(); ++i) // Line, Tri and Square where the square's sizes are
+    for (size_t i = 0; i < lineShapeButtons.size(); ++i) // Line, Tri, Square and Circle where the square's sizes are
         lineShapeButtons[i].setBounds (squareSizeButtons[i].getBounds());
     for (size_t i = 0; i < lineStyleButtons.size(); ++i)
         lineStyleButtons[i].setBounds (squareSizeButtons[i].getBounds());

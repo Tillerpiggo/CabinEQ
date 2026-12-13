@@ -146,7 +146,7 @@ private:
     juce::Slider lineSweepSlider; // how long the point takes from one end to the other
     // Or in steps: the line divided into positions, played one at a time there and back
     std::array<juce::TextButton, 2> lineStyleButtons; // Glide and Steps
-    std::array<juce::TextButton, 3> lineShapeButtons; // Line, Triangle, Square: what the point goes along or round
+    std::array<juce::TextButton, 4> lineShapeButtons; // Line, Triangle, Square, Circle: what the point goes along or round
     juce::Point<float> lineCentreGrab; // a shape's centre, staying put while its corner's dragged round it
     juce::Slider lineStepsSlider; // how many positions
     void setLineStepped (bool stepped);

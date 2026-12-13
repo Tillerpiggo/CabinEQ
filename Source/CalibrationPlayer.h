@@ -472,11 +472,11 @@ public:
     }
     Line getLine() const { return { lineX1.load(), lineY1.load(), lineX2.load(), lineY2.load() }; }
 
-    /// Or a shape the point goes round instead: a triangle (1) or a square (2), regular as it's seen, its centre the
+    /// Or a shape the point goes round instead: a triangle (1), a square (2) or a circle (3), regular as it's seen, its centre the
     /// line's middle and its first corner the line's end, so moving that end about the middle turns and resizes it
-    void setLineShape (int shape)     { lineShape = juce::jlimit (0, 2, shape); }
+    void setLineShape (int shape)     { lineShape = juce::jlimit (0, 3, shape); }
     int getLineShape() const noexcept { return lineShape.load(); }
-    int getLineShapeCorners() const noexcept { return lineShape.load() == 1 ? 3 : lineShape.load() == 2 ? 4 : 0; }
+    int getLineShapeCorners() const noexcept { const int shape = lineShape.load(); return shape == 1 ? 3 : shape == 2 ? 4 : shape == 3 ? 96 : 0; } // a circle (3) as many short sides
     juce::Point<float> lineShapeCorner (int corner) const noexcept
     {
         const auto line = getLine();
