@@ -190,6 +190,7 @@ loads the VST3 to EQ everything the Mac plays.
   Where each dot is on the field is where it plays; how far it's turned toward you is how loud, 18 dB louder for a
   whole field's width nearer (and quieter away), so the middle is always as loud. Nearer dots are drawn bigger, and
   each end shows its dB. Double-click to lay it flat again.
+- **Calibration, Bands mode** (after Checker): just bands of noise. The spectrum, 20 Hz to 20 kHz, is cut into **Bands** equal slices (2 to 48, 10 to start, each as many octaves as the others), and each is played in its turn from the top one down, in the middle, at the usual Speed, sharply cut at its edges with nothing made up for its width. They have a **Release** of their own, 2 s to start (50 ms to 10 s), so each rings on over the ones after it. The field shows the bands stacked, the one that last played lit. The controls are just Volume, Bands, Speed, Attack and that Release.
 - **Calibration, Checker mode** (after Line): a board of squares of noise, across by pan and up by frequency
   (20 Hz at the bottom to 20 kHz at the top, each row as many octaves). **Rows** and **Columns** (1 to 24 each)
   set the board, which starts as a checker pattern (and goes back to it when you resize it); click a square to turn

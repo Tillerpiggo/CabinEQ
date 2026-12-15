@@ -86,6 +86,12 @@ private:
     juce::TextButton glideNoiseButton { "Noise" }; // a band of noise gliding along the line, not a sine
     // Checker: a board of squares of noise, any of them on, all at once after noise across the spectrum
     juce::TextButton checkerModeButton { "Checker" };
+    juce::TextButton bandsModeButton { "Bands" };
+    juce::Slider bandsCountSlider, bandsReleaseSlider;
+    juce::Label bandsCountLabel, bandsReleaseLabel;
+    int shownBandsTurn = -1;
+    bool isBandsMode() const { return mode() == CalibrationPlayer::Mode::bands; }
+    void paintBandsMode (juce::Graphics&);
     juce::Slider checkerRowsSlider, checkerColumnsSlider, checkerPansSlider, checkerDelaySlider, checkerFlipSlider;
     juce::Label checkerRowsLabel, checkerColumnsLabel, checkerPansLabel, checkerDelayLabel, checkerFlipLabel;
     bool isCheckerMode() const { return mode() == CalibrationPlayer::Mode::checker; }

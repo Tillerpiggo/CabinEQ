@@ -61,7 +61,7 @@ public:
     static constexpr int maxSpots = 4;
     static constexpr int maxPanSteps = 5;
 
-    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5, points = 6, triangle = 7, angle = 8, finder = 9, checker = 10 }; // points: a sequence too, 3 points' own
+    enum class Mode { grid = 0, spots = 1, square = 2, sequence = 3, range = 4, line = 5, points = 6, triangle = 7, angle = 8, finder = 9, checker = 10, bands = 11 }; // points: a sequence too, 3 points' own
 
     /// Range mode: a range you choose, split into a bottom, a middle and a top, each a sharp band (48 dB an
     /// octave at both edges), played top to bottom, round and round, so everything it plays is inside the range.
@@ -1453,6 +1453,15 @@ public:
     bool isCheckerSounding (int row, int column) const noexcept { return isCheckerCell (row, column) != checkerFlipped.load(); }
     /// What's sounding: 1 the noise before the board, 2 the board, 0 neither yet
     int getCheckerPass() const noexcept    { return playing.load() ? checkerShown.load() : 0; }
+    /// Bands: the spectrum, 20 Hz to 20 kHz, cut into so many bands of noise, each played in its turn from the top one
+    /// down, with a long release of their own
+    static constexpr int maxBands = 48;
+    void setBands (int count)               { bands = juce::jlimit (2, maxBands, count); }
+    int getBands() const noexcept           { return bands.load(); }
+    void setBandsReleaseMs (float ms)       { bandsReleaseMs = juce::jlimit (50.0f, 10000.0f, ms); }
+    float getBandsReleaseMs() const noexcept { return bandsReleaseMs.load(); }
+    /// The band that last played, from the bottom, or -1
+    int getBandsTurn() const noexcept       { return playing.load() ? bandsShown.load() : -1; }
     static double checkerEdge (int row, int rows) noexcept { return 20.0 * std::pow (1000.0, (double) row / (double) std::max (1, rows)); }
 
     /// 1k: before each sine, a 1000 Hz tone in the same place across, to hear the one against the other; it takes the noise's place
@@ -1567,7 +1576,7 @@ public:
     /// together are about as loud as one. Not in guided mode, which plays its arrangements in turn.
     void setConstant (bool shouldHold)   { constant = shouldHold; }
     bool isConstant() const              { return constant.load(); }
-    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence && getMode() != Mode::points && getMode() != Mode::triangle && getMode() != Mode::angle && getMode() != Mode::finder && getMode() != Mode::checker; }
+    bool isHolding() const               { return playing.load() && constant.load() && getMode() != Mode::sequence && getMode() != Mode::points && getMode() != Mode::triangle && getMode() != Mode::angle && getMode() != Mode::finder && getMode() != Mode::checker && getMode() != Mode::bands; }
     /// While holding, whether this position (as getCurrentPosition() would give it) is one of those playing
     bool isHeld (int position) const noexcept
     {
@@ -1824,7 +1833,7 @@ public:
         const double glideStep = 1.0 / (std::max (0.05, (double) glideSeconds.load()) * sampleRate);
         const float glideSmoothing = 1.0f - (float) std::exp (-1.0 / (0.015 * sampleRate)); // 15 ms in and out, no attack to speak of
 
-        const bool sineNow = sineOn.load() || (Mode) mode.load() == Mode::finder || (Mode) mode.load() == Mode::checker || glideActive || comparing; // the checker's bands are its own
+        const bool sineNow = sineOn.load() || (Mode) mode.load() == Mode::finder || (Mode) mode.load() == Mode::checker || (Mode) mode.load() == Mode::bands || glideActive || comparing; // the checker's bands are its own
         const bool lowPassing = isLowPassing() && ! sineNow, highPassing = isHighPassing() && ! sineNow; // Sine: it's the sines' range instead
         if (lowPassing && lowPass.load() != designedLowPass)
         {
@@ -1910,6 +1919,7 @@ public:
         const double sineReleaseSeconds = releaseSeconds * (double) sineRelease.load(); // the sines ring longer than the noise
         const float sineReleaseCoefficient = (float) std::exp (-6.908 / (sineReleaseSeconds * sampleRate));
         const float sineFastReleaseCoefficient = (float) std::exp (-6.908 * (double) sineRepeats / (sineReleaseSeconds * sampleRate));
+        const float bandReleaseCoefficient = (float) std::exp (-6.908 / (std::max (0.001, (double) bandsReleaseMs.load() * 0.001) * sampleRate)); // Bands' own, long
         const float slowReleaseCoefficient = (float) std::exp (-6.908 / (releaseSeconds * (double) symmetrySlowRelease.load() * sampleRate)); // Slow's dots ring longer
 
         if (const float seek = lineSeek.exchange (-1.0f); seek >= 0.0f)
@@ -1940,6 +1950,12 @@ public:
             else if (samplesUntilNext > interval * nextIntervalTimes)
             {
                 samplesUntilNext = interval * nextIntervalTimes; // sped up mid-wait
+            }
+
+            if (! isPlaying || (Mode) mode.load() != Mode::bands)
+            {
+                bandsTurn = -1; // the top band first
+                bandsShown = -1;
             }
 
             // Checker: its pannings, one after another from the left
@@ -2009,7 +2025,7 @@ public:
                 if (voice.age < attackSamples)
                     envelope = voice.peak * (float) voice.age / (float) attackSamples;
                 else
-                    envelope = (voice.peak *= voice.fast ? (voice.sine ? sineFastReleaseCoefficient : fastReleaseCoefficient) : voice.slow ? slowReleaseCoefficient : voice.sine ? sineReleaseCoefficient : releaseCoefficient);
+                    envelope = (voice.peak *= voice.band ? bandReleaseCoefficient : voice.fast ? (voice.sine ? sineFastReleaseCoefficient : fastReleaseCoefficient) : voice.slow ? slowReleaseCoefficient : voice.sine ? sineReleaseCoefficient : releaseCoefficient);
                 ++voice.age;
 
                 if (voice.age > attackSamples && voice.peak < 1.0e-4f)
@@ -2385,6 +2401,7 @@ private:
         bool slow = false; // Symmetry's Slow: one of its dots, with the longer release
         bool fast = false; // a repeated sine, with the shorter one
         bool sine = false; // a sine, with its own release
+        bool band = false; // one of Bands', with theirs
         Filter filter;
     };
 
@@ -2460,7 +2477,7 @@ private:
             voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder); // each its own noise
             voice->age = 0;
             voice->active = true;
-            voice->fast = voice->slow = false;
+            voice->fast = voice->slow = voice->sine = voice->band = false;
         };
 
         if (! checkerBoard)
@@ -2485,6 +2502,38 @@ private:
     {
         const auto modeNow = (Mode) mode.load();
         Burst burst;
+
+        // Bands: the next band down, just that slice of the noise, in the middle
+        if (modeNow == Mode::bands)
+        {
+            currentPosition = -1;
+            const int count = bands.load();
+            bandsTurn = (bandsTurn + 1) % count;
+            const int band = count - 1 - bandsTurn;
+            Sound sound;
+            std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (0.5f, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
+            sound.peak = 1.0f;
+            sound.cutoff = band > 0 ? checkerEdge (band, count) : 0.0;
+            sound.top = band + 1 < count ? std::min (checkerEdge (band + 1, count), FilterDesign::maxFrequency (sampleRate) * 0.9) : 0.0;
+            Voice* voice = &voices[0];
+            for (auto& candidate : voices)
+            {
+                if (! candidate.active) { voice = &candidate; break; }
+                if (candidate.peak < voice->peak) voice = &candidate;
+            }
+            voice->leftGain = sound.leftGain;
+            voice->rightGain = sound.rightGain;
+            voice->peak = sound.peak;
+            voice->filter = {};
+            voice->filter.design (sound, sampleRate);
+            voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
+            voice->age = 0;
+            voice->active = true;
+            voice->fast = voice->slow = voice->sine = false;
+            voice->band = true;
+            bandsShown = band;
+            return;
+        }
 
         // Checker: a turn of noise across the spectrum at its pannings, then a turn of the board itself
         if (modeNow == Mode::checker)
@@ -3295,6 +3344,7 @@ private:
         voice->active = true;
         voice->fast = fast;
         voice->sine = sound.sine > 0.0;
+        voice->band = false;
         // Symmetry's Slow: its dots, all but the line's, take four turns each and ring longer
         voice->slow = modeNow == Mode::square && symmetryOn.load() && symmetrySlow.load() && burst.position >= 0 && burst.position < getSymmetryCount();
         nextIntervalTimes = voice->slow ? slowTurns : 1;
@@ -3766,6 +3816,9 @@ private:
     std::atomic<int> checkerFlipEvery { 0 };
     std::atomic<bool> checkerFlipped { false }, checkerInTurn { true }, checkerByColumn { false }, checkerByRow { false }, checkerSides { false };
     std::atomic<int> checkerTurnShown { -1 };
+    std::atomic<int> bands { 10 }, bandsShown { -1 };
+    std::atomic<float> bandsReleaseMs { 2000.0f };
+    int bandsTurn = -1; // audio thread: how far down from the top
     int checkerTurn = -1, checkerPanEnd = 0, checkerDepthLevel = 0; // audio thread
     float checkerLevelDb = 0.0f;
     bool checkerStarted = false;

@@ -42,6 +42,8 @@ namespace
     const juce::Identifier idCheckerPans { "calibrationCheckerPans" };
     const juce::Identifier idCheckerDelay { "calibrationCheckerDelay" };
     const juce::Identifier idCheckerCells { "calibrationCheckerCells" };
+    const juce::Identifier idBands { "calibrationBands" };
+    const juce::Identifier idBandsRelease { "calibrationBandsRelease" };
     const juce::Identifier idCheckerFlip { "calibrationCheckerFlip" };
     const juce::Identifier idCheckerInTurn { "calibrationCheckerInTurn" };
     const juce::Identifier idCheckerSides { "calibrationCheckerSides" };
@@ -378,6 +380,37 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         else
             resetCheckerCells();
     }
+    // Bands: the spectrum cut into bands of noise, played from the top down
+    bandsModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::bands); };
+    bandsModeButton.setTooltip ("Just bands of noise: the spectrum, 20 Hz to 20 kHz, cut into so many, each played in its turn from the top one down, with a long release.");
+    bandsModeButton.setClickingTogglesState (false);
+    addAndMakeVisible (bandsModeButton);
+    setUpSlider (bandsCountSlider, juce::Slider::LinearHorizontal, 2.0, (double) CalibrationPlayer::maxBands, 1.0, (double) (int) state.getProperty (idBands, 10));
+    bandsCountSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+    bandsCountSlider.setDoubleClickReturnValue (true, 10.0);
+    bandsCountSlider.setTooltip ("How many bands the spectrum's cut into, each as many octaves wide as the others. Double-click for 10.");
+    player.setBands ((int) bandsCountSlider.getValue());
+    bandsCountSlider.onValueChange = [this]
+    {
+        player.setBands ((int) bandsCountSlider.getValue());
+        processor.parameters.state.setProperty (idBands, (int) bandsCountSlider.getValue(), nullptr);
+        repaint();
+    };
+    setUpLabel (bandsCountLabel, "Bands");
+    setUpSlider (bandsReleaseSlider, juce::Slider::LinearHorizontal, 50.0, 10000.0, 10.0, (double) state.getProperty (idBandsRelease, 2000.0));
+    bandsReleaseSlider.setSkewFactorFromMidPoint (1500.0);
+    bandsReleaseSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+    bandsReleaseSlider.setDoubleClickReturnValue (true, 2000.0);
+    bandsReleaseSlider.textFromValueFunction = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 2) + " s" : juce::String ((int) v) + " ms"; };
+    bandsReleaseSlider.updateText();
+    bandsReleaseSlider.setTooltip ("How long each band takes to fade out: Bands' own release, long to start, so each band rings on over the ones after it. Double-click for 2 s.");
+    player.setBandsReleaseMs ((float) bandsReleaseSlider.getValue());
+    bandsReleaseSlider.onValueChange = [this]
+    {
+        player.setBandsReleaseMs ((float) bandsReleaseSlider.getValue());
+        processor.parameters.state.setProperty (idBandsRelease, bandsReleaseSlider.getValue(), nullptr);
+    };
+    setUpLabel (bandsReleaseLabel, "Release");
     checkerModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::checker); };
     checkerModeButton.setTooltip ("A board of squares of noise: across is pan, up is frequency (20 Hz to 20 kHz). Noise across the whole spectrum plays first, "
                                   "then the squares that are on, all at once. Click a square to turn it on or off.");
@@ -2644,6 +2677,31 @@ void CalibrationPanel::saveCheckerCells()
     processor.parameters.state.setProperty (idCheckerCells, cells, nullptr); // not undoable, like the rest
 }
 
+void CalibrationPanel::paintBandsMode (juce::Graphics& g)
+{
+    // The bands, stacked as they are in frequency, the one that last played lit
+    const auto field = gridArea.toFloat();
+    const int count = player.getBands(), turn = player.getBandsTurn();
+    const float bandHeight = field.getHeight() / (float) count;
+    const int labelEvery = std::max (1, (int) std::ceil (14.0f / std::max (1.0f, bandHeight)));
+    g.setFont (Theme::font (10.5f));
+    for (int band = 0; band < count; ++band)
+    {
+        const auto cell = juce::Rectangle<float> (field.getX(), field.getBottom() - bandHeight * (float) (band + 1), field.getWidth(), bandHeight).reduced (0.0f, std::min (1.0f, bandHeight * 0.1f));
+        g.setColour (band == turn ? Theme::accent.withAlpha (0.85f) : Theme::accent.withAlpha (band % 2 == 0 ? 0.16f : 0.26f));
+        g.fillRect (cell);
+        if (band % labelEvery == 0)
+        {
+            g.setColour (Theme::textFaint);
+            g.drawText (Format::frequencyShort (CalibrationPlayer::checkerEdge (band, count)), gridArea.getX() - 50, juce::roundToInt (field.getBottom() - bandHeight * (float) band) - 7, 44, 14,
+                        juce::Justification::centredRight, false);
+        }
+    }
+    g.setColour (Theme::textFaint);
+    g.drawText ("20k", gridArea.getX() - 50, gridArea.getY() - 7, 44, 14, juce::Justification::centredRight, false);
+    g.drawText ("Bands of noise, each played in its turn from the top down.", gridArea.getX(), gridArea.getBottom() + 4, gridArea.getWidth(), 14, juce::Justification::centred, true);
+}
+
 void CalibrationPanel::paintCheckerMode (juce::Graphics& g)
 {
     const auto field = gridArea.toFloat();
@@ -2806,8 +2864,9 @@ void CalibrationPanel::setMode (CalibrationPlayer::Mode mode)
 void CalibrationPanel::refreshSpots()
 {
     const bool spots = isShowingSpots(), square = isSquareMode(), guided = isGuidedMode(), range = isRangeMode(), line = isLineMode(),
-               points = isPointsMode(), checker = isCheckerMode(), grid = ! spots && ! square && ! guided && ! range && ! line && ! points && ! checker;
-    checkerModeButton.setToggleState (checker, juce::dontSendNotification);
+               points = isPointsMode(), checker = isCheckerMode() || isBandsMode(), grid = ! spots && ! square && ! guided && ! range && ! line && ! points && ! checker;
+    checkerModeButton.setToggleState (isCheckerMode(), juce::dontSendNotification);
+    bandsModeButton.setToggleState (isBandsMode(), juce::dontSendNotification);
     pointsModeButton.setToggleState (points && ! isTriangleMode() && ! isAngleMode() && ! isFinderMode(), juce::dontSendNotification);
     pointsView.setVisible (points && ! isTriangleMode() && ! isAngleMode() && ! isFinderMode());
     finderModeButton.setToggleState (isFinderMode(), juce::dontSendNotification);
@@ -3184,7 +3243,8 @@ void CalibrationPanel::updateSineControls()
     // Line mode is a sine gliding with noise under it: just the volume, the sine's level, its second sine, the noise's
     // timing and the range
     // Checker: the volume, its board's size, its pannings and their delay, and the bursts' timing
-    const bool checker = isCheckerMode();
+    const bool bands = isBandsMode();
+    const bool checker = isCheckerMode() || bands; // Bands: just the volume, how many, and the bursts' timing with its own release
     const bool line = isLineMode() || checker;
     const bool sine = player.isSine() || line;
     for (auto* component : std::initializer_list<juce::Component*> { &sineDbSlider, &sineDbLabel, &sineLoudnessButton, &glideGapSlider, &glideGapLabel,
@@ -3202,7 +3262,11 @@ void CalibrationPanel::updateSineControls()
     glideGapLabel.setVisible (! checker && ! lineNoise);
     for (auto* component : std::initializer_list<juce::Component*> { &checkerRowsSlider, &checkerRowsLabel, &checkerColumnsSlider, &checkerColumnsLabel,
                                                                     &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel, &checkerColumnButton, &checkerRowButton, &checkerTogetherLabel, &checkerSidesButton })
-        component->setVisible (checker);
+        component->setVisible (isCheckerMode());
+    for (auto* component : std::initializer_list<juce::Component*> { &bandsCountSlider, &bandsCountLabel, &bandsReleaseSlider, &bandsReleaseLabel })
+        component->setVisible (bands);
+    releaseSlider.setVisible (! bands);
+    releaseLabel.setVisible (! bands);
     for (auto* component : std::initializer_list<juce::Component*> { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton, &sineHeldButton,
                                                                     &comparePanSlider, &comparePanLabel, &sineReferenceButton, &sidePanSlider, &sidePanLabel, &noiseSidesButton,
                                                                     &sideGapSlider, &sideGapLabel, &noiseFiveButton, &glideSlider, &glideLabel, &glideButton,
@@ -3210,7 +3274,7 @@ void CalibrationPanel::updateSineControls()
                                                                     &depthUnitButtons[0], &depthUnitButtons[1], &depthUnitButtons[2], &depthUnitButtons[3], &depthUnitButtons[4], &depthUnitButtons[5] })
         component->setVisible (! line);
     for (auto* component : std::initializer_list<juce::Component*> { &depthSlider, &depthLabel, &depthReverseButton, &floorSlider, &floorLabel })
-        component->setVisible (! line || checker); // Checker's depth is a level a cycle
+        component->setVisible (! line || isCheckerMode()); // Checker's depth is a level a cycle
     for (auto* component : std::initializer_list<juce::Component*> { &slopeSlider, &slopeLabel, &topLineSlider, &topLineLabel, &lowPassSlider, &lowPassLabel,
                                                                     &topEdgeButtons[0], &topEdgeButtons[1], &topEdgeButtons[2], &topEdgeButtons[3], &topEdgeButtons[4], &topEdgeButtons[5] })
         component->setVisible (! sine);
@@ -3388,6 +3452,11 @@ void CalibrationPanel::timerCallback()
         repaint();
     }
 
+    if (isBandsMode() && player.getBandsTurn() != shownBandsTurn)
+    {
+        shownBandsTurn = player.getBandsTurn();
+        repaint();
+    }
     if (linePhaseSlider.isVisible() && ! linePhaseSlider.isMouseButtonDown())
         linePhaseSlider.setValue (100.0 * (double) player.getLineCycle(), juce::dontSendNotification);
     if (isCheckerMode() && (player.getCheckerPass() != shownCheckerPass || player.isCheckerFlipped() != shownCheckerFlipped || player.getCheckerTurn().first * 100 + player.getCheckerTurn().second != shownCheckerTurn))
@@ -3436,7 +3505,7 @@ int CalibrationPanel::positionAt (juce::Point<float> point) const
 
 void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 {
-    if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode())
+    if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode() || isBandsMode())
         return;
 
     if (isCheckerMode())
@@ -3804,7 +3873,7 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 
 void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
 {
-    if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode())
+    if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode() || isBandsMode())
         return;
 
     if (isCheckerMode())
@@ -4647,6 +4716,11 @@ void CalibrationPanel::paint (juce::Graphics& g)
         return;
     }
 
+    if (isBandsMode())
+    {
+        paintBandsMode (g);
+        return;
+    }
     if (isCheckerMode())
     {
         paintCheckerMode (g);
@@ -4828,7 +4902,7 @@ void CalibrationPanel::resized()
     {
         // The modes, a little narrower when it's tight, so the spacing and Pan still fit after them
         const std::pair<juce::TextButton*, int> modes[] { { &spotsModeButton, 70 }, { &gridModeButton, 46 }, { &squareModeButton, 48 }, { &symmetryModeButton, 72 },
-                                                          { &lineModeButton, 44 }, { &checkerModeButton, 62 }, { &rangeModeButton, 54 }, { &guidedModeButton, 58 }, { &pointsModeButton, 62 }, { &triangleModeButton, 62 }, { &angleModeButton, 48 }, { &finderModeButton, 52 } };
+                                                          { &lineModeButton, 44 }, { &checkerModeButton, 62 }, { &bandsModeButton, 50 }, { &rangeModeButton, 54 }, { &guidedModeButton, 58 }, { &pointsModeButton, 62 }, { &triangleModeButton, 62 }, { &angleModeButton, 48 }, { &finderModeButton, 52 } };
         int wanted = 0;
         for (auto [button, width] : modes)
             wanted += width + 3;
@@ -4857,8 +4931,8 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &linePhaseSlider, &linePhaseLabel }, { &glideNoiseWidthSlider, &glideNoiseWidthLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
-                                                                    { &releaseSlider, &releaseLabel }, { &sineReleaseSlider, &sineReleaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &linePhaseSlider, &linePhaseLabel }, { &glideNoiseWidthSlider, &glideNoiseWidthLabel }, { &bandsCountSlider, &bandsCountLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+                                                                    { &releaseSlider, &releaseLabel }, { &bandsReleaseSlider, &bandsReleaseLabel }, { &sineReleaseSlider, &sineReleaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
     // Only the rows this mode shows take room, so a mode with few of them has them full size
