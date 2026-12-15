@@ -3505,7 +3505,6 @@ int CalibrationPanel::positionAt (juce::Point<float> point) const
 
 void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 {
-    player.setDragPosition (mode() == CalibrationPlayer::Mode::grid && gridArea.expanded (12).toFloat().contains (event.position) ? positionAt (event.position) : -1);
     if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode() || isBandsMode())
         return;
 
@@ -3874,9 +3873,6 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 
 void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
 {
-    if (mode() == CalibrationPlayer::Mode::grid)
-        if (const int under = positionAt (event.position); under >= 0)
-            player.setDragPosition (under); // off a dot, it stays on the last one
     if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode() || isBandsMode())
         return;
 
@@ -4513,7 +4509,6 @@ juce::Colour CalibrationPanel::dotStepColour (int steps)
 
 void CalibrationPanel::mouseUp (const juce::MouseEvent&)
 {
-    player.setDragPosition (-1);
     if (sineClicking && ! shiftDragged && shiftPosition >= 0)
         toggleSineSwapped (shiftPosition); // a Shift-click that wasn't a drag
     sineClicking = false;

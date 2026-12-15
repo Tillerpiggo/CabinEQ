@@ -1372,8 +1372,6 @@ public:
     bool isNoiseFirst() const           { return noiseFirst.load(); }
     /// Chord: the picked sines of a column all at once, in the turn of the first of them, rather than one after another
     void setSineChord (bool on)         { sineChord = on; }
-    /// The grid dot under a held mouse, or -1: while a chord's playing a sine beeps there, over and over
-    void setDragPosition (int position) { dragPosition = position; }
     /// Held: on the grid, Sine's sine isn't hit again each turn but sounds steadily, moving to each dot in its turn,
     /// with only the noise hit under it
     /// 0: hit each turn. 1: held. 2: beeping, the sine hit over and over, eight to a turn, on the last dot hit, the
@@ -2024,13 +2022,14 @@ public:
             if (checkerRunning)
                 samplesUntilNext = interval; // the next turn waits for the last panning: a turn's as long as its pannings take, and then the usual wait
 
-            // A chord playing, and the mouse held on the grid: a sine beeps over and over at the dot under it, eight to a turn
-            if (const int at = dragPosition.load(); at >= 0 && isPlaying && (Mode) mode.load() == Mode::grid && sineChord.load())
+            // A chord playing on the grid, and a band on the EQ being dragged: a sine beeps over and over at the band's
+            // frequency, eight to a turn, for as long as it's held (1k's own tones instead, if that's on)
+            if (const float at = compareHz.load(); at > 0.0f && ! comparing && isPlaying && (Mode) mode.load() == Mode::grid && sineChord.load())
             {
                 if (--dragBeepIn <= 0)
                 {
                     dragBeepIn = std::max (1, (int) (sampleRate / ((double) rate.load() * (double) sineRepeats)));
-                    startSineAt (at);
+                    startSineHz ((double) at);
                 }
             }
             else
@@ -2564,15 +2563,15 @@ private:
         }
     }
 
-    /// A sine at a grid dot, in the middle of its band, whatever the grid's playing: one short beep
-    void startSineAt (int position) noexcept
+    /// A short beep of a sine at a frequency, where the compare tone's panned
+    void startSineHz (double frequency) noexcept
     {
-        const auto [rowCount, rowLength] = layout (Mode::grid);
-        if (position < 0 || position >= std::min (rowCount * rowLength, maxGridPositions))
-            return;
-        const auto sound = soundOf (Mode::grid, burstAt (Mode::grid, position, position % std::max (1, rowLength)), false, true);
-        if (sound.sine <= 0.0)
-            return;
+        Burst burst;
+        burst.pan = comparePan.load();
+        auto sound = soundOf (Mode::grid, burst, true);
+        sound.sine = juce::jlimit (20.0, sampleRate * 0.45, frequency);
+        sound.peak = sineGain (sound.sine);
+        noteSine (sound.sine);
         Voice* voice = &voices[0];
         for (auto& candidate : voices)
         {
@@ -4023,8 +4022,7 @@ private:
     std::atomic<bool> lineStepped { false };
     std::atomic<float> lineStartDb { 0.0f }, lineEndDb { 0.0f }, lineRound { 0.0f };
     std::atomic<int> lineShape { 0 };
-    std::atomic<int> dragPosition { -1 }; // the grid dot under a held mouse while a chord's playing: a sine beeps there
-    int dragBeepIn = 0;
+    int dragBeepIn = 0; // audio thread: till the dragged EQ band's next beep
     std::atomic<bool> linePaused { false }; // the point stays where it is, still sounding
     std::atomic<float> lineSeek { -1.0f };  // a place in the cycle to jump to, 0 to 1, or none
     std::atomic<bool> squarePathOn { false }, squarePathRestart { false };
