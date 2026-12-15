@@ -2563,11 +2563,11 @@ private:
         }
     }
 
-    /// A short beep of a sine at a frequency, where the compare tone's panned
+    /// A short beep of a sine at a frequency, panned where the chord that's playing is
     void startSineHz (double frequency) noexcept
     {
         Burst burst;
-        burst.pan = comparePan.load();
+        burst.pan = chordPan;
         auto sound = soundOf (Mode::grid, burst, true);
         sound.sine = juce::jlimit (20.0, sampleRate * 0.45, frequency);
         sound.peak = sineGain (sound.sine);
@@ -3276,6 +3276,7 @@ private:
                     return;
                 }
                 chordSkips = 0;
+                chordPan = burst.pan; // where a dragged EQ band's beep goes too
                 startVoice (modeNow, burst);
                 if (members > 1)
                 {
@@ -4022,6 +4023,7 @@ private:
     std::atomic<bool> lineStepped { false };
     std::atomic<float> lineStartDb { 0.0f }, lineEndDb { 0.0f }, lineRound { 0.0f };
     std::atomic<int> lineShape { 0 };
+    float chordPan = 0.5f; // audio thread: the pan of the chord last hit
     int dragBeepIn = 0; // audio thread: till the dragged EQ band's next beep
     std::atomic<bool> linePaused { false }; // the point stays where it is, still sounding
     std::atomic<float> lineSeek { -1.0f };  // a place in the cycle to jump to, 0 to 1, or none
