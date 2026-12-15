@@ -1372,6 +1372,8 @@ public:
     bool isNoiseFirst() const           { return noiseFirst.load(); }
     /// Chord: the picked sines of a column all at once, in the turn of the first of them, rather than one after another
     void setSineChord (bool on)         { sineChord = on; }
+    /// The grid dot under a held mouse, or -1: while a chord's playing a sine beeps there, over and over
+    void setDragPosition (int position) { dragPosition = position; }
     /// Held: on the grid, Sine's sine isn't hit again each turn but sounds steadily, moving to each dot in its turn,
     /// with only the noise hit under it
     /// 0: hit each turn. 1: held. 2: beeping, the sine hit over and over, eight to a turn, on the last dot hit, the
@@ -1690,14 +1692,6 @@ public:
         for (int position : positions)
             if (position >= 0 && position < selectionWords * 64)
                 bits[(size_t) position / 64] |= (juce::uint64) 1 << (position % 64);
-        // A chord playing on the grid: a dot (or a band) just added is heard at once, a sine in the middle of it
-        if (playing.load() && getMode() == Mode::grid && sineChord.load() && sineHeld.load() != 1) // Held: it's one of the steady ones already
-            for (int position : positions)
-                if (position >= 0 && position < maxGridPositions && ! isSelected (position))
-                {
-                    addedPosition = position;
-                    break;
-                }
         for (size_t word = 0; word < bits.size(); ++word)
             selected[word] = bits[word];
 
@@ -1967,34 +1961,6 @@ public:
         const float bandReleaseCoefficient = (float) std::exp (-6.908 / (std::max (0.001, (double) bandsReleaseMs.load() * 0.001) * sampleRate)); // Bands' own, long
         const float slowReleaseCoefficient = (float) std::exp (-6.908 / (releaseSeconds * (double) symmetrySlowRelease.load() * sampleRate)); // Slow's dots ring longer
 
-        if (const int added = addedPosition.exchange (-1); added >= 0 && isPlaying && (Mode) mode.load() == Mode::grid)
-        {
-            const auto [addedRows, addedLength] = layout (Mode::grid);
-            if (added < addedRows * addedLength)
-            {
-                const auto addedBurst = burstAt (Mode::grid, added, added % std::max (1, addedLength));
-                const auto sound = soundOf (Mode::grid, addedBurst, false, true);
-                if (sound.sine > 0.0)
-                {
-                    Voice* voice = &voices[0];
-                    for (auto& candidate : voices)
-                    {
-                        if (! candidate.active) { voice = &candidate; break; }
-                        if (candidate.peak < voice->peak) voice = &candidate;
-                    }
-                    voice->leftGain = sound.leftGain;
-                    voice->rightGain = sound.rightGain;
-                    voice->peak = sound.peak;
-                    voice->filter = {};
-                    voice->filter.design (sound, sampleRate);
-                    voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
-                    voice->age = 0;
-                    voice->active = true;
-                    voice->fast = voice->slow = voice->band = false;
-                    voice->sine = true;
-                }
-            }
-        }
         if (const float seek = lineSeek.exchange (-1.0f); seek >= 0.0f)
             linePhase = 2.0 * (double) juce::jlimit (0.0f, 0.9999f, seek); // dragged to a place in the cycle
         const bool linePausedNow = linePaused.load();
@@ -2057,6 +2023,20 @@ public:
             }
             if (checkerRunning)
                 samplesUntilNext = interval; // the next turn waits for the last panning: a turn's as long as its pannings take, and then the usual wait
+
+            // A chord playing, and the mouse held on the grid: a sine beeps over and over at the dot under it, eight to a turn
+            if (const int at = dragPosition.load(); at >= 0 && isPlaying && (Mode) mode.load() == Mode::grid && sineChord.load())
+            {
+                if (--dragBeepIn <= 0)
+                {
+                    dragBeepIn = std::max (1, (int) (sampleRate / ((double) rate.load() * (double) sineRepeats)));
+                    startSineAt (at);
+                }
+            }
+            else
+            {
+                dragBeepIn = 0;
+            }
 
             // Beeping: the sine again and again on the last dot hit, eight to a turn, whatever the noise is doing
             if (sineBeeping && heldHz > 0.0 && --beepIn <= 0)
@@ -2582,6 +2562,33 @@ private:
             start();
             row = last + 1;
         }
+    }
+
+    /// A sine at a grid dot, in the middle of its band, whatever the grid's playing: one short beep
+    void startSineAt (int position) noexcept
+    {
+        const auto [rowCount, rowLength] = layout (Mode::grid);
+        if (position < 0 || position >= std::min (rowCount * rowLength, maxGridPositions))
+            return;
+        const auto sound = soundOf (Mode::grid, burstAt (Mode::grid, position, position % std::max (1, rowLength)), false, true);
+        if (sound.sine <= 0.0)
+            return;
+        Voice* voice = &voices[0];
+        for (auto& candidate : voices)
+        {
+            if (! candidate.active) { voice = &candidate; break; }
+            if (candidate.peak < voice->peak) voice = &candidate;
+        }
+        voice->leftGain = sound.leftGain;
+        voice->rightGain = sound.rightGain;
+        voice->peak = sound.peak;
+        voice->filter = {};
+        voice->filter.design (sound, sampleRate);
+        voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
+        voice->age = 0;
+        voice->active = true;
+        voice->slow = voice->band = false;
+        voice->fast = voice->sine = true;
     }
 
     void trigger() noexcept
@@ -4016,7 +4023,8 @@ private:
     std::atomic<bool> lineStepped { false };
     std::atomic<float> lineStartDb { 0.0f }, lineEndDb { 0.0f }, lineRound { 0.0f };
     std::atomic<int> lineShape { 0 };
-    std::atomic<int> addedPosition { -1 }; // a grid dot just added while a chord's playing, to be heard at once
+    std::atomic<int> dragPosition { -1 }; // the grid dot under a held mouse while a chord's playing: a sine beeps there
+    int dragBeepIn = 0;
     std::atomic<bool> linePaused { false }; // the point stays where it is, still sounding
     std::atomic<float> lineSeek { -1.0f };  // a place in the cycle to jump to, 0 to 1, or none
     std::atomic<bool> squarePathOn { false }, squarePathRestart { false };
