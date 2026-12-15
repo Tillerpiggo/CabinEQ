@@ -1690,6 +1690,14 @@ public:
         for (int position : positions)
             if (position >= 0 && position < selectionWords * 64)
                 bits[(size_t) position / 64] |= (juce::uint64) 1 << (position % 64);
+        // A chord playing on the grid: a dot (or a band) just added is heard at once, a sine in the middle of it
+        if (playing.load() && getMode() == Mode::grid && sineChord.load())
+            for (int position : positions)
+                if (position >= 0 && position < maxGridPositions && ! isSelected (position))
+                {
+                    addedPosition = position;
+                    break;
+                }
         for (size_t word = 0; word < bits.size(); ++word)
             selected[word] = bits[word];
 
@@ -1922,6 +1930,34 @@ public:
         const float bandReleaseCoefficient = (float) std::exp (-6.908 / (std::max (0.001, (double) bandsReleaseMs.load() * 0.001) * sampleRate)); // Bands' own, long
         const float slowReleaseCoefficient = (float) std::exp (-6.908 / (releaseSeconds * (double) symmetrySlowRelease.load() * sampleRate)); // Slow's dots ring longer
 
+        if (const int added = addedPosition.exchange (-1); added >= 0 && isPlaying && (Mode) mode.load() == Mode::grid)
+        {
+            const auto [addedRows, addedLength] = layout (Mode::grid);
+            if (added < addedRows * addedLength)
+            {
+                const auto addedBurst = burstAt (Mode::grid, added, added % std::max (1, addedLength));
+                const auto sound = soundOf (Mode::grid, addedBurst, false, true);
+                if (sound.sine > 0.0)
+                {
+                    Voice* voice = &voices[0];
+                    for (auto& candidate : voices)
+                    {
+                        if (! candidate.active) { voice = &candidate; break; }
+                        if (candidate.peak < voice->peak) voice = &candidate;
+                    }
+                    voice->leftGain = sound.leftGain;
+                    voice->rightGain = sound.rightGain;
+                    voice->peak = sound.peak;
+                    voice->filter = {};
+                    voice->filter.design (sound, sampleRate);
+                    voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
+                    voice->age = 0;
+                    voice->active = true;
+                    voice->fast = voice->slow = voice->band = false;
+                    voice->sine = true;
+                }
+            }
+        }
         if (const float seek = lineSeek.exchange (-1.0f); seek >= 0.0f)
             linePhase = 2.0 * (double) juce::jlimit (0.0f, 0.9999f, seek); // dragged to a place in the cycle
         const bool linePausedNow = linePaused.load();
@@ -3921,6 +3957,7 @@ private:
     std::atomic<bool> lineStepped { false };
     std::atomic<float> lineStartDb { 0.0f }, lineEndDb { 0.0f }, lineRound { 0.0f };
     std::atomic<int> lineShape { 0 };
+    std::atomic<int> addedPosition { -1 }; // a grid dot just added while a chord's playing, to be heard at once
     std::atomic<bool> linePaused { false }; // the point stays where it is, still sounding
     std::atomic<float> lineSeek { -1.0f };  // a place in the cycle to jump to, 0 to 1, or none
     std::atomic<bool> squarePathOn { false }, squarePathRestart { false };
