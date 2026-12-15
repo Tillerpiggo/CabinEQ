@@ -1554,6 +1554,8 @@ public:
     float burstBoostDbPerOctave() const { return getSlope() - getTopLine(); }
     void setRate (float burstsPerSecond) { rate = juce::jlimit (minRate, maxRate, burstsPerSecond); }
     /// How long each burst takes to fade out after its attack. 0 cuts it off straight away, leaving just the attack.
+    /// The sines' release, as many times the noise's
+    void setSineRelease (float times) { sineRelease = juce::jlimit (1.0f, 20.0f, times); }
     void setReleaseMs (float milliseconds) { releaseMs = juce::jlimit (0.0f, maxReleaseMs, milliseconds); }
     /// How long each burst takes to rise to full level. Longer is softer; 0 starts at full level.
     void setAttackMs (float milliseconds) { attackMs = juce::jlimit (0.0f, maxAttackMs, milliseconds); }
@@ -1900,6 +1902,9 @@ public:
         const double releaseSeconds = std::max (0.001, (double) releaseMs.load() * 0.001);
         const float releaseCoefficient = (float) std::exp (-6.908 / (releaseSeconds * sampleRate));
         const float fastReleaseCoefficient = (float) std::exp (-6.908 * (double) sineRepeats / (releaseSeconds * sampleRate)); // a repeated sine's, as much shorter as it's faster
+        const double sineReleaseSeconds = releaseSeconds * (double) sineRelease.load(); // the sines ring longer than the noise
+        const float sineReleaseCoefficient = (float) std::exp (-6.908 / (sineReleaseSeconds * sampleRate));
+        const float sineFastReleaseCoefficient = (float) std::exp (-6.908 * (double) sineRepeats / (sineReleaseSeconds * sampleRate));
         const float slowReleaseCoefficient = (float) std::exp (-6.908 / (releaseSeconds * (double) symmetrySlowRelease.load() * sampleRate)); // Slow's dots ring longer
 
         if (const float seek = lineSeek.exchange (-1.0f); seek >= 0.0f)
@@ -1992,7 +1997,7 @@ public:
                 if (voice.age < attackSamples)
                     envelope = voice.peak * (float) voice.age / (float) attackSamples;
                 else
-                    envelope = (voice.peak *= voice.fast ? fastReleaseCoefficient : voice.slow ? slowReleaseCoefficient : releaseCoefficient);
+                    envelope = (voice.peak *= voice.fast ? (voice.sine ? sineFastReleaseCoefficient : fastReleaseCoefficient) : voice.slow ? slowReleaseCoefficient : voice.sine ? sineReleaseCoefficient : releaseCoefficient);
                 ++voice.age;
 
                 if (voice.age > attackSamples && voice.peak < 1.0e-4f)
@@ -2367,6 +2372,7 @@ private:
         float peak = 0, leftGain = 0, rightGain = 0;
         bool slow = false; // Symmetry's Slow: one of its dots, with the longer release
         bool fast = false; // a repeated sine, with the shorter one
+        bool sine = false; // a sine, with its own release
         Filter filter;
     };
 
@@ -3275,6 +3281,7 @@ private:
         voice->age = 0;
         voice->active = true;
         voice->fast = fast;
+        voice->sine = sound.sine > 0.0;
         // Symmetry's Slow: its dots, all but the line's, take four turns each and ring longer
         voice->slow = modeNow == Mode::square && symmetryOn.load() && symmetrySlow.load() && burst.position >= 0 && burst.position < getSymmetryCount();
         nextIntervalTimes = voice->slow ? slowTurns : 1;
@@ -3695,6 +3702,7 @@ private:
     std::atomic<float> level { juce::Decibels::decibelsToGain (-20.0f) };
     std::atomic<float> rate { defaultRate };
     std::atomic<float> releaseMs { defaultReleaseMs }, attackMs { defaultAttackMs };
+    std::atomic<float> sineRelease { 1.0f };
     std::atomic<float> floorDb { defaultFloorDb };
     std::atomic<bool> depthReversed { false };
     std::atomic<bool> sineOn { false };

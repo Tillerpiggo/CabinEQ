@@ -53,6 +53,7 @@ namespace
     const juce::Identifier idSideGap { "calibrationSideGap" };
     const juce::Identifier idSineChord { "calibrationSineChord" };
     const juce::Identifier idSineHeld { "calibrationSineHeld" };
+    const juce::Identifier idSineRelease { "calibrationSineRelease" };
     const juce::Identifier idSineDb { "calibrationSineDb" };
     const juce::Identifier idSineRepeat { "calibrationSineRepeat" };
     const juce::Identifier idSineSwapped { "calibrationSineSwapped" };
@@ -237,6 +238,15 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     releaseSlider.setSkewFactorFromMidPoint (600.0);
     releaseSlider.textFromValueFunction = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 2) + " s" : juce::String ((int) v) + " ms"; };
     releaseSlider.setTooltip ("How long each burst takes to fade out. 0 ms cuts it off straight after the attack, for a short tick.");
+    setUpSlider (sineReleaseSlider, juce::Slider::LinearHorizontal, 1.0, 20.0, 0.1, (double) state.getProperty (idSineRelease, 1.0));
+    sineReleaseSlider.setSkewFactorFromMidPoint (4.0);
+    sineReleaseSlider.setDoubleClickReturnValue (true, 1.0);
+    sineReleaseSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+    sineReleaseSlider.textFromValueFunction = [] (double v) { return "x " + juce::String (v, 1); };
+    sineReleaseSlider.valueFromTextFunction = [] (const juce::String& text) { return text.retainCharacters ("0123456789.").getDoubleValue(); };
+    sineReleaseSlider.updateText();
+    sineReleaseSlider.setTooltip ("How much longer the sine tones take to fade out than the noise: their release is the Release times this. x 1: the same. Double-click for x 1.");
+    setUpLabel (sineReleaseLabel, "Sine rel");
     setUpSlider (attackSlider, juce::Slider::LinearHorizontal, 0.0, CalibrationPlayer::maxAttackMs, 1.0,
                  (double) state.getProperty (idAttack, CalibrationPlayer::defaultAttackMs));
     attackSlider.setSkewFactorFromMidPoint (30.0);
@@ -3171,6 +3181,8 @@ void CalibrationPanel::updateSineControls()
     for (auto* component : std::initializer_list<juce::Component*> { &sineDbSlider, &sineDbLabel, &sineLoudnessButton, &glideGapSlider, &glideGapLabel,
                                                                     &bandPassSlider, &bandPassLabel, &bandPassText })
         component->setVisible (! checker);
+    sineReleaseSlider.setVisible (! line); // Line's sine and the checker's bands have no release of their own
+    sineReleaseLabel.setVisible (! line);
     // Line mode's noise: its band's width, where the second sine's gap would be
     const bool lineNoise = isLineMode() && player.isGlideNoise();
     glideNoiseButton.setVisible (isLineMode());
@@ -3238,7 +3250,7 @@ void CalibrationPanel::updateDepthControls()
     for (auto* component : std::initializer_list<juce::Component*> { &depthSlider, &depthLabel, &depthReverseButton, &repeatsSlider, &repeatsLabel, &depthUnitLabel,
                                                                     &depthUnitButtons[0], &depthUnitButtons[1], &depthUnitButtons[2], &depthUnitButtons[3], &depthUnitButtons[4], &depthUnitButtons[5] })
         component->setEnabled (! guided && ! constant);
-    for (auto* component : std::initializer_list<juce::Component*> { &speedSlider, &speedLabel, &attackSlider, &attackLabel, &releaseSlider, &releaseLabel })
+    for (auto* component : std::initializer_list<juce::Component*> { &speedSlider, &speedLabel, &attackSlider, &attackLabel, &releaseSlider, &releaseLabel, &sineReleaseSlider, &sineReleaseLabel })
         component->setEnabled (! constant);
 
     // Otherwise the floor is the quietest level, so it means nothing with a depth of one
@@ -3277,6 +3289,7 @@ void CalibrationPanel::applySettings()
     updateDepthControls();
     player.setRate ((float) speedSlider.getValue());
     player.setReleaseMs ((float) releaseSlider.getValue());
+    player.setSineRelease ((float) sineReleaseSlider.getValue());
     player.setAttackMs ((float) attackSlider.getValue());
     player.setSlope (player.isSineFlat() ? 0.0f : (float) slopeSlider.getValue()); // 0: white noise
     const auto edge = player.getTopEdge();
@@ -3319,6 +3332,7 @@ void CalibrationPanel::applySettings()
     state.setProperty (idRepeats, (int) repeatsSlider.getValue(), nullptr);
     state.setProperty (idSpeed, speedSlider.getValue(), nullptr);
     state.setProperty (idRelease, releaseSlider.getValue(), nullptr);
+    state.setProperty (idSineRelease, sineReleaseSlider.getValue(), nullptr);
     state.setProperty (idAttack, attackSlider.getValue(), nullptr);
     state.setProperty (idSlope, slopeSlider.getValue(), nullptr);
     state.setProperty (idLowPass, player.getLowPass(), nullptr);
@@ -4835,7 +4849,7 @@ void CalibrationPanel::resized()
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
     const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &linePhaseSlider, &linePhaseLabel }, { &glideNoiseWidthSlider, &glideNoiseWidthLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
-                                                                    { &releaseSlider, &releaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
+                                                                    { &releaseSlider, &releaseLabel }, { &sineReleaseSlider, &sineReleaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };
     // Only the rows this mode shows take room, so a mode with few of them has them full size
