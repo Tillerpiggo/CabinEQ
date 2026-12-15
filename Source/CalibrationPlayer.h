@@ -1374,8 +1374,10 @@ public:
     void setSineChord (bool on)         { sineChord = on; }
     /// Held: on the grid, Sine's sine isn't hit again each turn but sounds steadily, moving to each dot in its turn,
     /// with only the noise hit under it
-    void setSineHeld (bool on)          { sineHeld = on; }
-    bool isSineHeld() const             { return sineHeld.load(); }
+    /// 0: hit each turn. 1: held. 2: beeping, the sine hit over and over, eight to a turn, on the last dot hit, the
+    /// noise in its own time under it
+    void setSineHeld (int how)          { sineHeld = juce::jlimit (0, 2, how); }
+    int getSineHeld() const             { return sineHeld.load(); }
     bool isSineChord() const            { return sineChord.load(); }
     /// Sides: the noise before a sine is three hits in quick succession, a little to its left, where it is, and a little to
     /// its right (not past the field's edge: there, the hit on that side's left out)
@@ -1810,10 +1812,13 @@ public:
         const bool lineGliding = isPlaying && (Mode) mode.load() == Mode::line && ! holding;
         glideActive |= lineGliding;
         // Held: the grid's sine, steady on the last dot hit, till the next
-        sineHolding = isPlaying && ! glideActive && (Mode) mode.load() == Mode::grid && sineOn.load() && sineHeld.load() && ! sineChord.load() && ! holding; // a chord's sines are hit together, as ever
+        sineHolding = isPlaying && ! glideActive && (Mode) mode.load() == Mode::grid && sineOn.load() && sineHeld.load() != 0 && ! sineChord.load() && ! holding; // a chord's sines are hit together, as ever
+        sineBeeping = sineHolding && sineHeld.load() == 2;
         if (! sineHolding)
             heldHz = 0.0;
-        glideActive |= sineHolding && heldHz > 0.0;
+        if (! sineBeeping)
+            beepIn = 0;
+        glideActive |= sineHolding && ! sineBeeping && heldHz > 0.0;
         if (glideActive)
             glideNoisy = lineGliding && glideNoise.load();
         const double glideStep = 1.0 / (std::max (0.05, (double) glideSeconds.load()) * sampleRate);
@@ -1963,6 +1968,13 @@ public:
             }
             if (checkerRunning)
                 samplesUntilNext = interval; // the next turn waits for the last panning: a turn's as long as its pannings take, and then the usual wait
+
+            // Beeping: the sine again and again on the last dot hit, eight to a turn, whatever the noise is doing
+            if (sineBeeping && heldHz > 0.0 && --beepIn <= 0)
+            {
+                beepIn = std::max (1, (int) (sampleRate / ((double) rate.load() * (double) sineRepeats)));
+                startVoice (Mode::grid, heldBurst, true, true);
+            }
 
             // Noise first: the sines that were put off, as their turns come
             if (! isPlaying)
@@ -3197,6 +3209,7 @@ private:
                     heldHz = sound.sine;
                     heldPan = burst.pan;
                     heldLevelDb = burst.levelDb;
+                    heldBurst = burst;
                     glideUpdateIn = 0;
                     noteSine (sound.sine);
                 }
@@ -3779,7 +3792,10 @@ private:
     std::atomic<bool> noiseSides { false };
     std::atomic<float> sidePan { 0.1f }, sideGapMs { 80.0f };
     std::atomic<bool> sineChord { false };
-    std::atomic<bool> sineHeld { true };
+    std::atomic<int> sineHeld { 1 };
+    bool sineBeeping = false; // audio thread: and it's beeping, not steady
+    int beepIn = 0;
+    Burst heldBurst;
     bool sineHolding = false; // audio thread: the grid's sine is the held one
     double heldHz = 0.0;      // where it is: the last dot hit
     float heldPan = 0.5f, heldLevelDb = 0.0f;

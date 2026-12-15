@@ -673,14 +673,23 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idSineChord, sineChordButton.getToggleState(), nullptr);
     };
     addAndMakeVisible (sineChordButton);
-    sineHeldButton.setClickingTogglesState (true);
-    sineHeldButton.setToggleState (state.getProperty (idSineHeld, true), juce::dontSendNotification);
-    player.setSineHeld (sineHeldButton.getToggleState());
-    sineHeldButton.setTooltip ("Held: on the grid, Sine's sine sounds steadily instead of being hit again each turn, moving to each dot in its turn, with the noise hit under it each time (Once: only at the start of a cycle). Off, or with Chord on, the sine's hit each turn as before.");
-    sineHeldButton.onClick = [this]
     {
-        player.setSineHeld (sineHeldButton.getToggleState());
-        processor.parameters.state.setProperty (idSineHeld, sineHeldButton.getToggleState(), nullptr);
+        const auto saved = state.getProperty (idSineHeld, 1);
+        player.setSineHeld (saved.isBool() ? ((bool) saved ? 1 : 0) : (int) saved);
+    }
+    auto showSineHeld = [this]
+    {
+        const int how = player.getSineHeld();
+        sineHeldButton.setButtonText (how == 0 ? "Hit" : how == 1 ? "Held" : "Beep");
+        sineHeldButton.setToggleState (how != 0, juce::dontSendNotification);
+    };
+    showSineHeld();
+    sineHeldButton.setTooltip ("Click to go round Hit, Held and Beep. Beep: on the grid the sine beeps over and over, eight to a turn, on the last dot hit, while the noise is hit in its own slower time under it, neither waiting for the other. Hit: the sine's hit each turn. Held: on the grid, Sine's sine sounds steadily instead of being hit again each turn, moving to each dot in its turn, with the noise hit under it each time (Once: only at the start of a cycle). Off, or with Chord on, the sine's hit each turn as before.");
+    sineHeldButton.onClick = [this, showSineHeld]
+    {
+        player.setSineHeld ((player.getSineHeld() + 1) % 3);
+        processor.parameters.state.setProperty (idSineHeld, player.getSineHeld(), nullptr);
+        showSineHeld();
     };
     addAndMakeVisible (sineHeldButton);
     sineButton.setClickingTogglesState (true);
