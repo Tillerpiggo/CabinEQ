@@ -666,7 +666,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
     sineHeldButton.setClickingTogglesState (true);
     sineHeldButton.setToggleState (state.getProperty (idSineHeld, true), juce::dontSendNotification);
     player.setSineHeld (sineHeldButton.getToggleState());
-    sineHeldButton.setTooltip ("Held: on the grid, Sine's sine sounds steadily instead of being hit again each turn, moving to each dot in its turn, with the noise hit under it each time (Once: only at the start of a cycle). Off, the sine's hit each turn as before.");
+    sineHeldButton.setTooltip ("Held: on the grid, Sine's sine sounds steadily instead of being hit again each turn, moving to each dot in its turn, with the noise hit under it each time (Once: only at the start of a cycle). Off, or with Chord on, the sine's hit each turn as before.");
     sineHeldButton.onClick = [this]
     {
         player.setSineHeld (sineHeldButton.getToggleState());

@@ -1808,7 +1808,7 @@ public:
         const bool lineGliding = isPlaying && (Mode) mode.load() == Mode::line && ! holding;
         glideActive |= lineGliding;
         // Held: the grid's sine, steady on the last dot hit, till the next
-        sineHolding = isPlaying && ! glideActive && (Mode) mode.load() == Mode::grid && sineOn.load() && sineHeld.load() && ! holding;
+        sineHolding = isPlaying && ! glideActive && (Mode) mode.load() == Mode::grid && sineOn.load() && sineHeld.load() && ! sineChord.load() && ! holding; // a chord's sines are hit together, as ever
         if (! sineHolding)
             heldHz = 0.0;
         glideActive |= sineHolding && heldHz > 0.0;
