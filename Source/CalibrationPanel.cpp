@@ -717,7 +717,7 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         sineHeldButton.setToggleState (how != 0, juce::dontSendNotification);
     };
     showSineHeld();
-    sineHeldButton.setTooltip ("Click to go round Hit, Held and Beep. Beep: on the grid the sine beeps over and over, eight to a turn, on the last dot hit, while the noise is hit in its own slower time under it, neither waiting for the other. Hit: the sine's hit each turn. Held: on the grid, Sine's sine sounds steadily instead of being hit again each turn, moving to each dot in its turn, with the noise hit under it each time (Once: only at the start of a cycle). Off, or with Chord on, the sine's hit each turn as before.");
+    sineHeldButton.setTooltip ("Click to go round Hit, Held and Beep. Beep: on the grid the sine beeps over and over, eight to a turn, on the last dot hit, while the noise is hit in its own slower time under it, neither waiting for the other. Hit: the sine's hit each turn. Held: on the grid, Sine's sine sounds steadily instead of being hit again each turn, moving to each dot in its turn, with the noise hit under it each time (Once: only at the start of a cycle). With Chord on as well, a column's picked sines all sound steadily together, a dot added or taken away heard at once. Hit: the sine's hit each turn as before.");
     sineHeldButton.onClick = [this, showSineHeld]
     {
         player.setSineHeld ((player.getSineHeld() + 1) % 3);

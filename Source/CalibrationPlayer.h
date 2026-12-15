@@ -1691,7 +1691,7 @@ public:
             if (position >= 0 && position < selectionWords * 64)
                 bits[(size_t) position / 64] |= (juce::uint64) 1 << (position % 64);
         // A chord playing on the grid: a dot (or a band) just added is heard at once, a sine in the middle of it
-        if (playing.load() && getMode() == Mode::grid && sineChord.load())
+        if (playing.load() && getMode() == Mode::grid && sineChord.load() && sineHeld.load() != 1) // Held: it's one of the steady ones already
             for (int position : positions)
                 if (position >= 0 && position < maxGridPositions && ! isSelected (position))
                 {
@@ -1840,6 +1840,43 @@ public:
             glideNoisy = lineGliding && glideNoise.load();
         const double glideStep = 1.0 / (std::max (0.05, (double) glideSeconds.load()) * sampleRate);
         const float glideSmoothing = 1.0f - (float) std::exp (-1.0 / (0.015 * sampleRate)); // 15 ms in and out, no attack to speak of
+
+        // Held and Chord: the column's picked sines all sound steadily, each its own, as they're picked and unpicked;
+        // only the noise is hit, under them
+        chordHolding = isPlaying && ! glideActive && (Mode) mode.load() == Mode::grid && sineHeld.load() == 1 && sineChord.load() && ! holding && ! gridCellsOn.load();
+        if (! chordHolding)
+            heldChordColumn = -1;
+        for (auto& osc : chordOscs)
+        {
+            if (! osc.wanted && osc.envelope < 1.0e-4f)
+                osc.position = -1; // faded out: free again
+            osc.wanted = false;
+        }
+        if (chordHolding && heldChordColumn >= 0)
+        {
+            const auto [chordRows, chordLength] = layout (Mode::grid);
+            const int chordCount = std::min (chordRows * chordLength, maxGridPositions);
+            for (int position = heldChordColumn; position < chordCount; position += std::max (1, chordLength))
+            {
+                if (! (isSelected (position) && sineOn.load() != isSineSwapped (position)))
+                    continue;
+                const auto sound = soundOf (Mode::grid, burstAt (Mode::grid, position, heldChordColumn), false, true);
+                if (sound.sine <= 0.0)
+                    continue;
+                ChordOsc* osc = nullptr;
+                for (auto& candidate : chordOscs)
+                    if (candidate.position == position) { osc = &candidate; break; }
+                if (osc == nullptr)
+                    for (auto& candidate : chordOscs)
+                        if (candidate.position < 0) { osc = &candidate; osc->position = position; osc->envelope = 0.0f; break; }
+                if (osc == nullptr)
+                    continue; // more than there are of them
+                osc->wanted = true;
+                osc->step = juce::MathConstants<double>::twoPi * sound.sine / sampleRate;
+                osc->left = sound.leftGain * sound.peak;
+                osc->right = sound.rightGain * sound.peak;
+            }
+        }
 
         const bool sineNow = sineOn.load() || (Mode) mode.load() == Mode::finder || (Mode) mode.load() == Mode::checker || (Mode) mode.load() == Mode::bands || glideActive || comparing; // the checker's bands are its own
         const bool lowPassing = isLowPassing() && ! sineNow, highPassing = isHighPassing() && ! sineNow; // Sine: it's the sines' range instead
@@ -2181,6 +2218,19 @@ public:
                 compareIn = interval;
                 startCompare (compareStep);
                 compareStep = (compareStep + 1) % 8;
+            }
+
+            // The held chord's sines
+            for (auto& osc : chordOscs)
+            {
+                if (osc.position < 0)
+                    continue;
+                osc.envelope += ((osc.wanted ? 1.0f : 0.0f) - osc.envelope) * glideSmoothing;
+                const float value = (float) std::sin (osc.phase) * osc.envelope;
+                if ((osc.phase += osc.step) >= juce::MathConstants<double>::twoPi)
+                    osc.phase -= juce::MathConstants<double>::twoPi;
+                l += value * osc.left;
+                r += value * osc.right;
             }
 
             // Glide: the one sine, always sounding, wherever it's got to between its two dots
@@ -3285,11 +3335,16 @@ private:
             bool noisy = chordMember ? lastNoisy : (noiseFirst.load() || reference) && depthRepeat == 0 && (cycleStart || ! noiseOnce.load());
             const bool repeating = sineRepeat.load();
             // Held: the steady sine goes to this dot, and only the noise is hit, under it
-            const bool held = sineHolding && modeNow == Mode::grid;
+            const bool held = (sineHolding || chordHolding) && modeNow == Mode::grid;
             if (held)
             {
                 noisy = chordMember ? lastNoisy : depthRepeat == 0 && (cycleStart || ! noiseOnce.load());
-                if (! chordMember)
+                if (chordHolding)
+                {
+                    if (! chordMember)
+                        heldChordColumn = burst.position % std::max (1, layout (modeNow).second); // this column's are the ones sounding now
+                }
+                else if (! chordMember)
                 {
                     heldHz = sound.sine;
                     heldPan = burst.pan;
@@ -3882,6 +3937,10 @@ private:
     std::atomic<float> sidePan { 0.1f }, sideGapMs { 80.0f };
     std::atomic<bool> sineChord { false };
     std::atomic<int> sineHeld { 1 };
+    bool chordHolding = false; // audio thread: Held with Chord, a steady sine for each of the column's
+    int heldChordColumn = -1;
+    struct ChordOsc { int position = -1; bool wanted = false; double phase = 0.0, step = 0.0; float left = 0.0f, right = 0.0f, envelope = 0.0f; };
+    std::array<ChordOsc, 48> chordOscs;
     bool sineBeeping = false; // audio thread: and it's beeping, not steady
     int beepIn = 0;
     Burst heldBurst;
