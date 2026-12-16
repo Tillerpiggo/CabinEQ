@@ -1372,6 +1372,8 @@ public:
     bool isNoiseFirst() const           { return noiseFirst.load(); }
     /// Chord: the picked sines of a column all at once, in the turn of the first of them, rather than one after another
     void setSineChord (bool on)         { sineChord = on; }
+    /// The grid's noise, and half a turn after each band, everything but it: the spectrum below it and above it together
+    void setGridInverse (bool on)       { gridInverse = on; }
     /// Held: on the grid, Sine's sine isn't hit again each turn but sounds steadily, moving to each dot in its turn,
     /// with only the noise hit under it
     /// 0: hit each turn. 1: held. 2: beeping, the sine hit over and over, eight to a turn, on the last dot hit, the
@@ -2049,6 +2051,34 @@ public:
                     voice->fast = voice->slow = voice->sine = voice->band = false; // the usual release, not the bands' long one
                 }
             }
+
+            // Inverse: everything but the band just played, below it and above it, with the same envelope
+            if (! isPlaying)
+                inverseIn = 0;
+            if (inverseIn > 0 && --inverseIn == 0)
+                for (int side = 0; side < 2; ++side)
+                {
+                    if (side == 0 ? inverseSound.cutoff <= 20.5 : inverseSound.top <= 0.0)
+                        continue;
+                    Sound sound = inverseSound;
+                    sound.cutoff = side == 0 ? 0.0 : inverseSound.top;
+                    sound.top = side == 0 ? inverseSound.cutoff : 0.0;
+                    Voice* voice = &voices[0];
+                    for (auto& candidate : voices)
+                    {
+                        if (! candidate.active) { voice = &candidate; break; }
+                        if (candidate.peak < voice->peak) voice = &candidate;
+                    }
+                    voice->leftGain = sound.leftGain;
+                    voice->rightGain = sound.rightGain;
+                    voice->peak = sound.peak;
+                    voice->filter = {};
+                    voice->filter.design (sound, sampleRate);
+                    voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
+                    voice->age = 0;
+                    voice->active = true;
+                    voice->fast = voice->slow = voice->sine = voice->band = false;
+                }
 
             // Checker's Null: what the squares playing leave of their pannings' spectrum, all at once, in its own time
             if (isPlaying && (Mode) mode.load() == Mode::checker && checkerNull.load() && ! checkerAlternate.load() && checkerStarted && checkerContextRate.load() > 0.0f)
@@ -3526,6 +3556,11 @@ private:
         // Symmetry's Slow: its dots, all but the line's, take four turns each and ring longer
         voice->slow = modeNow == Mode::square && symmetryOn.load() && symmetrySlow.load() && burst.position >= 0 && burst.position < getSymmetryCount();
         nextIntervalTimes = voice->slow ? slowTurns : 1;
+        if (gridInverse.load() && modeNow == Mode::grid && sound.sine <= 0.0 && ! noiseOnly && (sound.cutoff > 20.5 || sound.top > 0.0))
+        {
+            inverseSound = sound; // its band's other side, half a turn on
+            inverseIn = std::max (1, (int) (0.5 * sampleRate / rate.load()));
+        }
     }
 
     /// How many rows there are to play, and how many places along each: a grid's or a square's own rows, and for
@@ -4028,6 +4063,9 @@ private:
     std::atomic<bool> noiseSides { false };
     std::atomic<float> sidePan { 0.1f }, sideGapMs { 80.0f };
     std::atomic<bool> sineChord { false };
+    std::atomic<bool> gridInverse { false };
+    Sound inverseSound; // audio thread
+    int inverseIn = 0;
     std::atomic<int> sineHeld { 1 };
     bool chordHolding = false; // audio thread: Held with Chord, a steady sine for each of the column's
     int heldChordColumn = -1;

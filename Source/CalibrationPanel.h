@@ -73,6 +73,7 @@ private:
     juce::TextButton sineRepeatButton { "x8" }; // each sine repeated through its turn
     juce::Slider sineReleaseSlider; // the sines' release, as many times the noise's
     juce::Label sineReleaseLabel;
+    juce::TextButton gridInverseButton { "Inv" }; // after each band, everything but it
     juce::TextButton sineHeldButton { "Held" }; // the grid's sine steady, only the noise hit under it
     juce::TextButton sineChordButton { "Chord" }; // a column's picked sines all at once
     juce::TextButton noiseSidesButton { "x3" }; // the noise before a sine as three hits: to its left, on it, to its right

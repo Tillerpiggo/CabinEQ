@@ -61,6 +61,7 @@ namespace
     const juce::Identifier idSideGap { "calibrationSideGap" };
     const juce::Identifier idSineChord { "calibrationSineChord" };
     const juce::Identifier idSineHeld { "calibrationSineHeld" };
+    const juce::Identifier idGridInverse { "calibrationGridInverse" };
     const juce::Identifier idSineRelease { "calibrationSineRelease" };
     const juce::Identifier idSineDb { "calibrationSineDb" };
     const juce::Identifier idSineRepeat { "calibrationSineRepeat" };
@@ -800,6 +801,16 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         showSineHeld();
     };
     addAndMakeVisible (sineHeldButton);
+    gridInverseButton.setClickingTogglesState (true);
+    gridInverseButton.setToggleState (state.getProperty (idGridInverse, false), juce::dontSendNotification);
+    player.setGridInverse (gridInverseButton.getToggleState());
+    gridInverseButton.setTooltip ("Inv: on the grid, half a turn after each band of noise, everything but that band plays: the spectrum below it and above it together, as loud, with the same attack and release.");
+    gridInverseButton.onClick = [this]
+    {
+        player.setGridInverse (gridInverseButton.getToggleState());
+        processor.parameters.state.setProperty (idGridInverse, gridInverseButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (gridInverseButton);
     sineButton.setClickingTogglesState (true);
     sineButton.setToggleState (state.getProperty (idSine, false), juce::dontSendNotification);
     player.setSine (sineButton.getToggleState());
@@ -3335,6 +3346,7 @@ void CalibrationPanel::updateSineControls()
     for (auto* component : std::initializer_list<juce::Component*> { &sineDbSlider, &sineDbLabel, &sineLoudnessButton, &glideGapSlider, &glideGapLabel,
                                                                     &bandPassSlider, &bandPassLabel, &bandPassText })
         component->setVisible (! checker);
+    gridInverseButton.setVisible (mode() == CalibrationPlayer::Mode::grid);
     sineReleaseSlider.setVisible (! line); // Line's sine and the checker's bands have no release of their own
     sineReleaseLabel.setVisible (! line);
     // Line mode's noise: its band's width, where the second sine's gap would be
@@ -5076,6 +5088,8 @@ void CalibrationPanel::resized()
             sineReferenceButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
         if (slider == &sidePanSlider)
             noiseSidesButton.setBounds (row.removeFromRight (36).withTrimmedLeft (4).withSizeKeepingCentre (32, std::min (24, rowHeight - 2)));
+        if (slider == &speedSlider && gridInverseButton.isVisible())
+            gridInverseButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         if (slider == &depthSlider)
             depthReverseButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         slider->setBounds (row.withSizeKeepingCentre (row.getWidth(), std::min (28, rowHeight)));
