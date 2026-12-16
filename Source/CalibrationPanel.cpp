@@ -50,6 +50,7 @@ namespace
     const juce::Identifier idCheckerFlip { "calibrationCheckerFlip" };
     const juce::Identifier idCheckerInTurn { "calibrationCheckerInTurn" };
     const juce::Identifier idCheckerSides { "calibrationCheckerSides" };
+    const juce::Identifier idCheckerAlternate { "calibrationCheckerAlternate" };
     const juce::Identifier idCheckerNull { "calibrationCheckerNull" };
     const juce::Identifier idCheckerContext { "calibrationCheckerContext" };
     const juce::Identifier idCheckerByColumn { "calibrationCheckerByColumn" };
@@ -374,6 +375,17 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idCheckerSides, checkerSidesButton.getToggleState(), nullptr);
     };
     addAndMakeVisible (checkerSidesButton);
+    checkerAlternateButton.setClickingTogglesState (true);
+    checkerAlternateButton.setToggleState (state.getProperty (idCheckerAlternate, true), juce::dontSendNotification);
+    player.setCheckerAlternate (checkerAlternateButton.getToggleState());
+    checkerAlternateButton.setTooltip ("Alt: just the board, all of it at once: the squares that are on one turn, the others the next, and so on, with no context noise at all. "
+                                       "Release sets how long each rings. Flip, Context, Null and Together do nothing while it's on.");
+    checkerAlternateButton.onClick = [this]
+    {
+        player.setCheckerAlternate (checkerAlternateButton.getToggleState());
+        processor.parameters.state.setProperty (idCheckerAlternate, checkerAlternateButton.getToggleState(), nullptr);
+    };
+    addAndMakeVisible (checkerAlternateButton);
     checkerNullButton.setClickingTogglesState (true);
     checkerNullButton.setToggleState (state.getProperty (idCheckerNull, true), juce::dontSendNotification);
     player.setCheckerNull (checkerNullButton.getToggleState());
@@ -3334,7 +3346,7 @@ void CalibrationPanel::updateSineControls()
     glideGapSlider.setVisible (! checker && ! lineNoise);
     glideGapLabel.setVisible (! checker && ! lineNoise);
     for (auto* component : std::initializer_list<juce::Component*> { &checkerRowsSlider, &checkerRowsLabel, &checkerColumnsSlider, &checkerColumnsLabel,
-                                                                    &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel, &checkerColumnButton, &checkerRowButton, &checkerTogetherLabel, &checkerSidesButton, &checkerNullButton, &checkerContextSlider, &checkerContextLabel })
+                                                                    &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel, &checkerColumnButton, &checkerRowButton, &checkerTogetherLabel, &checkerSidesButton, &checkerAlternateButton, &checkerNullButton, &checkerContextSlider, &checkerContextLabel })
         component->setVisible (isCheckerMode());
     for (auto* component : std::initializer_list<juce::Component*> { &bandsCountSlider, &bandsCountLabel, &bandsReleaseSlider, &bandsReleaseLabel, &bandsRangeSlider, &bandsRangeLabel, &bandsContextSlider, &bandsContextLabel })
         component->setVisible (bands);
@@ -5050,6 +5062,8 @@ void CalibrationPanel::resized()
             linePauseButton.setBounds (row.removeFromRight (54).withTrimmedLeft (4).withSizeKeepingCentre (50, std::min (24, rowHeight - 2)));
         if (slider == &checkerContextSlider)
             checkerNullButton.setBounds (row.removeFromRight (44).withTrimmedLeft (4).withSizeKeepingCentre (40, std::min (24, rowHeight - 2)));
+        if (slider == &checkerFlipSlider)
+            checkerAlternateButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         if (slider == &checkerDelaySlider)
             checkerSidesButton.setBounds (row.removeFromRight (40).withTrimmedLeft (4).withSizeKeepingCentre (36, std::min (24, rowHeight - 2)));
         if (slider == &glideSlider)

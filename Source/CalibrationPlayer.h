@@ -1446,6 +1446,9 @@ public:
     }
     /// Sides: the noise before a square also at the one panning either side of it; off, just under it
     void setCheckerSides (bool on)         { checkerSides = on; }
+    /// Alternate: just the board, all of it, its squares one turn and the others the next, with no context at all
+    void setCheckerAlternate (bool on)     { checkerAlternate = on; }
+    bool isCheckerAlternate() const noexcept { return checkerAlternate.load(); }
     /// Null: no noise across the spectrum before the squares. Instead, under whatever's playing (a square, a column, a
     /// row), the rest of its pannings' spectrum, where it isn't, is hit over and over in its own time, so many a second
     void setCheckerNull (bool on)          { checkerNull = on; }
@@ -2048,7 +2051,7 @@ public:
             }
 
             // Checker's Null: what the squares playing leave of their pannings' spectrum, all at once, in its own time
-            if (isPlaying && (Mode) mode.load() == Mode::checker && checkerNull.load() && checkerStarted && checkerContextRate.load() > 0.0f)
+            if (isPlaying && (Mode) mode.load() == Mode::checker && checkerNull.load() && ! checkerAlternate.load() && checkerStarted && checkerContextRate.load() > 0.0f)
             {
                 if (--checkerContextIn <= 0)
                 {
@@ -2567,7 +2570,7 @@ private:
         const int rows = checkerRows.load(), columns = checkerColumns.load();
         const int column = juce::jlimit (0, columns - 1, index * columns / std::max (1, pans));
         // In turn: just the one square
-        const int turn = checkerInTurn.load() ? checkerTurn : -2;
+        const int turn = checkerInTurn.load() && ! checkerAlternate.load() ? checkerTurn : -2;
         const bool wholeColumn = checkerByColumn.load(), wholeRow = checkerByRow.load() && ! wholeColumn;
         if (turn == -1)
             return;
@@ -2703,12 +2706,13 @@ private:
         if (modeNow == Mode::checker)
         {
             currentPosition = -1;
-            const bool nulls = checkerNull.load();
+            const bool alternate = checkerAlternate.load();
+            const bool nulls = alternate || checkerNull.load();
             checkerBoard = nulls || ! checkerBoard; // Null: every turn's the board's, its context in its own time
             const bool fresh = nulls || ! checkerBoard; // a turn that moves on
             // Flip: after so many boards, the other squares, from the noise before them on
-            const int flipEvery = checkerFlipEvery.load();
-            const bool inTurn = checkerInTurn.load();
+            const int flipEvery = alternate ? 1 : checkerFlipEvery.load(); // Alternate: the other squares every turn
+            const bool inTurn = checkerInTurn.load() && ! alternate;
             const int rows = checkerRows.load(), columns = checkerColumns.load(), pans = getCheckerPans();
             // The next square that's on after this one, in reading order from the top left; -1 when there's none left
             const bool byColumn = checkerByColumn.load(), byRow = checkerByRow.load() && ! byColumn;
@@ -3988,7 +3992,7 @@ private:
     std::atomic<int> checkerRows { 2 }, checkerColumns { 2 }, checkerPans { 16 }, checkerShown { 0 };
     std::atomic<float> checkerDelayMs { 10.0f };
     std::atomic<int> checkerFlipEvery { 0 };
-    std::atomic<bool> checkerFlipped { false }, checkerInTurn { true }, checkerByColumn { false }, checkerByRow { false }, checkerSides { false }, checkerNull { true };
+    std::atomic<bool> checkerFlipped { false }, checkerInTurn { true }, checkerByColumn { false }, checkerByRow { false }, checkerSides { false }, checkerNull { true }, checkerAlternate { true };
     std::atomic<float> checkerContextRate { 4.0f };
     bool checkerNullPass = false; // audio thread: playing what the squares leave, not the squares
     int checkerNullFrom = 0, checkerNullTo = 0, checkerContextIn = 0;
