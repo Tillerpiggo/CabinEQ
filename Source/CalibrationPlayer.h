@@ -1460,6 +1460,21 @@ public:
     int getBands() const noexcept           { return bands.load(); }
     void setBandsReleaseMs (float ms)       { bandsReleaseMs = juce::jlimit (50.0f, 10000.0f, ms); }
     float getBandsReleaseMs() const noexcept { return bandsReleaseMs.load(); }
+    /// The range the bands are cut from; what's below it and above it is the context, two bands of noise hit together,
+    /// in their own time, so many a second (0: never)
+    void setBandsRange (float low, float high)
+    {
+        bandsLow = juce::jlimit (20.0f, 19000.0f, low);
+        bandsHigh = juce::jlimit (bandsLow.load() * 1.05f, 20000.0f, high);
+    }
+    float getBandsLow() const noexcept      { return bandsLow.load(); }
+    float getBandsHigh() const noexcept     { return bandsHigh.load(); }
+    void setBandsContextRate (float perSecond) { bandsContextRate = juce::jlimit (0.0f, 30.0f, perSecond); }
+    double bandsEdge (int band, int count) const noexcept
+    {
+        const double low = bandsLow.load(), high = bandsHigh.load();
+        return low * std::pow (high / low, (double) band / (double) std::max (1, count));
+    }
     /// The band that last played, from the bottom, or -1
     int getBandsTurn() const noexcept       { return playing.load() ? bandsShown.load() : -1; }
     static double checkerEdge (int row, int rows) noexcept { return 20.0 * std::pow (1000.0, (double) row / (double) std::max (1, rows)); }
@@ -1993,6 +2008,38 @@ public:
             {
                 bandsTurn = -1; // the top band first
                 bandsShown = -1;
+                bandsContextIn = 0;
+            }
+            else if (bandsContextRate.load() > 0.0f && --bandsContextIn <= 0)
+            {
+                // The context: everything outside the range, below it and above it, hit together
+                bandsContextIn = std::max (1, (int) (sampleRate / (double) bandsContextRate.load()));
+                const double low = bandsLow.load(), high = bandsHigh.load();
+                for (int side = 0; side < 2; ++side)
+                {
+                    if (side == 0 ? low <= 20.5 : high >= std::min (19990.0, FilterDesign::maxFrequency (sampleRate) * 0.9))
+                        continue; // the range goes all the way: nothing's outside it here
+                    Sound sound;
+                    std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (0.5f, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
+                    sound.peak = 1.0f;
+                    sound.cutoff = side == 0 ? 0.0 : high;
+                    sound.top = side == 0 ? low : 0.0;
+                    Voice* voice = &voices[0];
+                    for (auto& candidate : voices)
+                    {
+                        if (! candidate.active) { voice = &candidate; break; }
+                        if (candidate.peak < voice->peak) voice = &candidate;
+                    }
+                    voice->leftGain = sound.leftGain;
+                    voice->rightGain = sound.rightGain;
+                    voice->peak = sound.peak;
+                    voice->filter = {};
+                    voice->filter.design (sound, sampleRate);
+                    voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
+                    voice->age = 0;
+                    voice->active = true;
+                    voice->fast = voice->slow = voice->sine = voice->band = false; // the usual release, not the bands' long one
+                }
             }
 
             // Checker: its pannings, one after another from the left
@@ -2605,8 +2652,9 @@ private:
             Sound sound;
             std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (0.5f, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
             sound.peak = 1.0f;
-            sound.cutoff = band > 0 ? checkerEdge (band, count) : 0.0;
-            sound.top = band + 1 < count ? std::min (checkerEdge (band + 1, count), FilterDesign::maxFrequency (sampleRate) * 0.9) : 0.0;
+            const double bottomEdge = bandsEdge (band, count), topEdge = bandsEdge (band + 1, count);
+            sound.cutoff = bottomEdge > 20.5 ? bottomEdge : 0.0;
+            sound.top = topEdge < std::min (19990.0, FilterDesign::maxFrequency (sampleRate) * 0.9) ? topEdge : 0.0;
             Voice* voice = &voices[0];
             for (auto& candidate : voices)
             {
@@ -3916,6 +3964,8 @@ private:
     std::atomic<int> checkerTurnShown { -1 };
     std::atomic<int> bands { 10 }, bandsShown { -1 };
     std::atomic<float> bandsReleaseMs { 2000.0f };
+    std::atomic<float> bandsLow { 20.0f }, bandsHigh { 20000.0f }, bandsContextRate { 4.0f };
+    int bandsContextIn = 0; // audio thread
     int bandsTurn = -1; // audio thread: how far down from the top
     int checkerTurn = -1, checkerPanEnd = 0, checkerDepthLevel = 0; // audio thread
     float checkerLevelDb = 0.0f;
