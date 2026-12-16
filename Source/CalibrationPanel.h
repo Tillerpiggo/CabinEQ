@@ -99,6 +99,9 @@ private:
     int shownCheckerPass = 0;
     bool shownCheckerFlipped = false;
     int shownCheckerTurn = -1;
+    juce::TextButton checkerNullButton { "Null" }; // the context is what the squares leave, in its own time
+    juce::Slider checkerContextSlider;
+    juce::Label checkerContextLabel;
     juce::TextButton checkerSidesButton { "+2" }; // the noise before a square at the panning either side of it too
     juce::TextButton checkerColumnButton { "Col" }, checkerRowButton { "Row" }; // the squares of a column or of a row together; both, the whole board; neither, one at a time
     juce::Label checkerTogetherLabel;
