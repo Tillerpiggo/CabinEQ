@@ -1480,6 +1480,36 @@ public:
     float getBandsLow() const noexcept      { return bandsLow.load(); }
     float getBandsHigh() const noexcept     { return bandsHigh.load(); }
     void setBandsPan (float pan)            { bandsPan = juce::jlimit (0.0f, 1.0f, pan); } // 0 far left, 1 far right: the bands and their context
+    void setBandsGainDb (float db)          { bandsGainDb = juce::jlimit (-30.0f, 12.0f, db); } // the bands' level against their context's
+    /// Columns: each band at so many places across, left to right, each so long after the one before
+    void setBandsColumns (int count)        { bandsColumns = juce::jlimit (1, 8, count); }
+    int getBandsColumns() const noexcept    { return bandsColumns.load(); }
+    void setBandsStaggerMs (float ms)       { bandsStaggerMs = juce::jlimit (0.0f, 500.0f, ms); }
+    float bandsColumnPan (int column, int count) const noexcept { return count <= 1 ? bandsPan.load() : (float) column / (float) (count - 1); }
+    void startBandVoice (double cutoff, double top, float pan)
+    {
+        Sound sound;
+        std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (pan, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
+        sound.peak = juce::Decibels::decibelsToGain (bandsGainDb.load());
+        sound.cutoff = cutoff;
+        sound.top = top;
+        Voice* voice = &voices[0];
+        for (auto& candidate : voices)
+        {
+            if (! candidate.active) { voice = &candidate; break; }
+            if (candidate.peak < voice->peak) voice = &candidate;
+        }
+        voice->leftGain = sound.leftGain;
+        voice->rightGain = sound.rightGain;
+        voice->peak = sound.peak;
+        voice->filter = {};
+        voice->filter.design (sound, sampleRate);
+        voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
+        voice->age = 0;
+        voice->active = true;
+        voice->fast = voice->slow = voice->sine = false;
+        voice->band = true;
+    }
     void setBandsContextRate (float perSecond) { bandsContextRate = juce::jlimit (0.0f, 30.0f, perSecond); }
     double bandsEdge (int band, int count) const noexcept
     {
@@ -2020,6 +2050,16 @@ public:
                 bandsTurn = -1; // the top band first
                 bandsShown = -1;
                 bandsContextIn = 0;
+                bandsPendingColumn = 0;
+            }
+            else if (bandsPendingColumn > 0 && bandsPendingColumn < bandsColumns.load() && --bandsPendingIn <= 0)
+            {
+                startBandVoice (bandsPendingCutoff, bandsPendingTop, bandsColumnPan (bandsPendingColumn, bandsColumns.load()));
+                ++bandsPendingColumn;
+                bandsPendingIn = (int) ((double) bandsStaggerMs.load() * 0.001 * sampleRate);
+            }
+            if (! isPlaying || (Mode) mode.load() != Mode::bands)
+            {
             }
             else if (bandsContextRate.load() > 0.0f && --bandsContextIn <= 0)
             {
@@ -2707,28 +2747,18 @@ private:
             const int count = bands.load();
             bandsTurn = (bandsTurn + 1) % count;
             const int band = count - 1 - bandsTurn;
-            Sound sound;
-            std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (bandsPan.load(), (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
-            sound.peak = 1.0f;
             const double bottomEdge = bandsEdge (band, count), topEdge = bandsEdge (band + 1, count);
-            sound.cutoff = bottomEdge > 20.5 ? bottomEdge : 0.0;
-            sound.top = topEdge < std::min (19990.0, FilterDesign::maxFrequency (sampleRate) * 0.9) ? topEdge : 0.0;
-            Voice* voice = &voices[0];
-            for (auto& candidate : voices)
-            {
-                if (! candidate.active) { voice = &candidate; break; }
-                if (candidate.peak < voice->peak) voice = &candidate;
-            }
-            voice->leftGain = sound.leftGain;
-            voice->rightGain = sound.rightGain;
-            voice->peak = sound.peak;
-            voice->filter = {};
-            voice->filter.design (sound, sampleRate);
-            voice->noiseIndex = (size_t) noiseStarts.nextInt (1 << noiseOrder);
-            voice->age = 0;
-            voice->active = true;
-            voice->fast = voice->slow = voice->sine = false;
-            voice->band = true;
+            bandsPendingCutoff = bottomEdge > 20.5 ? bottomEdge : 0.0;
+            bandsPendingTop = topEdge < std::min (19990.0, FilterDesign::maxFrequency (sampleRate) * 0.9) ? topEdge : 0.0;
+            // Its columns, left to right, each a little after the one before
+            const int columnCount = bandsColumns.load();
+            const int gap = (int) ((double) bandsStaggerMs.load() * 0.001 * sampleRate);
+            startBandVoice (bandsPendingCutoff, bandsPendingTop, bandsColumnPan (0, columnCount));
+            bandsPendingColumn = 1;
+            bandsPendingIn = gap;
+            if (gap <= 0)
+                for (; bandsPendingColumn < columnCount; ++bandsPendingColumn)
+                    startBandVoice (bandsPendingCutoff, bandsPendingTop, bandsColumnPan (bandsPendingColumn, columnCount));
             bandsShown = band;
             return;
         }
@@ -4035,7 +4065,10 @@ private:
     std::atomic<int> checkerTurnShown { -1 };
     std::atomic<int> bands { 10 }, bandsShown { -1 };
     std::atomic<float> bandsReleaseMs { 2000.0f };
-    std::atomic<float> bandsLow { 20.0f }, bandsHigh { 20000.0f }, bandsContextRate { 4.0f }, bandsPan { 0.5f };
+    std::atomic<float> bandsLow { 20.0f }, bandsHigh { 20000.0f }, bandsContextRate { 4.0f }, bandsPan { 0.5f }, bandsGainDb { 0.0f }, bandsStaggerMs { 30.0f };
+    std::atomic<int> bandsColumns { 1 };
+    int bandsPendingColumn = 0, bandsPendingIn = 0; // audio thread: the columns still to come
+    double bandsPendingCutoff = 0.0, bandsPendingTop = 0.0;
     int bandsContextIn = 0; // audio thread
     int bandsTurn = -1; // audio thread: how far down from the top
     int checkerTurn = -1, checkerPanEnd = 0, checkerDepthLevel = 0; // audio thread

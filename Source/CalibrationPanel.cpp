@@ -47,6 +47,9 @@ namespace
     const juce::Identifier idBandsHigh { "calibrationBandsHigh" };
     const juce::Identifier idBandsContext { "calibrationBandsContext" };
     const juce::Identifier idBandsPan { "calibrationBandsPan" };
+    const juce::Identifier idBandsGain { "calibrationBandsGain" };
+    const juce::Identifier idBandsColumns { "calibrationBandsColumns" };
+    const juce::Identifier idBandsStagger { "calibrationBandsStagger" };
     const juce::Identifier idBandsRelease { "calibrationBandsRelease" };
     const juce::Identifier idCheckerFlip { "calibrationCheckerFlip" };
     const juce::Identifier idCheckerInTurn { "calibrationCheckerInTurn" };
@@ -505,6 +508,45 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idBandsPan, bandsPanSlider.getValue(), nullptr);
     };
     setUpLabel (bandsPanLabel, "Pan");
+    setUpSlider (bandsGainSlider, juce::Slider::LinearHorizontal, -30.0, 12.0, 0.5, (double) state.getProperty (idBandsGain, 0.0));
+    bandsGainSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+    bandsGainSlider.setDoubleClickReturnValue (true, 0.0);
+    bandsGainSlider.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " dB"; };
+    bandsGainSlider.updateText();
+    bandsGainSlider.setTooltip ("The bands' level against their context's: dB up or down. Volume moves both. Double-click for 0.");
+    player.setBandsGainDb ((float) bandsGainSlider.getValue());
+    bandsGainSlider.onValueChange = [this]
+    {
+        player.setBandsGainDb ((float) bandsGainSlider.getValue());
+        processor.parameters.state.setProperty (idBandsGain, bandsGainSlider.getValue(), nullptr);
+    };
+    setUpLabel (bandsGainLabel, "Band dB");
+    setUpSlider (bandsColumnsSlider, juce::Slider::LinearHorizontal, 1.0, 8.0, 1.0, (double) (int) state.getProperty (idBandsColumns, 1));
+    bandsColumnsSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+    bandsColumnsSlider.setDoubleClickReturnValue (true, 1.0);
+    bandsColumnsSlider.setTooltip ("How many places across each band plays at, spread from the far left to the far right, each a little after the one to its left (Stagger). 1 is just the one, where Pan puts it.");
+    player.setBandsColumns ((int) bandsColumnsSlider.getValue());
+    bandsColumnsSlider.onValueChange = [this]
+    {
+        player.setBandsColumns ((int) bandsColumnsSlider.getValue());
+        processor.parameters.state.setProperty (idBandsColumns, (int) bandsColumnsSlider.getValue(), nullptr);
+        repaint();
+    };
+    setUpLabel (bandsColumnsLabel, "Columns");
+    setUpSlider (bandsStaggerSlider, juce::Slider::LinearHorizontal, 0.0, 500.0, 1.0, (double) state.getProperty (idBandsStagger, 30.0));
+    bandsStaggerSlider.setSkewFactorFromMidPoint (60.0);
+    bandsStaggerSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+    bandsStaggerSlider.setDoubleClickReturnValue (true, 30.0);
+    bandsStaggerSlider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v)) + " ms"; };
+    bandsStaggerSlider.updateText();
+    bandsStaggerSlider.setTooltip ("How long after each column the next one to its right starts. 0 is all at once. Double-click for 30 ms.");
+    player.setBandsStaggerMs ((float) bandsStaggerSlider.getValue());
+    bandsStaggerSlider.onValueChange = [this]
+    {
+        player.setBandsStaggerMs ((float) bandsStaggerSlider.getValue());
+        processor.parameters.state.setProperty (idBandsStagger, bandsStaggerSlider.getValue(), nullptr);
+    };
+    setUpLabel (bandsStaggerLabel, "Stagger");
     checkerModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::checker); };
     checkerModeButton.setTooltip ("A board of squares of noise: across is pan, up is frequency (20 Hz to 20 kHz). Noise across the whole spectrum plays first, "
                                   "then the squares that are on, all at once. Click a square to turn it on or off.");
@@ -2806,6 +2848,9 @@ void CalibrationPanel::paintBandsMode (juce::Graphics& g)
             g.drawText (Format::frequencyShort ((float) player.bandsEdge (band, count)), gridArea.getX() - 50, juce::roundToInt (bottom) - 7, 44, 14, juce::Justification::centredRight, false);
         }
     }
+    g.setColour (Theme::textFaint.withAlpha (0.5f));
+    for (int column = 1; column < player.getBandsColumns(); ++column) // its columns, left to right
+        g.fillRect (juce::Rectangle<float> (field.getX() + field.getWidth() * (float) column / (float) player.getBandsColumns() - 0.5f, rangeTop, 1.0f, rangeBottom - rangeTop));
     g.setColour (Theme::textFaint);
     g.drawText (Format::frequencyShort (player.getBandsHigh()), gridArea.getX() - 50, juce::roundToInt (rangeTop) - 7, 44, 14, juce::Justification::centredRight, false);
     if (rangeTop - field.getY() > 16.0f)
@@ -3378,7 +3423,7 @@ void CalibrationPanel::updateSineControls()
     for (auto* component : std::initializer_list<juce::Component*> { &checkerRowsSlider, &checkerRowsLabel, &checkerColumnsSlider, &checkerColumnsLabel,
                                                                     &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel, &checkerColumnButton, &checkerRowButton, &checkerTogetherLabel, &checkerSidesButton, &checkerAlternateButton, &checkerNullButton, &checkerContextSlider, &checkerContextLabel })
         component->setVisible (isCheckerMode());
-    for (auto* component : std::initializer_list<juce::Component*> { &bandsCountSlider, &bandsCountLabel, &bandsReleaseSlider, &bandsReleaseLabel, &bandsRangeSlider, &bandsRangeLabel, &bandsContextSlider, &bandsContextLabel, &bandsPanSlider, &bandsPanLabel })
+    for (auto* component : std::initializer_list<juce::Component*> { &bandsCountSlider, &bandsCountLabel, &bandsReleaseSlider, &bandsReleaseLabel, &bandsRangeSlider, &bandsRangeLabel, &bandsContextSlider, &bandsContextLabel, &bandsPanSlider, &bandsPanLabel, &bandsGainSlider, &bandsGainLabel, &bandsColumnsSlider, &bandsColumnsLabel, &bandsStaggerSlider, &bandsStaggerLabel })
         component->setVisible (bands);
     releaseLabel.setText (bands ? "Ctx rel" : "Release", juce::dontSendNotification); // Bands: the context's; the bands have their own
     for (auto* component : std::initializer_list<juce::Component*> { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton, &sineHeldButton,
@@ -3619,6 +3664,16 @@ int CalibrationPanel::positionAt (juce::Point<float> point) const
 
 void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 {
+    bandsDragging = false;
+    if (isBandsMode() && gridArea.toFloat().contains (event.position))
+    {
+        // In the range: drag it up and down, both its ends together
+        const auto field = gridArea.toFloat();
+        const double at = 20.0 * std::pow (1000.0, (double) ((field.getBottom() - event.position.y) / field.getHeight()));
+        bandsDragging = at > player.getBandsLow() && at < player.getBandsHigh();
+        bandsDragLow = player.getBandsLow();
+        bandsDragHigh = player.getBandsHigh();
+    }
     if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode() || isBandsMode())
         return;
 
@@ -3987,6 +4042,13 @@ void CalibrationPanel::mouseDown (const juce::MouseEvent& event)
 
 void CalibrationPanel::mouseDrag (const juce::MouseEvent& event)
 {
+    if (isBandsMode() && bandsDragging)
+    {
+        const double by = juce::jlimit (20.0 / (double) bandsDragLow, 20000.0 / (double) bandsDragHigh,
+                                        std::pow (1000.0, (double) -event.getDistanceFromDragStartY() / (double) std::max (1, gridArea.getHeight())));
+        bandsRangeSlider.setMinAndMaxValues ((double) bandsDragLow * by, (double) bandsDragHigh * by, juce::sendNotificationSync);
+        repaint();
+    }
     if (isShowingSpots() || isGuidedMode() || isRangeMode() || isPointsMode() || isBandsMode())
         return;
 
@@ -5045,7 +5107,7 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &linePhaseSlider, &linePhaseLabel }, { &glideNoiseWidthSlider, &glideNoiseWidthLabel }, { &bandsCountSlider, &bandsCountLabel }, { &bandsRangeSlider, &bandsRangeLabel }, { &bandsContextSlider, &bandsContextLabel }, { &bandsPanSlider, &bandsPanLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerContextSlider, &checkerContextLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &linePhaseSlider, &linePhaseLabel }, { &glideNoiseWidthSlider, &glideNoiseWidthLabel }, { &bandsCountSlider, &bandsCountLabel }, { &bandsRangeSlider, &bandsRangeLabel }, { &bandsContextSlider, &bandsContextLabel }, { &bandsPanSlider, &bandsPanLabel }, { &bandsGainSlider, &bandsGainLabel }, { &bandsColumnsSlider, &bandsColumnsLabel }, { &bandsStaggerSlider, &bandsStaggerLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerContextSlider, &checkerContextLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
                                                                     { &releaseSlider, &releaseLabel }, { &bandsReleaseSlider, &bandsReleaseLabel }, { &sineReleaseSlider, &sineReleaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };

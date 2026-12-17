@@ -88,8 +88,37 @@ private:
     // Checker: a board of squares of noise, any of them on, all at once after noise across the spectrum
     juce::TextButton checkerModeButton { "Checker" };
     juce::TextButton bandsModeButton { "Bands" };
-    juce::Slider bandsCountSlider, bandsReleaseSlider, bandsRangeSlider, bandsContextSlider, bandsPanSlider;
-    juce::Label bandsCountLabel, bandsReleaseLabel, bandsRangeLabel, bandsContextLabel, bandsPanLabel;
+    juce::Slider bandsCountSlider, bandsReleaseSlider, bandsContextSlider, bandsPanSlider, bandsGainSlider, bandsColumnsSlider, bandsStaggerSlider;
+    /// Two thumbs, and between them the range itself, dragged to move both
+    struct RangeSlider : juce::Slider
+    {
+        void mouseDown (const juce::MouseEvent& event) override
+        {
+            const float low = getPositionOfValue (getMinValue()), high = getPositionOfValue (getMaxValue());
+            moving = event.position.x > low + 8.0f && event.position.x < high - 8.0f;
+            if (! moving) { juce::Slider::mouseDown (event); return; }
+            startLow = valueToProportionOfLength (getMinValue());
+            startHigh = valueToProportionOfLength (getMaxValue());
+        }
+        void mouseDrag (const juce::MouseEvent& event) override
+        {
+            if (! moving) { juce::Slider::mouseDrag (event); return; }
+            const double length = std::max (1.0f, getPositionOfValue (getMaximum()) - getPositionOfValue (getMinimum()));
+            const double by = juce::jlimit (-startLow, 1.0 - startHigh, (double) event.getDistanceFromDragStartX() / length);
+            setMinAndMaxValues (proportionOfLengthToValue (startLow + by), proportionOfLengthToValue (startHigh + by), juce::sendNotificationSync);
+        }
+        void mouseUp (const juce::MouseEvent& event) override
+        {
+            if (! moving) juce::Slider::mouseUp (event);
+            moving = false;
+        }
+        bool moving = false;
+        double startLow = 0.0, startHigh = 1.0;
+    };
+    RangeSlider bandsRangeSlider;
+    bool bandsDragging = false;
+    float bandsDragLow = 20.0f, bandsDragHigh = 20000.0f;
+    juce::Label bandsCountLabel, bandsReleaseLabel, bandsRangeLabel, bandsContextLabel, bandsPanLabel, bandsGainLabel, bandsColumnsLabel, bandsStaggerLabel;
     int shownBandsTurn = -1;
     bool isBandsMode() const { return mode() == CalibrationPlayer::Mode::bands; }
     void paintBandsMode (juce::Graphics&);
