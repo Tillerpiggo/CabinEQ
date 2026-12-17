@@ -1482,7 +1482,29 @@ public:
     void setBandsPan (float pan)            { bandsPan = juce::jlimit (0.0f, 1.0f, pan); } // 0 far left, 1 far right: the bands and their context
     void setBandsGainDb (float db)          { bandsGainDb = juce::jlimit (-30.0f, 12.0f, db); } // the bands' level against their context's
     /// Columns: each band at so many places across, left to right, each so long after the one before
-    void setBandsColumns (int count)        { bandsColumns = juce::jlimit (1, 8, count); }
+    static constexpr int maxBandsColumns = 16, maxBandsAreas = 8;
+    void setBandsColumns (int count)        { bandsColumns = juce::jlimit (1, maxBandsColumns, count); }
+    /// Areas: cells of the bands-by-columns grid drawn to play, all at once every turn; several, one of them picked
+    void setBandsArea (int area)            { bandsArea = juce::jlimit (0, maxBandsAreas - 1, area); }
+    int getBandsArea() const noexcept       { return bandsArea.load(); }
+    bool getBandsCell (int area, int row, int column) const noexcept { return (bandsCells[(size_t) area][(size_t) row].load (std::memory_order_relaxed) >> column & 1u) != 0; }
+    void setBandsCell (int area, int row, int column, bool on)
+    {
+        auto& cells = bandsCells[(size_t) juce::jlimit (0, maxBandsAreas - 1, area)][(size_t) juce::jlimit (0, maxBands - 1, row)];
+        const uint32_t bit = 1u << juce::jlimit (0, maxBandsColumns - 1, column);
+        cells = on ? (cells.load() | bit) : (cells.load() & ~bit);
+    }
+    uint32_t getBandsRowCells (int area, int row) const noexcept { return bandsCells[(size_t) area][(size_t) row].load(); }
+    void setBandsRowCells (int area, int row, uint32_t cells) { bandsCells[(size_t) area][(size_t) row] = cells; }
+    bool isBandsAreaDrawn() const noexcept
+    {
+        const int area = bandsArea.load(), count = bands.load();
+        const uint32_t columnsMask = (1u << bandsColumns.load()) - 1u;
+        for (int row = 0; row < count; ++row)
+            if ((bandsCells[(size_t) area][(size_t) row].load() & columnsMask) != 0)
+                return true;
+        return false;
+    }
     int getBandsColumns() const noexcept    { return bandsColumns.load(); }
     void setBandsStaggerMs (float ms)       { bandsStaggerMs = juce::jlimit (0.0f, 500.0f, ms); }
     float bandsColumnPan (int column, int count) const noexcept { return count <= 1 ? bandsPan.load() : (float) column / (float) (count - 1); }
@@ -2747,18 +2769,33 @@ private:
             const int count = bands.load();
             bandsTurn = (bandsTurn + 1) % count;
             const int band = count - 1 - bandsTurn;
+            const double ceiling = std::min (19990.0, FilterDesign::maxFrequency (sampleRate) * 0.9);
+            const int columnCount = bandsColumns.load(), area = bandsArea.load();
+            bool drawn = false;
+            // Its area, if one's drawn: every cell of it at once, each column its own noise, the cells one over another as one band
+            for (int column = 0; column < columnCount; ++column)
+                for (int row = 0; row < count; ++row)
+                {
+                    if (! getBandsCell (area, row, column))
+                        continue;
+                    int last = row;
+                    while (last + 1 < count && getBandsCell (area, last + 1, column))
+                        ++last;
+                    const double bottomEdge = bandsEdge (row, count), topEdge = bandsEdge (last + 1, count);
+                    startBandVoice (bottomEdge > 20.5 ? bottomEdge : 0.0, topEdge < ceiling ? topEdge : 0.0, bandsColumnPan (column, columnCount));
+                    drawn = true;
+                    row = last;
+                }
+            if (drawn)
+            {
+                bandsTurn = -1;
+                bandsShown = -2 - (bandsShown.load() == -2 ? 1 : 0); // a turn, for the field to show
+                return;
+            }
+            // None drawn: each band in its turn, at every column at once
             const double bottomEdge = bandsEdge (band, count), topEdge = bandsEdge (band + 1, count);
-            bandsPendingCutoff = bottomEdge > 20.5 ? bottomEdge : 0.0;
-            bandsPendingTop = topEdge < std::min (19990.0, FilterDesign::maxFrequency (sampleRate) * 0.9) ? topEdge : 0.0;
-            // Its columns, left to right, each a little after the one before
-            const int columnCount = bandsColumns.load();
-            const int gap = (int) ((double) bandsStaggerMs.load() * 0.001 * sampleRate);
-            startBandVoice (bandsPendingCutoff, bandsPendingTop, bandsColumnPan (0, columnCount));
-            bandsPendingColumn = 1;
-            bandsPendingIn = gap;
-            if (gap <= 0)
-                for (; bandsPendingColumn < columnCount; ++bandsPendingColumn)
-                    startBandVoice (bandsPendingCutoff, bandsPendingTop, bandsColumnPan (bandsPendingColumn, columnCount));
+            for (int column = 0; column < columnCount; ++column)
+                startBandVoice (bottomEdge > 20.5 ? bottomEdge : 0.0, topEdge < ceiling ? topEdge : 0.0, bandsColumnPan (column, columnCount));
             bandsShown = band;
             return;
         }
@@ -4065,8 +4102,9 @@ private:
     std::atomic<int> checkerTurnShown { -1 };
     std::atomic<int> bands { 10 }, bandsShown { -1 };
     std::atomic<float> bandsReleaseMs { 2000.0f };
-    std::atomic<float> bandsLow { 20.0f }, bandsHigh { 20000.0f }, bandsContextRate { 4.0f }, bandsPan { 0.5f }, bandsGainDb { 0.0f }, bandsStaggerMs { 30.0f };
-    std::atomic<int> bandsColumns { 1 };
+    std::atomic<float> bandsLow { 20.0f }, bandsHigh { 20000.0f }, bandsContextRate { 4.0f }, bandsPan { 0.5f }, bandsGainDb { 0.0f }, bandsStaggerMs { 0.0f };
+    std::atomic<int> bandsColumns { 1 }, bandsArea { 0 };
+    std::array<std::array<std::atomic<uint32_t>, maxBands>, maxBandsAreas> bandsCells {};
     int bandsPendingColumn = 0, bandsPendingIn = 0; // audio thread: the columns still to come
     double bandsPendingCutoff = 0.0, bandsPendingTop = 0.0;
     int bandsContextIn = 0; // audio thread

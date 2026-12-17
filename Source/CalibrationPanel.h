@@ -88,7 +88,11 @@ private:
     // Checker: a board of squares of noise, any of them on, all at once after noise across the spectrum
     juce::TextButton checkerModeButton { "Checker" };
     juce::TextButton bandsModeButton { "Bands" };
-    juce::Slider bandsCountSlider, bandsReleaseSlider, bandsContextSlider, bandsPanSlider, bandsGainSlider, bandsColumnsSlider, bandsStaggerSlider;
+    juce::Slider bandsCountSlider, bandsReleaseSlider, bandsContextSlider, bandsPanSlider, bandsGainSlider, bandsColumnsSlider, bandsAreaSlider;
+    juce::TextButton bandsClearButton { "Clear" };
+    bool bandsPainting = false, bandsPaintOn = true;
+    bool bandsCellAt (juce::Point<float>, int& row, int& column) const;
+    void saveBandsAreas();
     /// Two thumbs, and between them the range itself, dragged to move both
     struct RangeSlider : juce::Slider
     {
@@ -118,7 +122,7 @@ private:
     RangeSlider bandsRangeSlider;
     bool bandsDragging = false;
     float bandsDragLow = 20.0f, bandsDragHigh = 20000.0f;
-    juce::Label bandsCountLabel, bandsReleaseLabel, bandsRangeLabel, bandsContextLabel, bandsPanLabel, bandsGainLabel, bandsColumnsLabel, bandsStaggerLabel;
+    juce::Label bandsCountLabel, bandsReleaseLabel, bandsRangeLabel, bandsContextLabel, bandsPanLabel, bandsGainLabel, bandsColumnsLabel, bandsAreaLabel;
     int shownBandsTurn = -1;
     bool isBandsMode() const { return mode() == CalibrationPlayer::Mode::bands; }
     void paintBandsMode (juce::Graphics&);
