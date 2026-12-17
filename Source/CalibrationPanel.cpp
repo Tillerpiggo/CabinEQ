@@ -3478,7 +3478,7 @@ void CalibrationPanel::updateSineControls()
                                                                     &depthUnitButtons[0], &depthUnitButtons[1], &depthUnitButtons[2], &depthUnitButtons[3], &depthUnitButtons[4], &depthUnitButtons[5] })
         component->setVisible (! line);
     for (auto* component : std::initializer_list<juce::Component*> { &depthSlider, &depthLabel, &depthReverseButton, &floorSlider, &floorLabel })
-        component->setVisible (! line || isCheckerMode()); // Checker's depth is a level a cycle
+        component->setVisible (! line || isCheckerMode() || isBandsMode()); // Checker's and Bands' depth is a level a cycle
     for (auto* component : std::initializer_list<juce::Component*> { &slopeSlider, &slopeLabel, &topLineSlider, &topLineLabel, &lowPassSlider, &lowPassLabel,
                                                                     &topEdgeButtons[0], &topEdgeButtons[1], &topEdgeButtons[2], &topEdgeButtons[3], &topEdgeButtons[4], &topEdgeButtons[5] })
         component->setVisible (! sine);

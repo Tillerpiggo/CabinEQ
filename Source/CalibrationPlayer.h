@@ -1512,7 +1512,7 @@ public:
     {
         Sound sound;
         std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (pan, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
-        sound.peak = juce::Decibels::decibelsToGain (bandsGainDb.load());
+        sound.peak = juce::Decibels::decibelsToGain (bandsGainDb.load() + bandsLevelDb);
         sound.cutoff = cutoff;
         sound.top = top;
         Voice* voice = &voices[0];
@@ -2073,6 +2073,7 @@ public:
                 bandsShown = -1;
                 bandsContextIn = 0;
                 bandsPendingColumn = 0;
+                bandsDepthLevel = -1;
             }
             else if (bandsPendingColumn > 0 && bandsPendingColumn < bandsColumns.load() && --bandsPendingIn <= 0)
             {
@@ -2768,6 +2769,12 @@ private:
             currentPosition = -1;
             const int count = bands.load();
             bandsTurn = (bandsTurn + 1) % count;
+            // Depth: a level a cycle (an area's every turn, the bands' once through them all), from the floor up; the context stays where it is
+            const int levels = std::max (1, depth.load());
+            if ((bandsTurn == 0 || isBandsAreaDrawn()) && ++bandsDepthLevel >= levels)
+                bandsDepthLevel = 0;
+            bandsDepthLevel = juce::jlimit (0, levels - 1, bandsDepthLevel);
+            bandsLevelDb = levels > 1 ? floorDb.load() * (float) (depthReversed.load() ? bandsDepthLevel : levels - 1 - bandsDepthLevel) / (float) (levels - 1) : 0.0f;
             const int band = count - 1 - bandsTurn;
             const double ceiling = std::min (19990.0, FilterDesign::maxFrequency (sampleRate) * 0.9);
             const int columnCount = bandsColumns.load(), area = bandsArea.load();
@@ -4105,6 +4112,8 @@ private:
     std::atomic<float> bandsLow { 20.0f }, bandsHigh { 20000.0f }, bandsContextRate { 4.0f }, bandsPan { 0.5f }, bandsGainDb { 0.0f }, bandsStaggerMs { 0.0f };
     std::atomic<int> bandsColumns { 1 }, bandsArea { 0 };
     std::array<std::array<std::atomic<uint32_t>, maxBands>, maxBandsAreas> bandsCells {};
+    int bandsDepthLevel = -1; // audio thread
+    float bandsLevelDb = 0.0f;
     int bandsPendingColumn = 0, bandsPendingIn = 0; // audio thread: the columns still to come
     double bandsPendingCutoff = 0.0, bandsPendingTop = 0.0;
     int bandsContextIn = 0; // audio thread
