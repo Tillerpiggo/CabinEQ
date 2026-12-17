@@ -1479,6 +1479,7 @@ public:
     }
     float getBandsLow() const noexcept      { return bandsLow.load(); }
     float getBandsHigh() const noexcept     { return bandsHigh.load(); }
+    void setBandsPan (float pan)            { bandsPan = juce::jlimit (0.0f, 1.0f, pan); } // 0 far left, 1 far right: the bands and their context
     void setBandsContextRate (float perSecond) { bandsContextRate = juce::jlimit (0.0f, 30.0f, perSecond); }
     double bandsEdge (int band, int count) const noexcept
     {
@@ -2030,7 +2031,7 @@ public:
                     if (side == 0 ? low <= 20.5 : high >= std::min (19990.0, FilterDesign::maxFrequency (sampleRate) * 0.9))
                         continue; // the range goes all the way: nothing's outside it here
                     Sound sound;
-                    std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (0.5f, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
+                    std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (bandsPan.load(), (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
                     sound.peak = 1.0f;
                     sound.cutoff = side == 0 ? 0.0 : high;
                     sound.top = side == 0 ? low : 0.0;
@@ -2707,7 +2708,7 @@ private:
             bandsTurn = (bandsTurn + 1) % count;
             const int band = count - 1 - bandsTurn;
             Sound sound;
-            std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (0.5f, (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
+            std::tie (sound.leftGain, sound.rightGain) = panGains (spacedPan (bandsPan.load(), (PanSpacing) panSpacing.load()), (PanLaw) panLaw.load());
             sound.peak = 1.0f;
             const double bottomEdge = bandsEdge (band, count), topEdge = bandsEdge (band + 1, count);
             sound.cutoff = bottomEdge > 20.5 ? bottomEdge : 0.0;
@@ -4034,7 +4035,7 @@ private:
     std::atomic<int> checkerTurnShown { -1 };
     std::atomic<int> bands { 10 }, bandsShown { -1 };
     std::atomic<float> bandsReleaseMs { 2000.0f };
-    std::atomic<float> bandsLow { 20.0f }, bandsHigh { 20000.0f }, bandsContextRate { 4.0f };
+    std::atomic<float> bandsLow { 20.0f }, bandsHigh { 20000.0f }, bandsContextRate { 4.0f }, bandsPan { 0.5f };
     int bandsContextIn = 0; // audio thread
     int bandsTurn = -1; // audio thread: how far down from the top
     int checkerTurn = -1, checkerPanEnd = 0, checkerDepthLevel = 0; // audio thread

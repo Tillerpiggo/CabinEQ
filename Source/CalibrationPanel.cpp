@@ -46,6 +46,7 @@ namespace
     const juce::Identifier idBandsLow { "calibrationBandsLow" };
     const juce::Identifier idBandsHigh { "calibrationBandsHigh" };
     const juce::Identifier idBandsContext { "calibrationBandsContext" };
+    const juce::Identifier idBandsPan { "calibrationBandsPan" };
     const juce::Identifier idBandsRelease { "calibrationBandsRelease" };
     const juce::Identifier idCheckerFlip { "calibrationCheckerFlip" };
     const juce::Identifier idCheckerInTurn { "calibrationCheckerInTurn" };
@@ -487,6 +488,23 @@ CalibrationPanel::CalibrationPanel (CabinEqAudioProcessor& p)
         processor.parameters.state.setProperty (idBandsContext, bandsContextSlider.getValue(), nullptr);
     };
     setUpLabel (bandsContextLabel, "Context");
+    setUpSlider (bandsPanSlider, juce::Slider::LinearHorizontal, 0.0, 1.0, 0.01, (double) state.getProperty (idBandsPan, 0.5));
+    bandsPanSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+    bandsPanSlider.setDoubleClickReturnValue (true, 0.5);
+    bandsPanSlider.textFromValueFunction = [] (double v)
+    {
+        const int along = juce::roundToInt ((v - 0.5) * 200.0);
+        return along == 0 ? juce::String ("C") : (along < 0 ? "L " : "R ") + juce::String (std::abs (along));
+    };
+    bandsPanSlider.updateText();
+    bandsPanSlider.setTooltip ("Where across the bands and their context play, from the far left to the far right. Double-click for the centre.");
+    player.setBandsPan ((float) bandsPanSlider.getValue());
+    bandsPanSlider.onValueChange = [this]
+    {
+        player.setBandsPan ((float) bandsPanSlider.getValue());
+        processor.parameters.state.setProperty (idBandsPan, bandsPanSlider.getValue(), nullptr);
+    };
+    setUpLabel (bandsPanLabel, "Pan");
     checkerModeButton.onClick = [this] { setMode (CalibrationPlayer::Mode::checker); };
     checkerModeButton.setTooltip ("A board of squares of noise: across is pan, up is frequency (20 Hz to 20 kHz). Noise across the whole spectrum plays first, "
                                   "then the squares that are on, all at once. Click a square to turn it on or off.");
@@ -3360,7 +3378,7 @@ void CalibrationPanel::updateSineControls()
     for (auto* component : std::initializer_list<juce::Component*> { &checkerRowsSlider, &checkerRowsLabel, &checkerColumnsSlider, &checkerColumnsLabel,
                                                                     &checkerPansSlider, &checkerPansLabel, &checkerDelaySlider, &checkerDelayLabel, &checkerFlipSlider, &checkerFlipLabel, &checkerColumnButton, &checkerRowButton, &checkerTogetherLabel, &checkerSidesButton, &checkerAlternateButton, &checkerNullButton, &checkerContextSlider, &checkerContextLabel })
         component->setVisible (isCheckerMode());
-    for (auto* component : std::initializer_list<juce::Component*> { &bandsCountSlider, &bandsCountLabel, &bandsReleaseSlider, &bandsReleaseLabel, &bandsRangeSlider, &bandsRangeLabel, &bandsContextSlider, &bandsContextLabel })
+    for (auto* component : std::initializer_list<juce::Component*> { &bandsCountSlider, &bandsCountLabel, &bandsReleaseSlider, &bandsReleaseLabel, &bandsRangeSlider, &bandsRangeLabel, &bandsContextSlider, &bandsContextLabel, &bandsPanSlider, &bandsPanLabel })
         component->setVisible (bands);
     releaseLabel.setText (bands ? "Ctx rel" : "Release", juce::dontSendNotification); // Bands: the context's; the bands have their own
     for (auto* component : std::initializer_list<juce::Component*> { &sineButton, &noiseFirstButton, &noiseOnceButton, &sineRepeatButton, &sineChordButton, &sineHeldButton,
@@ -5027,7 +5045,7 @@ void CalibrationPanel::resized()
     area.removeFromBottom (10);
     auto controls = area.removeFromRight (std::min (300, area.getWidth() / 3));
     controls.removeFromLeft (20);
-    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &linePhaseSlider, &linePhaseLabel }, { &glideNoiseWidthSlider, &glideNoiseWidthLabel }, { &bandsCountSlider, &bandsCountLabel }, { &bandsRangeSlider, &bandsRangeLabel }, { &bandsContextSlider, &bandsContextLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerContextSlider, &checkerContextLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
+    const std::vector<std::pair<juce::Slider*, juce::Label*>> rows { { &volumeSlider, &volumeLabel }, { &sineDbSlider, &sineDbLabel }, { &comparePanSlider, &comparePanLabel }, { &sidePanSlider, &sidePanLabel }, { &sideGapSlider, &sideGapLabel }, { &glideSlider, &glideLabel }, { &lineSweepSlider, &lineSweepLabel }, { &linePhaseSlider, &linePhaseLabel }, { &glideNoiseWidthSlider, &glideNoiseWidthLabel }, { &bandsCountSlider, &bandsCountLabel }, { &bandsRangeSlider, &bandsRangeLabel }, { &bandsContextSlider, &bandsContextLabel }, { &bandsPanSlider, &bandsPanLabel }, { &checkerRowsSlider, &checkerRowsLabel }, { &checkerColumnsSlider, &checkerColumnsLabel }, { &checkerPansSlider, &checkerPansLabel }, { &checkerDelaySlider, &checkerDelayLabel }, { &checkerContextSlider, &checkerContextLabel }, { &checkerFlipSlider, &checkerFlipLabel }, { &glideGapSlider, &glideGapLabel }, { &speedSlider, &speedLabel }, { &attackSlider, &attackLabel },
                                                                     { &releaseSlider, &releaseLabel }, { &bandsReleaseSlider, &bandsReleaseLabel }, { &sineReleaseSlider, &sineReleaseLabel }, { &depthSlider, &depthLabel }, { &repeatsSlider, &repeatsLabel },
                                                                     { &floorSlider, &floorLabel }, { &slopeSlider, &slopeLabel }, { &topLineSlider, &topLineLabel },
                                                                     { &lowPassSlider, &lowPassLabel }, { &bandPassSlider, &bandPassLabel } };

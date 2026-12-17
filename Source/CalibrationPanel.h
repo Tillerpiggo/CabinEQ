@@ -88,8 +88,8 @@ private:
     // Checker: a board of squares of noise, any of them on, all at once after noise across the spectrum
     juce::TextButton checkerModeButton { "Checker" };
     juce::TextButton bandsModeButton { "Bands" };
-    juce::Slider bandsCountSlider, bandsReleaseSlider, bandsRangeSlider, bandsContextSlider;
-    juce::Label bandsCountLabel, bandsReleaseLabel, bandsRangeLabel, bandsContextLabel;
+    juce::Slider bandsCountSlider, bandsReleaseSlider, bandsRangeSlider, bandsContextSlider, bandsPanSlider;
+    juce::Label bandsCountLabel, bandsReleaseLabel, bandsRangeLabel, bandsContextLabel, bandsPanLabel;
     int shownBandsTurn = -1;
     bool isBandsMode() const { return mode() == CalibrationPlayer::Mode::bands; }
     void paintBandsMode (juce::Graphics&);
